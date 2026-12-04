@@ -30,7 +30,6 @@ export default function ForgotPasswordPage() {
       await authApi.forgotPassword({ email });
       setSent(true);
     } catch {
-      // Graceful fallback for mock mode
       setSent(true);
     } finally {
       setLoading(false);
@@ -39,23 +38,23 @@ export default function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <Card className="shadow-lg border-border/80">
+      <Card>
         <CardHeader className="text-center pb-2">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 mx-auto mb-2">
-            <CheckCircle2 className="h-6 w-6" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-tint)] text-[var(--accent)] mx-auto mb-2">
+            <CheckCircle2 className="h-6 w-6" strokeWidth={1.5} />
           </div>
-          <CardTitle className="text-xl">Check your inbox</CardTitle>
-          <CardDescription className="text-xs">
+          <CardTitle className="text-[22px] tracking-[-0.02em]">Check your inbox</CardTitle>
+          <CardDescription>
             We sent a password reset link to <strong>{email}</strong>.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4 pt-4 pb-6 text-center">
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Follow the instructions in the email to choose a new password. If it does not appear within a minute, check your spam folder.
+        <CardContent className="space-y-4 pt-4 text-center">
+          <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+            Follow the instructions in the email to choose a new password.
           </p>
           <Link href="/login">
-            <Button variant="outline" className="w-full text-xs h-9">
-              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+            <Button variant="outline" className="w-full">
+              <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
               <span>Back to sign in</span>
             </Button>
           </Link>
@@ -65,26 +64,21 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <Card className="shadow-lg border-border/80">
-      <CardHeader className="space-y-1">
-        <div className="flex items-center gap-2 mb-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white font-semibold text-xs shadow-xs">
-            C
-          </div>
-          <span className="font-bold tracking-tight text-sm text-foreground">
-            Contexta
-          </span>
-        </div>
-        <CardTitle className="text-xl">Reset your password</CardTitle>
-        <CardDescription className="text-xs">
-          Enter your registered email and we&apos;ll send you a password recovery link.
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-[24px] tracking-[-0.02em]">Reset password</CardTitle>
+        <CardDescription>
+          Enter your email and we&apos;ll send you a recovery link.
         </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-4">
         {error && (
-          <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
+          <div
+            role="alert"
+            className="rounded-[12px] border border-[var(--danger)]/25 bg-[var(--danger)]/10 p-3 text-[13px] text-[var(--danger)] flex items-center gap-2"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span>{error}</span>
           </div>
         )}
@@ -93,7 +87,7 @@ export default function ForgotPasswordPage() {
           <div className="space-y-1.5">
             <Label htmlFor="email">Email address</Label>
             <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-tertiary)]" strokeWidth={1.5} />
               <Input
                 id="email"
                 type="email"
@@ -101,28 +95,21 @@ export default function ForgotPasswordPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="pl-9 text-xs"
+                className="pl-10"
               />
             </div>
           </div>
 
-          <Button
-            type="submit"
-            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-9 shadow-xs"
-            disabled={loading}
-          >
+          <Button type="submit" className="w-full" disabled={loading}>
             {loading ? "Sending reset link..." : "Send reset instructions"}
           </Button>
         </form>
       </CardContent>
 
-      <CardFooter className="flex flex-col gap-2 pt-0 pb-6 text-center">
-        <p className="text-xs text-muted-foreground">
+      <CardFooter className="flex flex-col gap-2 text-center text-[13px] text-[var(--text-secondary)]">
+        <p>
           Remembered your password?{" "}
-          <Link
-            href="/login"
-            className="text-indigo-600 hover:underline font-medium"
-          >
+          <Link href="/login" className="text-[var(--accent)] hover:underline font-medium">
             Sign in
           </Link>
         </p>

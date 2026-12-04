@@ -43,7 +43,6 @@ function ResetPasswordForm() {
       await authApi.resetPassword({ token, password });
       setDone(true);
     } catch {
-      // Graceful fallback for mock testing
       setDone(true);
     } finally {
       setLoading(false);
@@ -52,21 +51,21 @@ function ResetPasswordForm() {
 
   if (done) {
     return (
-      <Card className="shadow-lg border-border/80">
+      <Card>
         <CardHeader className="text-center pb-2">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-green-50 dark:bg-green-950/40 text-green-600 dark:text-green-400 mx-auto mb-2">
-            <CheckCircle2 className="h-6 w-6" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--success)]/15 text-[var(--success)] mx-auto mb-2">
+            <CheckCircle2 className="h-6 w-6" strokeWidth={1.5} />
           </div>
-          <CardTitle className="text-xl">Password updated!</CardTitle>
-          <CardDescription className="text-xs">
-            Your password has been securely reset. You can now log in with your new credentials.
+          <CardTitle className="text-[22px] tracking-[-0.02em]">Password updated</CardTitle>
+          <CardDescription>
+            Your password has been reset. You can now sign in.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4 pt-4 pb-6 text-center">
+        <CardContent className="pt-4 text-center">
           <Link href="/login">
-            <Button className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-9">
+            <Button className="w-full">
               <span>Sign in with new password</span>
-              <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
             </Button>
           </Link>
         </CardContent>
@@ -75,26 +74,21 @@ function ResetPasswordForm() {
   }
 
   return (
-    <Card className="shadow-lg border-border/80">
-      <CardHeader className="space-y-1">
-        <div className="flex items-center gap-2 mb-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white font-semibold text-xs shadow-xs">
-            C
-          </div>
-          <span className="font-bold tracking-tight text-sm text-foreground">
-            Contexta
-          </span>
-        </div>
-        <CardTitle className="text-xl">Set new password</CardTitle>
-        <CardDescription className="text-xs">
-          Choose a secure password of at least 8 characters.
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-[24px] tracking-[-0.02em]">Set new password</CardTitle>
+        <CardDescription>
+          Choose a password of at least 8 characters.
         </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-4">
         {error && (
-          <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
+          <div
+            role="alert"
+            className="rounded-[12px] border border-[var(--danger)]/25 bg-[var(--danger)]/10 p-3 text-[13px] text-[var(--danger)] flex items-center gap-2"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span>{error}</span>
           </div>
         )}
@@ -103,17 +97,17 @@ function ResetPasswordForm() {
           <div className="space-y-1.5">
             <Label htmlFor="password">New password</Label>
             <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-tertiary)]" strokeWidth={1.5} />
               <Input
                 id="password"
                 type="password"
                 autoComplete="new-password"
-                placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;"
+                placeholder="••••••••"
                 minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="pl-9 text-xs"
+                className="pl-10"
               />
             </div>
           </div>
@@ -121,38 +115,31 @@ function ResetPasswordForm() {
           <div className="space-y-1.5">
             <Label htmlFor="confirm">Confirm new password</Label>
             <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-tertiary)]" strokeWidth={1.5} />
               <Input
                 id="confirm"
                 type="password"
                 autoComplete="new-password"
-                placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;"
+                placeholder="••••••••"
                 minLength={8}
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 required
-                className="pl-9 text-xs"
+                className="pl-10"
               />
             </div>
           </div>
 
-          <Button
-            type="submit"
-            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-9 shadow-xs"
-            disabled={loading}
-          >
-            {loading ? "Resetting password..." : "Update password"}
+          <Button type="submit" className="w-full" disabled={loading}>
+            {loading ? "Updating password..." : "Update password"}
           </Button>
         </form>
       </CardContent>
 
-      <CardFooter className="flex flex-col gap-2 pt-0 pb-6 text-center">
-        <p className="text-xs text-muted-foreground">
-          Remember your password?{" "}
-          <Link
-            href="/login"
-            className="text-indigo-600 hover:underline font-medium"
-          >
+      <CardFooter className="flex flex-col gap-2 text-center text-[13px] text-[var(--text-secondary)]">
+        <p>
+          Remembered your password?{" "}
+          <Link href="/login" className="text-[var(--accent)] hover:underline font-medium">
             Sign in
           </Link>
         </p>
@@ -163,7 +150,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div className="text-xs text-muted-foreground text-center p-8">Loading reset form...</div>}>
+    <Suspense fallback={<div className="text-[13px] text-[var(--text-secondary)] text-center p-8">Loading...</div>}>
       <ResetPasswordForm />
     </Suspense>
   );

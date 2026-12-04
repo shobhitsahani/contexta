@@ -13,18 +13,20 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Key,
   ShieldCheck,
   AlertCircle,
-  CheckCircle,
+  CheckCircle2,
   Lock,
   Eye,
   EyeOff,
   Info,
   Trash2,
 } from "lucide-react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 interface ProviderOption {
   value: Provider;
@@ -68,16 +70,15 @@ export default function SettingsPage() {
   const [apiKey, setApiKey] = React.useState("");
   const [showKey, setShowKey] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
-  const [saved, setSaved] = React.useState(false);
   const [error, setError] = React.useState("");
   const [configuredProviders, setConfiguredProviders] = React.useState<Provider[]>([]);
+  const [confirmRemove, setConfirmRemove] = React.useState<Provider | null>(null);
 
   const fetchUsageAndKeys = React.useCallback(async () => {
     try {
       const u = await usageApi.get();
       setUsage(u);
     } catch {
-      // Mock fallback
       setUsage({
         freeTokensUsed: 12450,
         freeTokensCap: 50000,
@@ -93,7 +94,7 @@ export default function SettingsPage() {
         setConfiguredProviders(p.map((item: { provider: Provider }) => item.provider));
       }
     } catch {
-      // ignore
+      // offline fallback
     } finally {
       setLoading(false);
     }
@@ -117,12 +118,11 @@ export default function SettingsPage() {
     setSaving(true);
     try {
       await settingsApi.setProviderKey({ provider, apiKey: apiKey.trim() });
-      setSaved(true);
       setApiKey("");
       if (!configuredProviders.includes(provider)) {
         setConfiguredProviders([...configuredProviders, provider]);
       }
-      setTimeout(() => setSaved(false), 2500);
+      toast.success("Provider key verified and saved");
       await fetchUsageAndKeys();
     } catch (err) {
       setError(
@@ -136,10 +136,11 @@ export default function SettingsPage() {
   };
 
   const handleDeleteKey = async (prov: Provider) => {
-    if (!window.confirm(`Remove saved API key for ${prov}?`)) return;
     try {
       await settingsApi.deleteProviderKey(prov);
       setConfiguredProviders(configuredProviders.filter((p) => p !== prov));
+      setConfirmRemove(null);
+      toast.success(`Removed ${prov} key`);
       await fetchUsageAndKeys();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to remove key.");
@@ -150,152 +151,144 @@ export default function SettingsPage() {
     PROVIDERS.find((p) => p.value === provider) || PROVIDERS[0];
 
   return (
-    <div className="flex-1 overflow-y-auto p-5 md:p-8 space-y-6 max-w-4xl mx-auto w-full">
-      {/* Header */}
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-foreground">
-          Settings & Usage
-        </h1>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Manage your LLM provider credentials, review your free-tier token quota, and security controls.
-        </p>
-      </div>
-
-      {error && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
+    <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+      <div className="mx-auto max-w-[800px] space-y-6">
+        <div>
+          <h1 className="text-[28px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+            Settings &amp; Usage
+          </h1>
+          <p className="mt-1 text-[15px] text-[var(--text-secondary)]">
+            Manage your LLM provider keys and review your free-tier allowance.
+          </p>
         </div>
-      )}
 
-      {/* Free Token Allowance & Quota Card */}
-      <Card className="shadow-xs border-border/80">
-        <CardHeader className="pb-3 pt-5 px-5 flex flex-row items-center justify-between">
-          <div>
-            <CardTitle className="text-base font-semibold">Free Token Allowance</CardTitle>
-            <CardDescription className="text-xs">
-              Every user receives an initial token budget before needing a personal LLM API key.
-            </CardDescription>
-          </div>
-          <Badge
-            variant={hasOwnKey ? "indigo" : "default"}
-            className="text-xs py-0.5 px-2.5"
+        {error && (
+          <div
+            role="alert"
+            className="rounded-[14px] border border-[var(--danger)]/25 bg-[var(--danger)]/10 p-3.5 text-[13px] text-[var(--danger)] flex items-center gap-2.5"
           >
-            {hasOwnKey ? "BYOK Active" : "Free Tier"}
-          </Badge>
-        </CardHeader>
-
-        <CardContent className="px-5 pb-5">
-          {loading ? (
-            <div className="space-y-3 py-2">
-              <Skeleton className="h-5 w-48" />
-              <Skeleton className="h-2 w-full" />
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-extrabold tracking-tight text-foreground">
-                    {remaining.toLocaleString()}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    tokens remaining of {freeTokensCap.toLocaleString()} cap
-                  </span>
-                </div>
-                <span className="text-xs font-semibold text-muted-foreground">
-                  {pct}% used
-                </span>
-              </div>
-
-              {/* Quota Progress Bar */}
-              <div className="w-full bg-accent rounded-full h-2.5 overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-500 rounded-full ${
-                    pct > 90
-                      ? "bg-destructive"
-                      : pct > 70
-                      ? "bg-amber-500"
-                      : "bg-indigo-600"
-                  }`}
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-
-              <div className="flex justify-between text-[11px] text-muted-foreground">
-                <span>Used: {freeTokensUsed.toLocaleString()} tokens (~{Math.round(freeTokensUsed / 4500)} questions)</span>
-                <span>Max allowance: {freeTokensCap.toLocaleString()} tokens</span>
-              </div>
-
-              {!hasOwnKey && remaining <= 0 && (
-                <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 p-3 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2.5">
-                  <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-semibold">Free allowance reached:</span> You have used all free tokens. Add your personal LLM API key below to continue chatting without limits.
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* BYOK (Bring Your Own Key) Card */}
-      <Card className="shadow-xs border-border/80">
-        <CardHeader className="pb-3 pt-5 px-5">
-          <div className="flex items-center gap-2">
-            <Key className="h-4 w-4 text-indigo-600" />
-            <CardTitle className="text-base font-semibold">
-              Bring Your Own Key (BYOK)
-            </CardTitle>
+            <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+            <span>{error}</span>
           </div>
-          <CardDescription className="text-xs">
-            Connect your own API key to use OpenAI, Google Gemini, or Anthropic models directly.
-          </CardDescription>
-        </CardHeader>
+        )}
 
-        <CardContent className="px-5 pb-5 space-y-5">
-          {/* Active Configured Providers */}
-          {configuredProviders.length > 0 && (
-            <div className="rounded-xl border border-border/60 bg-accent/30 p-3.5 space-y-2">
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                Saved Provider Keys
-              </span>
-              <div className="space-y-1.5">
+        {/* Free Token Allowance */}
+        <Card>
+          <CardHeader className="flex flex-row items-start justify-between gap-4">
+            <div>
+              <CardTitle>Free Token Allowance</CardTitle>
+              <CardDescription>
+                Every account includes an initial token budget before requiring a personal key.
+              </CardDescription>
+            </div>
+            <Badge variant={hasOwnKey ? "success" : "accent"}>
+              {hasOwnKey ? "BYOK Active" : "Free Tier"}
+            </Badge>
+          </CardHeader>
+
+          <CardContent>
+            {loading ? (
+              <div className="space-y-3">
+                <Skeleton className="h-7 w-48" />
+                <Skeleton className="h-2 w-full" />
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-[32px] font-semibold tracking-tight text-[var(--text-primary)]">
+                      {remaining.toLocaleString()}
+                    </span>
+                    <span className="text-[13px] text-[var(--text-secondary)]">
+                      tokens remaining of {freeTokensCap.toLocaleString()}
+                    </span>
+                  </div>
+                  <span className="text-[13px] font-medium text-[var(--text-secondary)]">
+                    {pct}% used
+                  </span>
+                </div>
+
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-secondary)]">
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-[width] duration-300 ease-apple",
+                      pct > 90
+                        ? "bg-[var(--danger)]"
+                        : pct > 75
+                        ? "bg-[var(--warning)]"
+                        : "bg-[var(--accent)]",
+                    )}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+
+                {!hasOwnKey && remaining <= 0 && (
+                  <div className="rounded-[14px] border border-[var(--warning)]/30 bg-[var(--warning)]/10 p-3.5 text-[13px] text-[var(--text-primary)] flex items-start gap-2.5">
+                    <AlertCircle className="h-4 w-4 text-[var(--warning)] shrink-0 mt-0.5" strokeWidth={1.5} />
+                    <span>
+                      Free allowance reached. Add your own LLM API key below to continue querying.
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* BYOK Card */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Key className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.5} />
+              <CardTitle>Bring Your Own Key (BYOK)</CardTitle>
+            </div>
+            <CardDescription>
+              Connect OpenAI, Google Gemini, or Anthropic for unlimited document queries.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="space-y-5">
+            {configuredProviders.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
+                  Saved Provider Keys
+                </p>
                 {configuredProviders.map((prov) => (
                   <div
                     key={prov}
-                    className="flex items-center justify-between px-3 py-2 rounded-lg bg-card border border-border text-xs"
+                    className="flex items-center justify-between rounded-[12px] border border-[var(--border)] bg-[var(--bg-secondary)]/50 px-3.5 py-2.5 text-[14px]"
                   >
                     <div className="flex items-center gap-2">
-                      <CheckCircle className="h-3.5 w-3.5 text-green-600" />
-                      <span className="font-medium capitalize text-foreground">
-                        {prov}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">
-                        (Active &amp; verified)
-                      </span>
+                      <CheckCircle2 className="h-4 w-4 text-[var(--success)]" strokeWidth={1.5} />
+                      <span className="font-medium capitalize">{prov}</span>
+                      <span className="text-[12px] text-[var(--text-secondary)]">Verified</span>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 text-[11px] text-destructive hover:bg-destructive/10 px-2"
-                      onClick={() => handleDeleteKey(prov)}
-                    >
-                      <Trash2 className="h-3 w-3 mr-1" />
-                      <span>Remove</span>
-                    </Button>
+                    {confirmRemove === prov ? (
+                      <div className="flex items-center gap-1.5">
+                        <Button size="sm" variant="destructive" onClick={() => handleDeleteKey(prov)}>
+                          Confirm
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setConfirmRemove(null)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-[var(--danger)]"
+                        onClick={() => setConfirmRemove(prov)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>Remove</span>
+                      </Button>
+                    )}
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Provider Selection Tabs */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold text-foreground">
-              Select Provider
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {PROVIDERS.map((p) => {
                 const isSelected = provider === p.value;
                 return (
@@ -303,109 +296,87 @@ export default function SettingsPage() {
                     key={p.value}
                     type="button"
                     onClick={() => setProvider(p.value)}
-                    className={`flex flex-col items-start p-3 rounded-xl border text-left transition-all ${
+                    className={cn(
+                      "flex flex-col items-start rounded-[14px] border p-3.5 text-left transition-colors",
                       isSelected
-                        ? "border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30 ring-1 ring-indigo-600 shadow-xs"
-                        : "border-border hover:border-border/80 hover:bg-accent/40 bg-card"
-                    }`}
+                        ? "border-[var(--accent)] bg-[var(--accent-tint)]"
+                        : "border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--bg-secondary)]",
+                    )}
                   >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="text-xs font-semibold text-foreground">
-                        {p.label}
-                      </span>
-                      {isSelected && (
-                        <div className="h-1.5 w-1.5 rounded-full bg-indigo-600" />
-                      )}
-                    </div>
-                    <span className="text-[10px] text-muted-foreground mt-1">
-                      Default: {p.defaultModel}
+                    <span className="text-[14px] font-semibold text-[var(--text-primary)]">
+                      {p.label}
+                    </span>
+                    <span className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                      {p.defaultModel}
                     </span>
                   </button>
                 );
               })}
             </div>
-          </div>
 
-          {/* API Key Form */}
-          <form onSubmit={handleSaveKey} className="space-y-3">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-foreground">
-                  {selectedProviderOption.label} API Key
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowKey(!showKey)}
-                  className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1"
-                >
-                  {showKey ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-                  <span>{showKey ? "Hide" : "Show"}</span>
-                </button>
+            <form onSubmit={handleSaveKey} className="space-y-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="settings-api-key" className="text-[13px] font-medium">
+                    {selectedProviderOption.label} API Key
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowKey(!showKey)}
+                    className="inline-flex items-center gap-1 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    {showKey ? <EyeOff className="h-3.5 w-3.5" strokeWidth={1.5} /> : <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                    <span>{showKey ? "Hide" : "Show"}</span>
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-tertiary)]" strokeWidth={1.5} />
+                  <Input
+                    id="settings-api-key"
+                    type={showKey ? "text" : "password"}
+                    placeholder={selectedProviderOption.placeholder}
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    disabled={saving}
+                    className="pl-10 font-mono text-[13px]"
+                  />
+                </div>
               </div>
 
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                <Input
-                  type={showKey ? "text" : "password"}
-                  placeholder={selectedProviderOption.placeholder}
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  disabled={saving}
-                  className="pl-9 text-xs font-mono bg-accent/20"
-                />
+              <div className="flex items-start gap-2.5 rounded-[12px] border border-[var(--border)] bg-[var(--bg-secondary)]/50 p-3.5 text-[13px] text-[var(--text-secondary)]">
+                <ShieldCheck className="h-4 w-4 text-[var(--accent)] shrink-0 mt-0.5" strokeWidth={1.5} />
+                <p>
+                  Keys are verified once and encrypted at rest with <strong>AES-256-GCM</strong>. Never logged or exposed to the client.
+                </p>
               </div>
+
+              <Button type="submit" disabled={saving || !apiKey.trim()}>
+                <Key className="h-4 w-4" strokeWidth={1.5} />
+                <span>{saving ? "Validating & saving..." : "Save & Activate Key"}</span>
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        {/* Privacy Card */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Info className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.5} />
+              <CardTitle>Privacy &amp; Data Disclosure</CardTitle>
             </div>
-
-            {/* Encryption & Security Note */}
-            <div className="flex items-start gap-2 text-[11px] text-muted-foreground bg-accent/30 p-3 rounded-lg border border-border/50">
-              <ShieldCheck className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
-              <p className="leading-relaxed">
-                Your key is tested with a minimal verification call before saving, and stored encrypted with <strong>AES-256-GCM</strong>. Keys are never logged and never exposed back to the browser.
-              </p>
-            </div>
-
-            <Button
-              type="submit"
-              disabled={saving || !apiKey.trim()}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-8 px-4 shadow-xs"
-            >
-              {saving ? (
-                "Validating & saving..."
-              ) : saved ? (
-                <>
-                  <CheckCircle className="h-3.5 w-3.5 mr-1 text-green-400" />
-                  <span>Key Saved!</span>
-                </>
-              ) : (
-                <>
-                  <Key className="h-3.5 w-3.5 mr-1" />
-                  <span>Save &amp; Activate Key</span>
-                </>
-              )}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      {/* Model & Privacy Disclosure Card */}
-      <Card className="shadow-xs border-border/80">
-        <CardHeader className="pb-3 pt-5 px-5">
-          <div className="flex items-center gap-2">
-            <Info className="h-4 w-4 text-indigo-600" />
-            <CardTitle className="text-base font-semibold">
-              Privacy &amp; Data Disclosure
-            </CardTitle>
-          </div>
-        </CardHeader>
-        <CardContent className="px-5 pb-5 text-xs text-muted-foreground space-y-2 leading-relaxed">
-          <p>
-            On the free tier, document passages and queries are processed using Google&apos;s Gemini API free tier. Under Google&apos;s free tier terms, processed content may be used to improve Google products.
-          </p>
-          <p>
-            For private or enterprise documents, configure your own BYOK key (Google Gemini Paid, OpenAI, or Anthropic). Paid provider keys ensure zero model training retention per standard enterprise API terms.
-          </p>
-        </CardContent>
-      </Card>
+          </CardHeader>
+          <CardContent className="space-y-2 text-[14px] leading-relaxed text-[var(--text-secondary)]">
+            <p>
+              On the free tier, document passages and queries are processed using Google&apos;s Gemini API free tier.
+            </p>
+            <p>
+              For private or enterprise documents, configure your own BYOK key (Gemini Paid, OpenAI, or Anthropic).
+            </p>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

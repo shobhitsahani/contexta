@@ -100,6 +100,7 @@ interface AppContextType {
   setCurrentChatId: (id: string | null) => void;
   createChat: (title?: string, documentIds?: string[]) => string;
   renameChat: (id: string, title: string) => void;
+  updateChatDocuments: (id: string, documentIds: string[]) => void;
   togglePinChat: (id: string) => void;
   deleteChat: (id: string) => void;
   addDocument: (doc: Document) => void;
@@ -119,7 +120,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed) && parsed.length > 0) return parsed;
         }
-      } catch {}
+      } catch {
+        // ignore storage errors
+      }
     }
     return INITIAL_CHATS;
   });
@@ -132,7 +135,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const parsed = JSON.parse(stored);
           if (Array.isArray(parsed) && parsed.length > 0) return parsed;
         }
-      } catch {}
+      } catch {
+        // ignore storage errors
+      }
     }
     return INITIAL_DOCUMENTS;
   });
@@ -145,13 +150,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       localStorage.setItem("contexta_chats", JSON.stringify(chats));
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
   }, [chats]);
 
   useEffect(() => {
     try {
       localStorage.setItem("contexta_documents", JSON.stringify(documents));
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
   }, [documents]);
 
   // Fetch initial chats and documents if backend is reachable
@@ -212,6 +221,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore
     }
+  }, []);
+
+  const updateChatDocuments = useCallback((id: string, documentIds: string[]) => {
+    setChats((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, documentIds, updatedAt: new Date().toISOString() } : c)),
+    );
   }, []);
 
   const togglePinChat = useCallback((id: string) => {
@@ -291,6 +306,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setCurrentChatId: setCurrentChatIdState,
         createChat,
         renameChat,
+        updateChatDocuments,
         togglePinChat,
         deleteChat,
         addDocument,
