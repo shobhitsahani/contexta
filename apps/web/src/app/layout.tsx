@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { Toaster } from "sonner";
 import "./globals.css";
 import { ThemeProvider } from "@/lib/theme";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-inter",
+});
 
 export const metadata: Metadata = {
   title: "Contexta — AI that understands your context",
-  description: "An intelligent knowledge assistant that turns your data into answers.",
+  description: "An intelligent knowledge assistant that turns your documents into grounded briefs and answers.",
 };
 
 export default function RootLayout({
@@ -37,8 +42,27 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${inter.variable} font-sans antialiased selection:bg-indigo-200 selection:text-indigo-900 dark:selection:bg-indigo-700 dark:selection:text-white`}>
-        <ThemeProvider>{children}</ThemeProvider>
+      <body
+        className={`${inter.variable} font-sans antialiased bg-[var(--bg)] text-[var(--text-primary)] selection:bg-[var(--accent-tint)] selection:text-[var(--text-primary)]`}
+      >
+        <ThemeProvider>
+          {children}
+          <Toaster
+            position="top-center"
+            toastOptions={{
+              style: {
+                background: "var(--surface-elevated)",
+                backdropFilter: "blur(20px) saturate(180%)",
+                WebkitBackdropFilter: "blur(20px) saturate(180%)",
+                color: "var(--text-primary)",
+                border: "1px solid var(--border)",
+                borderRadius: "14px",
+                boxShadow: "var(--shadow-soft)",
+                fontSize: "14px",
+              },
+            }}
+          />
+        </ThemeProvider>
       </body>
     </html>
   );
