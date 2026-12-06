@@ -1,30 +1,28 @@
-"use client";
-
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?: "default" | "secondary" | "destructive" | "indigo";
+export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+  variant?: "default" | "accent" | "success" | "warning" | "danger" | "outline";
 }
 
-const variants = {
-  default: "border border-input bg-transparent text-muted-foreground",
-  secondary: "bg-secondary text-secondary-foreground",
-  destructive: "border-border bg-destructive/10 text-destructive",
-  indigo: "bg-indigo-600/10 border border-indigo-200/50 text-indigo-700 dark:text-indigo-300 dark:border-indigo-900/50 dark:bg-indigo-900/20",
-};
+export function Badge({ className, variant = "default", ...props }: BadgeProps) {
+  const variants: Record<NonNullable<BadgeProps["variant"]>, string> = {
+    default: "bg-[var(--bg-secondary)] text-[var(--text-secondary)] border border-[var(--border)]",
+    accent: "bg-[var(--accent-tint)] text-[var(--accent)] border border-[var(--accent)]/20",
+    success: "bg-[var(--success)]/12 text-[var(--success)] border border-[var(--success)]/20",
+    warning: "bg-[var(--warning)]/12 text-[var(--warning)] border border-[var(--warning)]/25",
+    danger: "bg-[var(--danger)]/12 text-[var(--danger)] border border-[var(--danger)]/20",
+    outline: "bg-transparent text-[var(--text-secondary)] border border-[var(--border)]",
+  };
 
-export const Badge = React.forwardRef<HTMLDivElement, BadgeProps>(
-  ({ className, variant = "default", ...props }, ref) => (
-    <div
-      ref={ref}
+  return (
+    <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold leading-none transition-colors",
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-medium leading-tight whitespace-nowrap",
         variants[variant],
         className,
       )}
       {...props}
     />
-  ),
-);
-Badge.displayName = "Badge";
+  );
+}

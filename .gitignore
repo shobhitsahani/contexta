@@ -13,3 +13,10 @@ coverage/
 .turbo/
 .opencode/
 eval/private/
+*.tsbuildinfo
+
+# Local tooling / generated artifacts
+.codegraph/
+test-results/
+playwright-report/
+blob-report/

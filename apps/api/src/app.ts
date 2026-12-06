@@ -11,6 +11,7 @@ import {
   notFoundHandler,
 } from './lib/errors.js';
 import type { Logger } from './lib/logger.js';
+import { LIMITS } from '@contexta/shared';
 import {
   createRateLimiter,
   ipIdentifier,
@@ -18,14 +19,32 @@ import {
   type RateLimitStore,
 } from './middleware/rateLimit.js';
 import { requestId } from './middleware/requestId.js';
+import { getLastTestEmail } from './auth/testMailbox.js';
 import {
-  getRequestUser,
   requireAuth,
+  requireVerified,
   type SessionResolver,
 } from './middleware/auth.js';
 import { createChatsRouter } from './routes/chats/index.js';
+import { createDemoRouter } from './routes/demo/index.js';
+import { createDocumentsRouter } from './routes/documents/index.js';
+import { createMeRouter } from './routes/me/index.js';
+import {
+  createDrizzleMessagesDeps,
+  createMessagesRouter,
+} from './routes/messages/index.js';
 import { createSettingsRouter } from './routes/settings/index.js';
 import { createUsageRouter } from './routes/usage.js';
+import { createWebSearchRouter } from './routes/webSearch/handler.js';
+import { createDrizzleWebSearchDB } from './routes/webSearch/drizzleWebSearch.js';
+import type { EmailSender } from './auth/email.js';
+import { GeminiEmbedder } from './services/ingestion/embed.js';
+import { getProvider } from './services/llm/index.js';
+import { createCredentialResolver } from './services/llm/credentials.js';
+import { maybeSummarizeChat } from './services/chatSummary/service.js';
+import type { QuotaService } from './services/quota/index.js';
+import type { DemoHistoryStore } from './services/demo/history.js';
+import { createWebSearchStrategy } from './services/search/index.js';
 import type { ProviderValidator } from './services/providerValidation.js';
 
 export interface RateLimitConfig {
@@ -33,6 +52,8 @@ export interface RateLimitConfig {
   chats: { limit: number; windowMs: number };
   settings: { limit: number; windowMs: number };
   usage: { limit: number; windowMs: number };
+  /** Optional so existing callers keep working; defaults come from env. */
+  documents?: { limit: number; windowMs: number };
 }
 
 export interface CreateAppDependencies {
@@ -46,6 +67,10 @@ export interface CreateAppDependencies {
   rateLimits?: RateLimitConfig;
   masterKey: Buffer;
   providerValidator: ProviderValidator;
+  /** Phase 7–9 services. Optional so route-level tests can omit them. */
+  quota?: QuotaService;
+  demoHistory?: DemoHistoryStore;
+  emailSender?: EmailSender;
 }
 
 function defaultRateLimits(env: Env): RateLimitConfig {
@@ -79,6 +104,9 @@ export function createApp(dependencies: CreateAppDependencies): Express {
     rateLimitStore,
     providerValidator,
     masterKey,
+    quota,
+    demoHistory,
+    emailSender,
   } = dependencies;
   const rateLimits = dependencies.rateLimits ?? defaultRateLimits(env);
   const app = express();
@@ -140,7 +168,28 @@ export function createApp(dependencies: CreateAppDependencies): Express {
       windowMs: rateLimits.authIp.windowMs,
       identify: ipIdentifier,
     });
-    app.all('/api/auth/*splat', authIpLimiter, authHandler);
+    // Phase 8: only new-account creation gets the stricter daily per-IP cap.
+    // Sign in, verification and password reset keep the per-minute limit.
+    const signupIpLimiter = createRateLimiter({
+      store: rateLimitStore,
+      logger,
+      name: 'auth-signup-ip',
+      limit: env.SIGNUP_IP_RATE_LIMIT_MAX,
+      windowMs: env.SIGNUP_IP_RATE_LIMIT_WINDOW_MS,
+      identify: ipIdentifier,
+    });
+    app.all(
+      '/api/auth/*splat',
+      authIpLimiter,
+      (req, res, next) => {
+        if (req.path.includes('/sign-up')) {
+          signupIpLimiter(req, res, next);
+          return;
+        }
+        next();
+      },
+      authHandler,
+    );
   }
 
   app.use(express.json({ limit: '1mb' }));
@@ -148,6 +197,26 @@ export function createApp(dependencies: CreateAppDependencies): Express {
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
+
+  // Phase 10: test-only verification-link mailbox for Playwright. Never
+  // mounted outside the test environment.
+  if (env.NODE_ENV === 'test') {
+    app.get('/api/test/last-email', (req, res) => {
+      const to = typeof req.query.email === 'string' ? req.query.email : '';
+      const message = getLastTestEmail(to);
+      if (!message) {
+        res.status(404).json({
+          error: { code: 'NOT_FOUND', message: 'No email for that address.' },
+        });
+        return;
+      }
+      res.json({
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+      });
+    });
+  }
 
   const auth = requireAuth(sessionResolver);
 
@@ -176,11 +245,135 @@ export function createApp(dependencies: CreateAppDependencies): Express {
     identify: userIdentifier,
   });
 
+  const documentLimits = rateLimits.documents ?? {
+    limit: env.DOCUMENT_USER_RATE_LIMIT_MAX,
+    windowMs: env.DOCUMENT_USER_RATE_LIMIT_WINDOW_MS,
+  };
+  const documentsLimiter = createRateLimiter({
+    store: rateLimitStore,
+    logger,
+    name: 'documents',
+    limit: documentLimits.limit,
+    windowMs: documentLimits.windowMs,
+    identify: userIdentifier,
+  });
+  const messagesLimiter = createRateLimiter({
+    store: rateLimitStore,
+    logger,
+    name: 'messages',
+    limit: rateLimits.chats.limit,
+    windowMs: rateLimits.chats.windowMs,
+    identify: userIdentifier,
+  });
+  // Phase 8: per-IP ceiling on LLM endpoints, independent of the per-user limit.
+  const llmIpLimiter = createRateLimiter({
+    store: rateLimitStore,
+    logger,
+    name: 'llm-ip',
+    limit: LIMITS.IP_RATE_LIMIT_PER_MINUTE,
+    windowMs: 60_000,
+    identify: ipIdentifier,
+  });
+
+  const messagesRouter = createMessagesRouter(
+    createDrizzleMessagesDeps({
+      db,
+      masterKey,
+      embedder: new GeminiEmbedder(),
+      freeTokensCap: env.FREE_TOKEN_CAP,
+      quota,
+      onAnswerComplete: async (context) => {
+        await maybeSummarizeChat({
+          db,
+          provider: context.provider,
+          apiKey: context.apiKey,
+          model: context.model,
+          providerId: context.providerId,
+          userId: context.userId,
+          chatId: context.chatId,
+          keySource: context.keySource,
+          quota,
+          signal: context.signal,
+        });
+      },
+    }),
+  );
+  const messagesVerified = requireVerified();
+  // GET /api/chats/:id/messages is served by the chats router (user-scoped,
+  // 404 for another user's chat). Only POST is forwarded to the streaming
+  // router, so the two handlers never compete for the same request.
+  app.use('/api/chats/:id/messages', (req, res, next) => {
+    if (req.method !== 'POST') {
+      next();
+      return;
+    }
+    auth(req, res, (authError?: unknown) => {
+      if (authError) {
+        next(authError);
+        return;
+      }
+      messagesVerified(req, res, (verifiedError?: unknown) => {
+        if (verifiedError) {
+          next(verifiedError);
+          return;
+        }
+        llmIpLimiter(req, res, (ipError?: unknown) => {
+          if (ipError) {
+            next(ipError);
+            return;
+          }
+          messagesLimiter(req, res, (limitError?: unknown) => {
+            if (limitError) {
+              next(limitError);
+              return;
+            }
+            messagesRouter(req, res, next);
+          });
+        });
+      });
+    });
+  });
+
+  // Phase 7: an explicit, user-clicked web search for a not-in-document answer.
+  if (quota && env.WEB_SEARCH_ENABLED) {
+    const webSearchRouter = createWebSearchRouter({
+      db: createDrizzleWebSearchDB(db),
+      quota,
+      resolveCredentials: createCredentialResolver({ db, env, masterKey }),
+      getProvider,
+      createStrategy: ({ providerId, provider }) =>
+        createWebSearchStrategy({
+          provider,
+          providerId,
+          tavilyApiKey: env.TAVILY_API_KEY,
+          tavilyMaxResults: env.TAVILY_MAX_RESULTS,
+          searchTimeoutMs: env.SEARCH_TIMEOUT_MS,
+        }),
+    });
+    app.use(
+      '/api/messages',
+      auth,
+      requireVerified(),
+      llmIpLimiter,
+      messagesLimiter,
+      webSearchRouter,
+    );
+  }
+
+  // Uploads require a verified email (plan.md 15.1) and are capped per day.
+  app.use(
+    '/api/documents',
+    auth,
+    requireVerified(),
+    documentsLimiter,
+    createDocumentsRouter({ db }),
+  );
+
   app.use(
     '/api/chats',
     auth,
     chatsLimiter,
-    createChatsRouter({ db }),
+    createChatsRouter({ db, quota }),
   );
   app.use(
     '/api/settings',
@@ -192,13 +385,27 @@ export function createApp(dependencies: CreateAppDependencies): Express {
     '/api/usage',
     auth,
     usageLimiter,
-    createUsageRouter({ db, freeTokensCap: env.FREE_TOKEN_CAP }),
+    createUsageRouter({ db, freeTokensCap: env.FREE_TOKEN_CAP, quota }),
   );
 
-  app.get('/api/me', auth, (req, res) => {
-    const user = getRequestUser(req);
-    res.json({ user });
-  });
+  app.use('/api/me', auth, createMeRouter({ db, emailSender }));
+
+  // Phase 8: anonymous demo. No auth, no uploads, no BYOK, no persistence.
+  if (quota && demoHistory) {
+    const demoLimiter = createRateLimiter({
+      store: rateLimitStore,
+      logger,
+      name: 'demo',
+      limit: LIMITS.IP_RATE_LIMIT_PER_MINUTE,
+      windowMs: 60_000,
+      identify: ipIdentifier,
+    });
+    app.use(
+      '/api/demo',
+      demoLimiter,
+      createDemoRouter({ db, env, quota, history: demoHistory }),
+    );
+  }
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

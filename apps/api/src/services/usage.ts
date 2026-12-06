@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { UsageResponse } from '@contexta/shared';
 import type { Db } from '../db/client.js';
-import { providerKeys, usage } from '../db/schema.js';
+import { llmKeys, providerKeys, usage } from '../db/schema.js';
 import { AppError } from '../lib/errors.js';
 
 export interface UsageServiceOptions {
@@ -60,7 +60,7 @@ export class UsageService {
     userId: string,
     emailVerified: boolean,
   ): Promise<UsageResponse> {
-    const [usageRows, keyRows] = await Promise.all([
+    const [usageRows, keyRows, llmKeyRows] = await Promise.all([
       this.db
         .select({ used: usage.freeTokensUsed })
         .from(usage)
@@ -71,9 +71,14 @@ export class UsageService {
         .from(providerKeys)
         .where(eq(providerKeys.userId, userId))
         .limit(1),
+      this.db
+        .select({ id: llmKeys.id })
+        .from(llmKeys)
+        .where(and(eq(llmKeys.userId, userId), eq(llmKeys.isActive, true)))
+        .limit(1),
     ]);
     const used = usageRows[0]?.used ?? 0;
-    const hasOwnKey = keyRows.length > 0;
+    const hasOwnKey = keyRows.length > 0 || llmKeyRows.length > 0;
     const remaining = Math.max(0, this.cap - used);
     return {
       freeTokensUsed: used,
@@ -87,12 +92,19 @@ export class UsageService {
   }
 
   async hasProviderKey(userId: string): Promise<boolean> {
-    const rows = await this.db
-      .select({ id: providerKeys.id })
-      .from(providerKeys)
-      .where(eq(providerKeys.userId, userId))
-      .limit(1);
-    return rows.length > 0;
+    const [legacy, active] = await Promise.all([
+      this.db
+        .select({ id: providerKeys.id })
+        .from(providerKeys)
+        .where(eq(providerKeys.userId, userId))
+        .limit(1),
+      this.db
+        .select({ id: llmKeys.id })
+        .from(llmKeys)
+        .where(and(eq(llmKeys.userId, userId), eq(llmKeys.isActive, true)))
+        .limit(1),
+    ]);
+    return legacy.length > 0 || active.length > 0;
   }
 
   /**
@@ -205,17 +217,30 @@ export class UsageService {
     userId: string,
     provider: string,
   ): Promise<boolean> {
-    const rows = await this.db
-      .select({ id: providerKeys.id })
-      .from(providerKeys)
-      .where(
-        and(
-          eq(providerKeys.userId, userId),
-          eq(providerKeys.provider, provider),
-        ),
-      )
-      .limit(1);
-    return rows.length > 0;
+    const [legacy, active] = await Promise.all([
+      this.db
+        .select({ id: providerKeys.id })
+        .from(providerKeys)
+        .where(
+          and(
+            eq(providerKeys.userId, userId),
+            eq(providerKeys.provider, provider),
+          ),
+        )
+        .limit(1),
+      this.db
+        .select({ id: llmKeys.id })
+        .from(llmKeys)
+        .where(
+          and(
+            eq(llmKeys.userId, userId),
+            eq(llmKeys.isActive, true),
+            eq(llmKeys.provider, provider),
+          ),
+        )
+        .limit(1),
+    ]);
+    return legacy.length > 0 || active.length > 0;
   }
 }
 

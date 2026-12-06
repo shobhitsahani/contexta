@@ -1,22 +1,17 @@
-"use client";
-
-import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
-  className?: string;
-}
-
-export const Skeleton = React.forwardRef<HTMLDivElement, SkeletonProps>(
-  ({ className, ...props }, ref) => (
+export function Skeleton({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
     <div
-      ref={ref}
       className={cn(
-        "animate-pulse rounded-md bg-neutral-200 dark:bg-neutral-800",
+        "relative overflow-hidden rounded-[8px] bg-[var(--bg-secondary)] skeleton-shimmer",
         className,
       )}
+      aria-hidden="true"
       {...props}
     />
-  ),
-);
-Skeleton.displayName = "Skeleton";
+  );
+}

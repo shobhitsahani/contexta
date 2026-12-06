@@ -27,10 +27,14 @@ import {
   type SearchHit,
 } from '../../services/retrieval/index.js';
 import { getProvider, type LLMProvider } from '../../services/llm/index.js';
+import { mapLlmError, redactLlmError } from '../../services/llm/errors.js';
+import type { QuotaService } from '../../services/quota/index.js';
+import { AppError } from '../../lib/errors.js';
 import {
   initSSE,
   sendDelta,
   sendSources,
+  sendStatus,
   sendUsage,
   sendDone,
   sendError,
@@ -43,14 +47,23 @@ export interface ChatRow {
   id: string;
   userId: string;
   title: string | null;
+  summary?: string | null;
+  summaryUptoMessageId?: string | null;
 }
 
 export interface MessageRow {
   id: string;
   chatId: string;
   role: 'user' | 'assistant';
+  kind?: string | null;
+  statusTag?: string | null;
+  parentMessageId?: string | null;
   content: string;
   sources: Citation[] | null;
+  provider?: string | null;
+  model?: string | null;
+  keySource?: string | null;
+  countedAsQuestion?: boolean | null;
   tokensIn: number | null;
   tokensOut: number | null;
   usedFreeBudget?: boolean | null;
@@ -72,6 +85,13 @@ export interface UsageDB {
 
 export interface KeysDB {
   getUserProviderKey(userId: string, provider: string): Promise<string | null>;
+  /** Phase 5: one active BYOK key, optionally with a custom base URL. */
+  getUserLlmKey?(userId: string): Promise<{
+    provider: string;
+    model: string;
+    apiKey: string;
+    baseUrl: string | null;
+  } | null>;
 }
 
 export interface DocumentInfo {
@@ -79,8 +99,31 @@ export interface DocumentInfo {
   name: string;
 }
 
+export interface DocumentPageInfo {
+  documentId: string;
+  documentName: string;
+  page: number;
+  text: string;
+}
+
 export interface DocumentsDB {
   getDocumentsByIds(ids: string[], userId: string): Promise<DocumentInfo[]>;
+  /** Phase 6 full-context path. Optional so older test doubles keep working. */
+  getDocumentPages?(
+    ids: string[],
+    userId: string,
+  ): Promise<DocumentPageInfo[]>;
+}
+
+export interface AnswerCompleteContext {
+  userId: string;
+  chatId: string;
+  provider: LLMProvider;
+  providerId: string;
+  model: string;
+  apiKey: string;
+  keySource: 'server' | 'byok';
+  signal?: AbortSignal;
 }
 
 export interface MessagesDeps {
@@ -91,8 +134,26 @@ export interface MessagesDeps {
   usageDB: UsageDB;
   keysDB: KeysDB;
   documentsDB: DocumentsDB;
+  /** Phase 8: question quota. Optional so older tests keep working. */
+  quota?: QuotaService;
+  /** Phase 9: background history summarization after a completed answer. */
+  onAnswerComplete?: (context: AnswerCompleteContext) => Promise<void> | void;
   /** Override for testing; defaults to getProvider from the LLM registry */
   getProviderFn?: (id: string) => LLMProvider;
+}
+
+/**
+ * Parses the required first line `STATUS: ANSWERED|PARTIAL|NOT_IN_DOC`.
+ * A missing or invalid line is treated as ANSWERED; the whole text is shown.
+ */
+export function parseStatusLine(firstLine: string):
+  | { tag: 'ANSWERED' | 'PARTIAL' | 'NOT_IN_DOC'; valid: boolean } {
+  const match = firstLine.trim().match(/^status:\s*(answered|partial|not_in_doc)$/i);
+  if (!match) return { tag: 'ANSWERED', valid: false };
+  const value = match[1]?.toUpperCase();
+  if (value === 'PARTIAL') return { tag: 'PARTIAL', valid: true };
+  if (value === 'NOT_IN_DOC') return { tag: 'NOT_IN_DOC', valid: true };
+  return { tag: 'ANSWERED', valid: true };
 }
 
 /**
@@ -133,34 +194,56 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
       return;
     }
 
-    // 3. Resolve credentials
+    // 3. Resolve credentials: the new `llm_keys` row wins, then the legacy
+    // `provider_keys` rows, then the server free-tier key.
     const env = getEnv();
     let apiKey: string;
     let model: string;
     let providerId: string;
+    let baseUrl: string | undefined;
     let usingFreeBudget = false;
+    let keySource: 'server' | 'byok' = 'byok';
 
-    // Check user's own keys in order: FREE_CHAT_PROVIDER, then other supported providers
-    const providersToCheck = [
-      env.FREE_CHAT_PROVIDER,
-      'openai',
-      'anthropic',
-      'gemini',
-    ].filter((p, idx, arr) => arr.indexOf(p) === idx);
+    const storedLlmKey = await deps.keysDB.getUserLlmKey?.(userId);
+    let foundKey: {
+      provider: string;
+      key: string;
+      model?: string;
+      baseUrl?: string;
+    } | null = storedLlmKey
+      ? {
+          provider: storedLlmKey.provider,
+          key: storedLlmKey.apiKey,
+          model: storedLlmKey.model,
+          baseUrl: storedLlmKey.baseUrl ?? undefined,
+        }
+      : null;
 
-    let foundKey: { provider: string; key: string } | null = null;
-    for (const p of providersToCheck) {
-      const userKey = await deps.keysDB.getUserProviderKey(userId, p);
-      if (userKey) {
-        foundKey = { provider: p, key: userKey };
-        break;
+    if (!foundKey) {
+      // Legacy rows keep working until the user saves a key in the new screen.
+      const providersToCheck = [
+        env.FREE_CHAT_PROVIDER,
+        'openai',
+        'anthropic',
+        'gemini',
+      ].filter((p, idx, arr) => arr.indexOf(p) === idx);
+
+      for (const p of providersToCheck) {
+        const userKey = await deps.keysDB.getUserProviderKey(userId, p);
+        if (userKey) {
+          foundKey = { provider: p, key: userKey };
+          break;
+        }
       }
     }
 
     if (foundKey) {
       apiKey = foundKey.key;
       providerId = foundKey.provider;
-      if (providerId === 'openai') {
+      baseUrl = foundKey.baseUrl;
+      if (foundKey.model) {
+        model = foundKey.model;
+      } else if (providerId === 'openai') {
         model = env.OPENAI_DEFAULT_MODEL;
       } else if (providerId === 'anthropic') {
         model = env.ANTHROPIC_DEFAULT_MODEL;
@@ -180,8 +263,19 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
       }
       apiKey = env.FREE_CHAT_API_KEY;
       model = env.FREE_CHAT_MODEL;
-      providerId = env.FREE_CHAT_PROVIDER;
-      usingFreeBudget = true;
+      providerId = env.LLM_MOCK === '1' ? 'mock' : env.FREE_CHAT_PROVIDER;
+      usingFreeBudget = env.LLM_MOCK === '1' ? false : true;
+      keySource = 'server';
+    }
+
+    if (providerId === 'openai_compatible' && !baseUrl) {
+      res.status(400).json({
+        error: {
+          code: ErrorCode.PROVIDER_ERROR,
+          message: 'This key needs a base URL. Save it again in Settings.',
+        },
+      });
+      return;
     }
 
     // 4. Get provider
@@ -196,12 +290,50 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
       return;
     }
 
+    // 4b. Phase 8: one in-flight question per user, then reserve the quota.
+    let reservation: Awaited<ReturnType<QuotaService['reserve']>> | undefined;
+    let quotaCommitted = false;
+    let inFlightHeld = false;
+    if (deps.quota) {
+      const acquired = await deps.quota.acquireInFlight(userId);
+      if (!acquired) {
+        res.status(409).json({
+          error: {
+            code: 'REQUEST_IN_PROGRESS',
+            message: 'Please wait for the current answer to finish.',
+          },
+        });
+        return;
+      }
+      inFlightHeld = true;
+      try {
+        reservation = await deps.quota.reserve({
+          userId,
+          emailVerified: Boolean((req as { user?: { emailVerified?: boolean } }).user?.emailVerified),
+          kind: 'question',
+          keySource,
+          provider: providerId,
+          model,
+        });
+      } catch (error) {
+        // The finally block releases the in-flight lock once.
+        if (error instanceof AppError) {
+          res.status(error.status).json({
+            error: { code: error.code, message: error.message },
+          });
+          return;
+        }
+        throw error;
+      }
+    }
+
     // 5. Fetch prior chat history before saving current message
     const priorHistory = await deps.messagesDB.getRecentMessages(chatId, 10);
     const isFirstMessage = priorHistory.filter((m) => m.role === 'user').length === 0;
-    if (isFirstMessage && !chat.title) {
-      const title = content.length > 60 ? content.slice(0, 57) + '...' : content;
-      await deps.messagesDB.updateChatTitle(chatId, title);
+    if (isFirstMessage && (!chat.title || chat.title === 'New chat')) {
+      const words = content.trim().split(/\s+/).slice(0, 6).join(' ');
+      const title = words.length > 57 ? `${words.slice(0, 57)}...` : words;
+      if (title) await deps.messagesDB.updateChatTitle(chatId, title);
     }
 
     // 6. Save current user message
@@ -230,7 +362,15 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
     }
 
     // 8. Build retrieval query (with follow-up context from prior history)
-    const chatHistory = priorHistory.map((m) => ({ role: m.role, content: m.content }));
+    const chatHistory = priorHistory.map((m) => ({
+      role: m.role,
+      content:
+        m.kind === 'web_answer'
+          ? `[Web answer, not from the documents] ${m.content}`
+          : m.kind === 'notice'
+            ? `[System notice] ${m.content}`
+            : m.content,
+    }));
     const retrievalQuery = buildRetrievalQuery(content, chatHistory);
 
     // 9. Detect summary intent
@@ -252,6 +392,7 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
     try {
       let hits: SearchHit[] = [];
       let summaryContext: string | undefined;
+      let sourcesSuppressed = false;
       const sources: Citation[] = [];
 
       if (summaryIntent.isSummary && documentIds.length > 0) {
@@ -319,21 +460,48 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
           });
         }
       } else if (documentIds.length > 0) {
-        // Normal retrieval path
-        const queryVec = await deps.embedder.embed(retrievalQuery);
-        hits = await search(deps.retrievalDB, {
-          userId,
-          documentIds,
-          queryVec,
-          queryText: retrievalQuery,
-          topK: env.DEFAULT_TOP_K,
-          scoreThreshold: env.HYBRID_SEARCH_ENABLED ? 0 : env.DEFAULT_SCORE_THRESHOLD,
-          hybridSearch: env.HYBRID_SEARCH_ENABLED,
-        });
+        // Phase 6: read every page of every linked document. This is the
+        // product default; vector retrieval remains the fallback for older
+        // documents ingested before page rows existed.
+        let usedFullContext = false;
+        if (env.FULL_CONTEXT_CHAT === '1' && deps.documentsDB.getDocumentPages) {
+          const pages = await deps.documentsDB.getDocumentPages(documentIds, userId);
+          const covered = new Set(pages.map((page) => page.documentId));
+          const complete = documentIds.every((id) => covered.has(id));
+          if (complete && pages.length > 0) {
+            usedFullContext = true;
+            hits = pages.map((page) => ({
+              chunkId: `${page.documentId}:${page.page}`,
+              documentId: page.documentId,
+              documentName: page.documentName,
+              page: page.page,
+              content: page.text,
+              score: 1,
+            }));
+            // Full-context answers cite only when the user asks for it.
+            if (!/\b(cite|citation|sources?|references?|pages?)\b/i.test(content)) {
+              sources.length = 0;
+              sourcesSuppressed = true;
+            }
+          }
+        }
+
+        if (!usedFullContext) {
+          const queryVec = await deps.embedder.embed(retrievalQuery);
+          hits = await search(deps.retrievalDB, {
+            userId,
+            documentIds,
+            queryVec,
+            queryText: retrievalQuery,
+            topK: env.DEFAULT_TOP_K,
+            scoreThreshold: env.HYBRID_SEARCH_ENABLED ? 0 : env.DEFAULT_SCORE_THRESHOLD,
+            hybridSearch: env.HYBRID_SEARCH_ENABLED,
+          });
+        }
       }
 
       // If chunk retrieval returned hits, populate sources
-      if (hits.length > 0) {
+      if (hits.length > 0 && !sourcesSuppressed) {
         for (let i = 0; i < hits.length; i++) {
           const hit = hits[i];
           sources.push({
@@ -352,27 +520,69 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
         chatHistory,
         content,
         summaryContext,
+        chat.summary ?? undefined,
       );
 
-      // 11. Stream response
+      // 11. Stream response, holding back the STATUS line.
       let fullResponse = '';
       let tokensIn = 0;
       let tokensOut = 0;
+      let statusBuffer = '';
+      let statusResolved = false;
+      let statusTag: 'ANSWERED' | 'PARTIAL' | 'NOT_IN_DOC' = 'ANSWERED';
+
+      const consumeText = (text: string): void => {
+        fullResponse += text;
+        if (statusResolved) {
+          sendDelta(res, text);
+          return;
+        }
+        statusBuffer += text;
+        const newline = statusBuffer.indexOf('\n');
+        // Wait for the line, but do not buffer forever if the model ignored it.
+        if (newline === -1 && statusBuffer.length < 200) return;
+        const firstLine =
+          newline === -1 ? statusBuffer : statusBuffer.slice(0, newline);
+        const parsed = parseStatusLine(firstLine);
+        statusTag = parsed.tag;
+        statusResolved = true;
+        sendStatus(res, statusTag);
+        if (newline === -1) {
+          sendDelta(res, statusBuffer);
+        } else {
+          const rest = statusBuffer.slice(newline + 1).replace(/^\r?\n/, '');
+          if (!parsed.valid) {
+            sendDelta(res, `${firstLine}\n${rest}`);
+          } else if (rest) {
+            sendDelta(res, rest);
+          }
+        }
+        statusBuffer = '';
+      };
 
       for await (const chunk of provider.stream({
         model,
         system,
         messages,
         apiKey,
+        baseUrl,
         signal: abortController.signal,
       })) {
         if (chunk.text) {
-          fullResponse += chunk.text;
-          sendDelta(res, chunk.text);
+          consumeText(chunk.text);
         }
         if (chunk.usage) {
           if (chunk.usage.in > 0) tokensIn = chunk.usage.in;
           if (chunk.usage.out > 0) tokensOut = chunk.usage.out;
+        }
+      }
+
+      if (!statusResolved) {
+        // Stream ended without a newline (or without any text).
+        sendStatus(res, 'ANSWERED');
+        if (statusBuffer) {
+          sendDelta(res, statusBuffer);
+          statusBuffer = '';
         }
       }
 
@@ -384,12 +594,20 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
 
       // 13. Save assistant message
       const assistantMsgId = uuid();
+      const kind = statusTag === 'ANSWERED' ? 'doc_answer' : 'not_in_doc';
       await deps.messagesDB.saveMessage({
         id: assistantMsgId,
         chatId,
         role: 'assistant',
+        kind,
+        statusTag,
+        parentMessageId: userMsgId,
         content: fullResponse,
         sources: sources.length > 0 ? sources : null,
+        provider: providerId,
+        model,
+        keySource,
+        countedAsQuestion: keySource !== 'byok',
         tokensIn,
         tokensOut,
         usedFreeBudget: usingFreeBudget,
@@ -400,18 +618,62 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
         await deps.usageDB.addFreeTokensUsed(userId, tokensIn + tokensOut);
       }
 
-      sendDone(res);
+      if (reservation) {
+        await reservation.commit({
+          provider: providerId,
+          model,
+          tokensIn,
+          tokensOut,
+        });
+        quotaCommitted = true;
+      }
+
+      const quotaStatus = deps.quota
+        ? await deps.quota.getStatus(
+            userId,
+            Boolean((req as { user?: { emailVerified?: boolean } }).user?.emailVerified),
+          )
+        : undefined;
+
+      sendDone(res, {
+        messageId: assistantMsgId,
+        freeQuestionsRemaining: quotaStatus?.freeQuestionsRemaining,
+        offerWebSearch: statusTag !== 'ANSWERED',
+      });
+
+      if (deps.onAnswerComplete) {
+        void Promise.resolve(
+          deps.onAnswerComplete({
+            userId,
+            chatId,
+            provider,
+            providerId,
+            model,
+            apiKey,
+            keySource,
+            signal: abortController.signal,
+          }),
+        ).catch(() => undefined);
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       if (message === 'Aborted' || abortController.signal.aborted) {
         // Client disconnected; nothing to send
       } else {
-        // Do not expose provider API keys in error messages
-        const safeMessage = message.replace(/key=\S+/gi, 'key=***').replace(/Bearer \S+/gi, 'Bearer ***');
-        sendError(res, ErrorCode.PROVIDER_ERROR, safeMessage);
+        const mapped = mapLlmError(err);
+        if (deps.quota && mapped.code === 'LLM_RATE_LIMITED') {
+          await deps.quota.recordProviderRateLimit().catch(() => undefined);
+        }
+        sendError(res, mapped.code, redactLlmError(mapped.message));
       }
     } finally {
       clearInterval(keepAliveTimer);
+      if (reservation && !quotaCommitted) {
+        await reservation.refund().catch(() => undefined);
+      }
+      if (inFlightHeld && deps.quota) {
+        await deps.quota.releaseInFlight(userId).catch(() => undefined);
+      }
       res.end();
     }
   });
@@ -440,17 +702,27 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
     const messages = await deps.messagesDB.getRecentMessages(chatId, limit);
 
     res.json({
-      messages: messages.map((m) => ({
-        id: m.id,
-        chatId: m.chatId,
-        role: m.role,
-        content: m.content,
-        sources: m.sources ?? [],
-        tokensIn: m.tokensIn ?? 0,
-        tokensOut: m.tokensOut ?? 0,
-        usedFreeBudget: m.usedFreeBudget ?? false,
-        createdAt: m.createdAt.toISOString(),
-      })),
+      messages: messages.map((m) => {
+        // Web answers store their citations as { title, url } in the same
+        // jsonb column. Keep them separate so the UI can render link chips
+        // instead of document page citations.
+        const isWebAnswer = m.kind === 'web_answer';
+        return {
+          id: m.id,
+          chatId: m.chatId,
+          role: m.role,
+          kind: m.kind ?? undefined,
+          statusTag: m.statusTag ?? null,
+          parentMessageId: m.parentMessageId ?? null,
+          content: m.content,
+          sources: isWebAnswer ? [] : (m.sources ?? []),
+          webSources: isWebAnswer ? (m.sources ?? []) : [],
+          tokensIn: m.tokensIn ?? 0,
+          tokensOut: m.tokensOut ?? 0,
+          usedFreeBudget: m.usedFreeBudget ?? false,
+          createdAt: m.createdAt.toISOString(),
+        };
+      }),
     });
   });
 

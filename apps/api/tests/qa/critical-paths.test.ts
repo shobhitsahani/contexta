@@ -129,7 +129,7 @@ describe('QA critical paths', () => {
 
   it('includes refusal instructions for unanswerable questions', () => {
     const { system } = buildMessages([], [], 'What is the capital of Mars?');
-    expect(system).toContain("couldn't find this information");
+    expect(system).toContain('STATUS: NOT_IN_DOC');
     expect(system).toContain('No relevant sources were found');
   });
 

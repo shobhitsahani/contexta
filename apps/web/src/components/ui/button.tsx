@@ -1,73 +1,44 @@
-"use client";
-
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "default" | "outline" | "ghost" | "destructive" | "secondary";
-  size?: "default" | "sm" | "lg";
-  isLoading?: boolean;
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: "default" | "secondary" | "outline" | "ghost" | "destructive";
+  size?: "default" | "sm" | "lg" | "icon";
 }
 
-const variants = {
-  default: "bg-indigo-600 text-white hover:bg-indigo-700 active:bg-indigo-800",
-  outline:
-    "border border-input hover:bg-accent hover:text-accent-foreground",
-  ghost: "hover:bg-accent hover:text-accent-foreground",
-  destructive:
-    "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-  secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-};
-
-const sizes = {
-  default: "h-10 px-4 py-2",
-  sm: "h-9 rounded-md px-3",
-  lg: "h-11 rounded-md px-8",
-};
-
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "default", size = "default", isLoading, disabled, ...props }, ref) => {
+  ({ className, variant = "default", size = "default", ...props }, ref) => {
+    const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
+      default:
+        "bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] active:bg-[var(--accent-active)]",
+      secondary:
+        "bg-[var(--bg-secondary)] text-[var(--accent)] hover:opacity-90",
+      outline:
+        "border border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]",
+      ghost:
+        "text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]",
+      destructive:
+        "bg-[var(--danger)] text-white hover:opacity-90",
+    };
+
+    const sizes: Record<NonNullable<ButtonProps["size"]>, string> = {
+      default: "min-h-[44px] px-4 py-2 text-[15px] font-medium rounded-[12px]",
+      sm: "min-h-[36px] px-3 py-1.5 text-[13px] font-medium rounded-[8px]",
+      lg: "min-h-[48px] px-6 py-2.5 text-[17px] font-medium rounded-[12px]",
+      icon: "min-h-[44px] min-w-[44px] p-0 rounded-[12px]",
+    };
+
     return (
       <button
         ref={ref}
         className={cn(
-          "inline-flex items-center justify-center rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
-          sizes[size],
+          "inline-flex items-center justify-center gap-2 whitespace-nowrap select-none transition-[transform,background-color,opacity,border-color] duration-200 ease-apple active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45",
           variants[variant],
+          sizes[size],
           className,
         )}
-        disabled={disabled || isLoading}
         {...props}
-      >
-        {isLoading ? (
-          <>
-            <svg
-              className="mr-2 h-4 w-4 animate-spin"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                className="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                strokeWidth="4"
-              ></circle>
-              <path
-                className="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            Loading...
-          </>
-        ) : (
-          props.children
-        )}
-      </button>
+      />
     );
   },
 );

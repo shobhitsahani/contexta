@@ -1,137 +1,215 @@
 "use client";
 
 import * as React from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { type Source } from "@contexta/shared";
+import { Copy, Check } from "lucide-react";
 
 interface MarkdownRendererProps {
   content: string;
   sources?: Source[];
   onCitationClick?: (n: number) => void;
+  isUser?: boolean;
 }
 
-const escapeHtml = (unsafe: string) =>
-  unsafe.replace(/[&<"']/g, (c) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  }[c] || c));
+function renderTextWithCitations(
+  text: string,
+  onCitationClick?: (n: number) => void,
+  isUser?: boolean,
+): React.ReactNode {
+  const parts = text.split(/(\[\d+\])/g);
+  if (parts.length === 1) return text;
 
-export function MarkdownRenderer({
-  content,
-  sources = [],
-  onCitationClick,
-}: MarkdownRendererProps) {
-  const containerRef = React.useRef<HTMLDivElement>(null);
-
-  const byNumber = React.useMemo(() => {
-    const map: Record<string, Source> = {};
-    sources.forEach((s) => {
-      map[String(s.n)] = s;
-    });
-    return map;
-  }, [sources]);
-
-  const [html, setHtml] = React.useState("");
-
-  React.useEffect(() => {
-    let rendered = escapeHtml(content);
-
-    // Code blocks ```code```
-    rendered = rendered.replace(
-      /```([\s\S]*?)```/g,
-      (_match, code) =>
-        `<pre class="bg-neutral-900 text-neutral-100 p-3.5 rounded-lg text-xs font-mono overflow-x-auto my-3 border border-neutral-800"><code>${code.trim()}</code></pre>`,
+  return parts.map((part, idx) => {
+    const match = part.match(/^\[(\d+)\]$/);
+    if (!match) return part;
+    const n = parseInt(match[1], 10);
+    return (
+      <button
+        key={`cite-${idx}-${n}`}
+        type="button"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onCitationClick?.(n);
+        }}
+        title={`Inspect source [${n}]`}
+        aria-label={`Inspect source citation ${n}`}
+        className={
+          isUser
+            ? "inline-flex items-center justify-center rounded-full bg-white/20 px-1.5 py-0.5 mx-0.5 font-mono text-[11px] font-semibold text-white hover:bg-white/30 transition-colors"
+            : "inline-flex items-center justify-center rounded-full bg-[var(--accent-tint)] px-1.5 py-0.5 mx-0.5 font-mono text-[11px] font-semibold text-[var(--accent)] hover:opacity-80 transition-opacity cursor-pointer"
+        }
+      >
+        [{n}]
+      </button>
     );
+  });
+}
 
-    // Inline code `code`
-    rendered = rendered.replace(
-      /`([^`]+)`/g,
-      '<code class="bg-muted px-1.5 py-0.5 rounded text-xs font-mono text-indigo-600 dark:text-indigo-400">$1</code>',
+function processChildren(
+  children: React.ReactNode,
+  onCitationClick?: (n: number) => void,
+  isUser?: boolean,
+): React.ReactNode {
+  return React.Children.map(children, (child) => {
+    if (typeof child === "string") {
+      return renderTextWithCitations(child, onCitationClick, isUser);
+    }
+    return child;
+  });
+}
+
+function CodeBlock({
+  className,
+  children,
+}: {
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  const [copied, setCopied] = React.useState(false);
+  const codeText = String(children ?? "").replace(/\n$/, "");
+  const isInline = !className && !codeText.includes("\n");
+
+  if (isInline) {
+    return (
+      <code className="rounded-[6px] bg-black/5 dark:bg-white/10 px-1.5 py-0.5 font-mono text-[13px] text-[var(--accent)]">
+        {children}
+      </code>
     );
+  }
 
-    // Headings
-    rendered = rendered.replace(
-      /^#### (.*$)/gm,
-      '<h4 class="text-sm font-semibold text-foreground mb-1 mt-3">$1</h4>',
-    );
-    rendered = rendered.replace(
-      /^### (.*$)/gm,
-      '<h3 class="text-base font-semibold text-foreground mb-1.5 mt-4">$1</h3>',
-    );
-    rendered = rendered.replace(
-      /^## (.*$)/gm,
-      '<h2 class="text-lg font-bold text-foreground mb-2 mt-5">$1</h2>',
-    );
-    rendered = rendered.replace(
-      /^# (.*$)/gm,
-      '<h1 class="text-xl font-bold text-foreground mb-2 mt-5">$1</h1>',
-    );
-
-    // Bold **text**
-    rendered = rendered.replace(
-      /\*\*(.+?)\*\*/g,
-      '<strong class="font-semibold text-foreground">$1</strong>',
-    );
-    // Italic *text*
-    rendered = rendered.replace(/\*(.+?)\*/g, '<em class="italic">$1</em>');
-
-    // Blockquotes > text
-    rendered = rendered.replace(
-      /^> (.*$)/gm,
-      '<blockquote class="border-l-2 border-indigo-500 pl-3 my-2 text-xs text-muted-foreground italic">$1</blockquote>',
-    );
-
-    // Unordered lists
-    rendered = rendered.replace(
-      /^[-*+] (.*$)/gm,
-      '<li class="ml-4 list-disc mb-1 text-sm leading-relaxed">$1</li>',
-    );
-    rendered = rendered.replace(/(<li class="ml-4 list-disc.*?<\/li>)+/gms, (match) => {
-      return `<ul class="my-2 space-y-0.5">${match}</ul>`;
-    });
-
-    // Ordered lists
-    rendered = rendered.replace(
-      /^\d+\. (.*$)/gm,
-      '<li class="ml-4 list-decimal mb-1 text-sm leading-relaxed">$1</li>',
-    );
-    rendered = rendered.replace(/(<li class="ml-4 list-decimal.*?<\/li>)+/gms, (match) => {
-      return `<ol class="my-2 space-y-0.5 list-decimal">${match}</ol>`;
-    });
-
-    // Citation markers [n] -> clickable interactive citation pill
-    rendered = rendered.replace(/\[(\d+)\]/g, (_match, n) => {
-      return `<button type="button" class="cite inline-flex items-center justify-center font-mono text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/60 px-1.5 py-0.2 mx-0.5 rounded cursor-pointer transition-colors shadow-xs" data-citation="${n}" title="Open citation [${n}]">[${n}]</button>`;
-    });
-
-    // Paragraph line breaks (preserve paragraph spacing)
-    rendered = rendered.replace(/\n\n/g, '<div class="h-2.5"></div>');
-    rendered = rendered.replace(/\n/g, "<br />");
-
-    setHtml(rendered);
-  }, [content, sources, byNumber]);
-
-  // Click delegation for citations
-  const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const target = (e.target as HTMLElement).closest("[data-citation]");
-    if (target) {
-      e.preventDefault();
-      e.stopPropagation();
-      const n = parseInt(target.getAttribute("data-citation") || "0", 10);
-      if (n > 0 && onCitationClick) {
-        onCitationClick(n);
-      }
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(codeText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore
     }
   };
 
   return (
-    <div
-      ref={containerRef}
-      onClick={handleContainerClick}
-      className="prose-content text-sm leading-relaxed break-words"
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    <div className="group/code relative my-3 overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--code-bg)] text-[var(--code-fg)]">
+      <button
+        type="button"
+        onClick={handleCopy}
+        aria-label="Copy code block"
+        className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-[8px] bg-white/10 px-2 py-1 text-[11px] font-medium text-white/80 hover:bg-white/20 hover:text-white transition-colors"
+      >
+        {copied ? (
+          <>
+            <Check className="h-3 w-3 text-[var(--success)]" strokeWidth={1.5} />
+            <span>Copied</span>
+          </>
+        ) : (
+          <>
+            <Copy className="h-3 w-3" strokeWidth={1.5} />
+            <span>Copy</span>
+          </>
+        )}
+      </button>
+      <pre className="overflow-x-auto p-3.5 pr-16 font-mono text-[13px] leading-relaxed">
+        <code>{codeText}</code>
+      </pre>
+    </div>
+  );
+}
+
+export function MarkdownRenderer({
+  content,
+  onCitationClick,
+  isUser = false,
+}: MarkdownRendererProps) {
+  return (
+    <div className="prose-apple text-[15px] leading-[1.55] break-words">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          h1: ({ children }) => (
+            <h1 className="mt-4 mb-2 text-[20px] font-semibold tracking-tight first:mt-0">
+              {processChildren(children, onCitationClick, isUser)}
+            </h1>
+          ),
+          h2: ({ children }) => (
+            <h2 className="mt-4 mb-2 text-[17px] font-semibold tracking-tight first:mt-0">
+              {processChildren(children, onCitationClick, isUser)}
+            </h2>
+          ),
+          h3: ({ children }) => (
+            <h3 className="mt-3 mb-1.5 text-[15px] font-semibold first:mt-0">
+              {processChildren(children, onCitationClick, isUser)}
+            </h3>
+          ),
+          h4: ({ children }) => (
+            <h4 className="mt-2.5 mb-1 text-[14px] font-semibold first:mt-0">
+              {processChildren(children, onCitationClick, isUser)}
+            </h4>
+          ),
+          p: ({ children }) => (
+            <p className="mb-2.5 last:mb-0">
+              {processChildren(children, onCitationClick, isUser)}
+            </p>
+          ),
+          ul: ({ children }) => (
+            <ul className="my-2 ml-4 list-disc space-y-1">{children}</ul>
+          ),
+          ol: ({ children }) => (
+            <ol className="my-2 ml-4 list-decimal space-y-1">{children}</ol>
+          ),
+          li: ({ children }) => (
+            <li className="leading-[1.5]">
+              {processChildren(children, onCitationClick, isUser)}
+            </li>
+          ),
+          blockquote: ({ children }) => (
+            <blockquote className="my-2.5 border-l-2 border-[var(--accent)] pl-3 text-[var(--text-secondary)] italic">
+              {children}
+            </blockquote>
+          ),
+          strong: ({ children }) => (
+            <strong className="font-semibold">
+              {processChildren(children, onCitationClick, isUser)}
+            </strong>
+          ),
+          a: ({ href, children }) => (
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={
+                isUser
+                  ? "underline underline-offset-2 text-white"
+                  : "text-[var(--accent)] underline underline-offset-2 hover:opacity-80"
+              }
+            >
+              {children}
+            </a>
+          ),
+          code: ({ className, children }) => (
+            <CodeBlock className={className}>{children}</CodeBlock>
+          ),
+          pre: ({ children }) => <>{children}</>,
+          table: ({ children }) => (
+            <div className="my-3 overflow-x-auto rounded-[12px] border border-[var(--border)]">
+              <table className="w-full text-left text-[13px]">{children}</table>
+            </div>
+          ),
+          th: ({ children }) => (
+            <th className="border-b border-[var(--border)] bg-[var(--bg-secondary)] px-3 py-2 font-semibold">
+              {children}
+            </th>
+          ),
+          td: ({ children }) => (
+            <td className="border-b border-[var(--border)] px-3 py-2 last:border-b-0">
+              {processChildren(children, onCitationClick, isUser)}
+            </td>
+          ),
+        }}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
   );
 }

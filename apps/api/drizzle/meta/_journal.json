@@ -8,6 +8,20 @@
       "when": 1795154310721,
       "tag": "0000_productive_zaladane",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796430323844,
+      "tag": "0001_milky_thunderbolts",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796431334436,
+      "tag": "0002_swift_tenebrous",
+      "breakpoints": true
     }
   ]
 }

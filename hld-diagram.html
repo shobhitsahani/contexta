@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contexta — High-Level Design (HLD) Diagram</title>
+  <style>
+    :root {
+      --bg: #0b0d14;
+      --surface: #121624;
+      --surface-2: #181e30;
+      --border: #262f47;
+      --text: #eef1f8;
+      --muted: #93a0bd;
+      --accent: #6366f1;
+      --accent-soft: rgba(99, 102, 241, 0.16);
+      --emerald: #10b981;
+      --emerald-soft: rgba(16, 185, 129, 0.15);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --cyan: #06b6d4;
+      --cyan-soft: rgba(6, 182, 212, 0.15);
+      --rose: #f43f5e;
+      --rose-soft: rgba(244, 63, 94, 0.15);
+      --shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fc;
+      --surface: #ffffff;
+      --surface-2: #f1f4fa;
+      --border: #dce2ef;
+      --text: #0f172a;
+      --muted: #52607a;
+      --accent: #4f46e5;
+      --accent-soft: rgba(79, 70, 229, 0.1);
+      --emerald: #059669;
+      --emerald-soft: rgba(5, 150, 105, 0.1);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.1);
+      --cyan: #0891b2;
+      --cyan-soft: rgba(8, 145, 178, 0.1);
+      --rose: #e11d48;
+      --rose-soft: rgba(225, 29, 72, 0.1);
+      --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px 20px 40px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 16px;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+    }
+
+    .btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .canvas-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      padding: 16px;
+      overflow-x: auto;
+    }
+
+    svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .node {
+      cursor: pointer;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .node rect.box {
+      fill: var(--surface-2);
+      stroke: var(--border);
+      stroke-width: 1.5;
+      rx: 12;
+      transition: stroke 0.18s ease, stroke-width 0.18s ease, fill 0.18s ease;
+    }
+
+    .node:hover rect.box,
+    .node.selected rect.box {
+      stroke: var(--accent);
+      stroke-width: 2.2;
+    }
+
+    .node.dimmed {
+      opacity: 0.24;
+    }
+
+    .node-title {
+      fill: var(--text);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .node-sub {
+      fill: var(--muted);
+      font-size: 10.5px;
+    }
+
+    .badge-text {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .edge {
+      fill: none;
+      stroke: var(--muted);
+      stroke-width: 1.7;
+      opacity: 0.55;
+      transition: opacity 0.2s ease, stroke 0.2s ease, stroke-width 0.2s ease;
+    }
+
+    .edge.highlighted {
+      opacity: 1;
+      stroke-width: 2.4;
+    }
+
+    .edge.dimmed {
+      opacity: 0.12;
+    }
+
+    .edge.ingest { stroke: var(--emerald); }
+    .edge.query { stroke: var(--cyan); }
+    .edge.security { stroke: var(--amber); }
+
+    .edge-label {
+      fill: var(--muted);
+      font-size: 10px;
+      font-weight: 600;
+      transition: opacity 0.2s ease;
+    }
+
+    .edge-label.dimmed { opacity: 0.15; }
+    .edge-label.highlighted { fill: var(--text); }
+
+    .side-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-section h2 {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .detail-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .detail-card h3 {
+      font-size: 14px;
+      margin-bottom: 6px;
+      color: var(--text);
+    }
+
+    .detail-card p {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .detail-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+    }
+
+    .detail-list li::before {
+      content: "• ";
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .flow-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .flow-steps code {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 11px;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">C</div>
+        <div>
+          <h1>Contexta — High-Level Design (HLD)</h1>
+          <div class="subtitle">Free-tier scalable RAG assistant · Click any node or filter a flow</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn active" data-flow="all">All</button>
+        <button class="btn" data-flow="ingest">Ingestion Flow</button>
+        <button class="btn" data-flow="query">Query / RAG Flow</button>
+        <button class="btn" data-flow="security">Auth &amp; Security</button>
+        <button class="btn" id="themeToggle">Light Mode</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <div class="canvas-card">
+        <svg viewBox="0 0 960 635" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#93a0bd" />
+            </marker>
+            <marker id="arrow-ingest" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+            </marker>
+            <marker id="arrow-query" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#06b6d4" />
+            </marker>
+            <marker id="arrow-security" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+            </marker>
+          </defs>
+
+          <!-- Zone Labels -->
+          <text x="20" y="24" class="badge-text" fill="#6366f1">1. Client Tier (Vercel)</text>
+          <text x="20" y="162" class="badge-text" fill="#6366f1">2. Compute Tier (Render Free Web Service)</text>
+          <text x="20" y="358" class="badge-text" fill="#10b981">3. Persistence &amp; State Tier</text>
+          <text x="660" y="358" class="badge-text" fill="#06b6d4">4. External AI &amp; Email Services</text>
+
+          <!-- EDGES -->
+          <!-- Browser -> Express API -->
+          <path class="edge query ingest security" data-flows="query,ingest,security" d="M 380 115 L 380 175" marker-end="url(#arrow-muted)" />
+          <text x="390" y="148" class="edge-label" data-flows="query,ingest,security">HTTPS (REST + SSE Stream)</text>
+
+          <!-- Express API -> Worker -->
+          <path class="edge ingest" data-flows="ingest" d="M 520 220 L 610 220" marker-end="url(#arrow-ingest)" />
+          <text x="532" y="210" class="edge-label" data-flows="ingest">enqueue job</text>
+
+          <!-- Express API -> Postgres -->
+          <path class="edge query ingest security" data-flows="query,ingest,security" d="M 360 290 L 360 375" marker-end="url(#arrow-muted)" />
+          <text x="255" y="352" class="edge-label" data-flows="query,security">Auth / Chats / HNSW</text>
+
+          <!-- Worker -> Postgres -->
+          <path class="edge ingest" data-flows="ingest" d="M 710 290 L 710 334 L 460 334 L 460 375" marker-end="url(#arrow-ingest)" />
+          <text x="475" y="325" class="edge-label" data-flows="ingest">SKIP LOCKED + insert chunks</text>
+
+          <!-- Express API -> Object Storage -->
+          <path class="edge ingest" data-flows="ingest" d="M 240 215 L 105 215 L 105 375" marker-end="url(#arrow-ingest)" />
+          <text x="115" y="206" class="edge-label" data-flows="ingest">Store file</text>
+
+          <!-- Worker -> Object Storage -->
+          <path class="edge ingest" data-flows="ingest" d="M 650 290 L 650 318 L 155 318 L 155 375" marker-end="url(#arrow-ingest)" />
+          <text x="165" y="310" class="edge-label" data-flows="ingest">Download file</text>
+
+          <!-- Express API -> Redis -->
+          <path class="edge security" data-flows="security" d="M 245 290 L 245 565 L 265 565" marker-end="url(#arrow-security)" />
+          <text x="115" y="558" class="edge-label" data-flows="security">Rate limits (IP / user)</text>
+
+          <!-- Worker -> Embedding API -->
+          <path class="edge ingest" data-flows="ingest" d="M 830 290 L 830 375" marker-end="url(#arrow-ingest)" />
+          <text x="838" y="325" class="edge-label" data-flows="ingest">Batch embed</text>
+
+          <!-- Express API -> Embedding API -->
+          <path class="edge query" data-flows="query" d="M 520 250 L 595 250 L 595 410 L 660 410" marker-end="url(#arrow-query)" />
+          <text x="600" y="401" class="edge-label" data-flows="query">Embed</text>
+
+          <!-- Express API -> LLM Provider -->
+          <path class="edge query" data-flows="query" d="M 520 264 L 578 264 L 578 497 L 660 497" marker-end="url(#arrow-query)" />
+          <text x="584" y="488" class="edge-label" data-flows="query">Stream LLM</text>
+
+          <!-- Express API -> Resend -->
+          <path class="edge security" data-flows="security" d="M 520 278 L 642 278 L 642 582 L 660 582" marker-end="url(#arrow-security)" />
+          <text x="572" y="574" class="edge-label" data-flows="security">Verify &amp; reset</text>
+
+          <!-- NODES -->
+          <!-- Browser -->
+          <g class="node" id="node-browser" data-node="browser" data-flows="all,ingest,query,security">
+            <rect class="box" x="280" y="35" width="400" height="80" />
+            <rect x="294" y="47" width="8" height="56" rx="4" fill="#6366f1" />
+            <text x="314" y="65" class="node-title">Browser — Next.js App Router (UI)</text>
+            <text x="314" y="85" class="node-sub">Auth · Uploader · Chat &amp; SSE Reader · Source Panel</text>
+            <text x="314" y="101" class="node-sub">Light/Dark Theme · Demo Mode · BYOK Settings</text>
+          </g>
+
+          <!-- Express API -->
+          <g class="node" id="node-api" data-node="api" data-flows="all,ingest,query,security">
+            <rect class="box" x="240" y="175" width="280" height="115" />
+            <rect x="254" y="187" width="8" height="91" rx="4" fill="#6366f1" />
+            <text x="272" y="206" class="node-title">Express API (TypeScript)</text>
+            <text x="272" y="226" class="node-sub">• Better Auth + Email Verification</text>
+            <text x="272" y="243" class="node-sub">• Upload, Chats CRUD, Usage Budget</text>
+            <text x="272" y="260" class="node-sub">• RAG Search + Prompt + SSE Stream</text>
+            <text x="272" y="277" class="node-sub">• AES-256-GCM BYOK Key Vault</text>
+          </g>
+
+          <!-- Job Worker -->
+          <g class="node" id="node-worker" data-node="worker" data-flows="all,ingest">
+            <rect class="box" x="610" y="175" width="300" height="115" />
+            <rect x="624" y="187" width="8" height="91" rx="4" fill="#10b981" />
+            <text x="642" y="206" class="node-title">Ingestion Worker (In-Process)</text>
+            <text x="642" y="226" class="node-sub">• Claims Postgres jobs (SKIP LOCKED)</text>
+            <text x="642" y="243" class="node-sub">• Parse PDF / DOCX / TXT + Pages</text>
+            <text x="642" y="260" class="node-sub">• Chunk (~600 tok, 10-15% overlap)</text>
+            <text x="642" y="277" class="node-sub">• Batch Embed + Summary Generation</text>
+          </g>
+
+          <!-- Object Storage -->
+          <g class="node" id="node-storage" data-node="storage" data-flows="all,ingest">
+            <rect class="box" x="20" y="375" width="205" height="90" />
+            <rect x="34" y="387" width="8" height="66" rx="4" fill="#10b981" />
+            <text x="52" y="407" class="node-title">Object Storage</text>
+            <text x="52" y="427" class="node-sub">Cloudflare R2 / Supabase</text>
+            <text x="52" y="445" class="node-sub">Original PDF, DOCX, TXT files</text>
+          </g>
+
+          <!-- Postgres + pgvector -->
+          <g class="node" id="node-postgres" data-node="postgres" data-flows="all,ingest,query,security">
+            <rect class="box" x="265" y="375" width="300" height="105" />
+            <rect x="279" y="387" width="8" height="81" rx="4" fill="#6366f1" />
+            <text x="297" y="407" class="node-title">Postgres + pgvector (Drizzle)</text>
+            <text x="297" y="427" class="node-sub">• users, sessions, provider_keys, usage</text>
+            <text x="297" y="444" class="node-sub">• documents, jobs (SKIP LOCKED), chats</text>
+            <text x="297" y="461" class="node-sub">• chunks + vector(768) HNSW + FTS</text>
+          </g>
+
+          <!-- Redis -->
+          <g class="node" id="node-redis" data-node="redis" data-flows="all,security">
+            <rect class="box" x="265" y="525" width="300" height="80" />
+            <rect x="279" y="537" width="8" height="56" rx="4" fill="#f59e0b" />
+            <text x="297" y="557" class="node-title">Upstash Redis (Rate Limits Only)</text>
+            <text x="297" y="577" class="node-sub">Per-IP auth limits · Per-user query limits</text>
+          </g>
+
+          <!-- Embedding API -->
+          <g class="node" id="node-embed" data-node="embed" data-flows="all,ingest,query">
+            <rect class="box" x="660" y="375" width="270" height="72" />
+            <rect x="674" y="385" width="8" height="52" rx="4" fill="#06b6d4" />
+            <text x="692" y="404" class="node-title">Embedding API (Server Key)</text>
+            <text x="692" y="422" class="node-sub">gemini-embedding-001 (768 dims)</text>
+            <text x="692" y="437" class="node-sub">Fixed model for all users</text>
+          </g>
+
+          <!-- LLM Provider -->
+          <g class="node" id="node-llm" data-node="llm" data-flows="all,query">
+            <rect class="box" x="660" y="462" width="270" height="72" />
+            <rect x="674" y="472" width="8" height="52" rx="4" fill="#06b6d4" />
+            <text x="692" y="491" class="node-title">LLM Provider</text>
+            <text x="692" y="509" class="node-sub">Free Tier: Server Gemini Flash</text>
+            <text x="692" y="524" class="node-sub">BYOK: OpenAI / Anthropic / Gemini</text>
+          </g>
+
+          <!-- Resend -->
+          <g class="node" id="node-resend" data-node="resend" data-flows="all,security">
+            <rect class="box" x="660" y="549" width="270" height="66" />
+            <rect x="674" y="559" width="8" height="46" rx="4" fill="#f59e0b" />
+            <text x="692" y="578" class="node-title">Resend (Email)</text>
+            <text x="692" y="596" class="node-sub">Verification &amp; Password Reset</text>
+          </g>
+        </svg>
+      </div>
+
+      <aside class="side-panel">
+        <div class="panel-section">
+          <h2>Component Details</h2>
+          <div class="detail-card" id="detailBox">
+            <h3>Select a component</h3>
+            <p>Click any box in the diagram to inspect its responsibilities, endpoints, and constraints.</p>
+            <ul class="detail-list">
+              <li>Zero-cost free-tier architecture</li>
+              <li>Stateless API + resumable DB job queue</li>
+              <li>Strict per-user data isolation</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h2>Legend</h2>
+          <div class="legend">
+            <div class="legend-item"><span class="dot" style="background: var(--accent)"></span>App / Core</div>
+            <div class="legend-item"><span class="dot" style="background: var(--emerald)"></span>Ingestion Flow</div>
+            <div class="legend-item"><span class="dot" style="background: var(--cyan)"></span>RAG / Query Flow</div>
+            <div class="legend-item"><span class="dot" style="background: var(--amber)"></span>Auth &amp; Rate Limits</div>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h2>Key Contracts</h2>
+          <div class="flow-steps">
+            <div>1. Upload: <code>POST /documents</code> → poll <code>GET /documents/:id</code></div>
+            <div>2. Query: <code>POST /chats/:id/messages</code> → SSE (<code>delta</code>, <code>sources</code>, <code>usage</code>, <code>done</code>)</div>
+            <div>3. BYOK: <code>PUT /settings/provider-key</code> (AES-256-GCM at rest)</div>
+            <div>4. Budget: <code>GET /usage</code> (atomic token settlement)</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const DETAILS = {
+      browser: {
+        title: "Browser — Next.js App Router",
+        desc: "Client SPA/SSR frontend hosted on Vercel free tier.",
+        bullets: [
+          "Reads SSE token streams via fetch + ReadableStream",
+          "Polls GET /documents/:id every 2s while ingesting",
+          "Clickable [n] citations open SourcePanel (file, page, snippet)",
+          "Light/dark theme toggle + cold-start waking banner"
+        ]
+      },
+      api: {
+        title: "Express API (TypeScript)",
+        desc: "Stateless REST + SSE backend hosted on Render free web service.",
+        bullets: [
+          "Better Auth (email/password + Google OAuth)",
+          "Zod-validated request/response contracts",
+          "Hybrid search (pgvector HNSW + Postgres FTS)",
+          "Decrypts BYOK keys ephemerally in memory only"
+        ]
+      },
+      worker: {
+        title: "Ingestion Worker (In-Process)",
+        desc: "Runs inside Express process on free tier; separable into standalone worker later.",
+        bullets: [
+          "Claims queued jobs via Postgres SKIP LOCKED",
+          "Parses PDF (pdfjs-dist), DOCX (mammoth), TXT",
+          "Heading/paragraph-aware chunking (~600 tokens, 10-15% overlap)",
+          "Retries up to 3x with backoff; stores document summary"
+        ]
+      },
+      storage: {
+        title: "Object Storage (R2 / Supabase)",
+        desc: "Stores raw uploaded documents outside Postgres.",
+        bullets: [
+          "Max 10 MB, max 100 pages, 5 docs/user on free tier",
+          "Deleted atomically when user removes a document"
+        ]
+      },
+      postgres: {
+        title: "Postgres + pgvector (Drizzle ORM)",
+        desc: "Primary relational store, vector index, and resumable job queue.",
+        bullets: [
+          "HNSW index on vector(768) with cosine similarity",
+          "All queries strictly scoped by user_id (or is_demo)",
+          "Atomic free_tokens_used budget tracking in usage table"
+        ]
+      },
+      redis: {
+        title: "Upstash Redis",
+        desc: "Dedicated to sliding-window rate limiting.",
+        bullets: [
+          "Per-IP limits on auth & signup routes",
+          "Per-user limits (20 msgs/min, 10 uploads/hr)",
+          "Falls back to in-memory limiter if REDIS_URL unset"
+        ]
+      },
+      resend: {
+        title: "Resend Email Service",
+        desc: "Transactional auth emails on free tier.",
+        bullets: [
+          "Email verification required before free-tier queries/uploads",
+          "Single-use password reset tokens (1h expiry)"
+        ]
+      },
+      embed: {
+        title: "Embedding API (Server Key)",
+        desc: "Single fixed embedding model across all users so vectors stay compatible.",
+        bullets: [
+          "gemini-embedding-001 truncated to 768 dimensions",
+          "Batched requests (~64 chunks) with 429 retry/backoff"
+        ]
+      },
+      llm: {
+        title: "LLM Provider Layer",
+        desc: "Provider-agnostic streaming interface (OpenAI, Anthropic, Gemini).",
+        bullets: [
+          "Free tier uses server Gemini Flash key within user + daily global cap",
+          "Returns 402 KEY_REQUIRED once free budget exhausted",
+          "BYOK users supply their own encrypted provider key"
+        ]
+      }
+    };
+
+    const buttons = document.querySelectorAll(".btn[data-flow]");
+    const nodes = document.querySelectorAll(".node");
+    const edges = document.querySelectorAll(".edge");
+    const edgeLabels = document.querySelectorAll(".edge-label");
+    const detailBox = document.getElementById("detailBox");
+
+    function setFlow(flow) {
+      buttons.forEach(b => b.classList.toggle("active", b.dataset.flow === flow));
+
+      nodes.forEach(n => {
+        const flows = n.dataset.flows.split(",");
+        n.classList.toggle("dimmed", flow !== "all" && !flows.includes(flow));
+      });
+
+      edges.forEach(e => {
+        const flows = e.dataset.flows.split(",");
+        const match = flow === "all" || flows.includes(flow);
+        e.classList.toggle("dimmed", !match);
+        e.classList.toggle("highlighted", flow !== "all" && match);
+      });
+
+      edgeLabels.forEach(l => {
+        const flows = l.dataset.flows.split(",");
+        const match = flow === "all" || flows.includes(flow);
+        l.classList.toggle("dimmed", !match);
+        l.classList.toggle("highlighted", flow !== "all" && match);
+      });
+    }
+
+    buttons.forEach(btn => {
+      btn.addEventListener("click", () => setFlow(btn.dataset.flow));
+    });
+
+    nodes.forEach(node => {
+      node.addEventListener("click", () => {
+        nodes.forEach(n => n.classList.remove("selected"));
+        node.classList.add("selected");
+        const info = DETAILS[node.dataset.node];
+        if (!info) return;
+        detailBox.innerHTML = `
+          <h3>${info.title}</h3>
+          <p>${info.desc}</p>
+          <ul class="detail-list">
+            ${info.bullets.map(b => `<li>${b}</li>`).join("")}
+          </ul>
+        `;
+      });
+    });
+
+    const themeBtn = document.getElementById("themeToggle");
+    themeBtn.addEventListener("click", () => {
+      const html = document.documentElement;
+      const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      html.setAttribute("data-theme", next);
+      themeBtn.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+    });
+  </script>
+</body>
+</html>

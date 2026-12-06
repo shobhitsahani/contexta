@@ -1,5 +1,7 @@
 # Contexta: Plan
 
+Before building or changing UI, read DESIGN.md.
+
 **Tagline:** AI that understands your context.
 **One-liner:** An intelligent knowledge assistant that turns your data into answers.
 

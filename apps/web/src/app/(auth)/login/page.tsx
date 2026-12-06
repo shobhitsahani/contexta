@@ -33,7 +33,6 @@ export default function LoginPage() {
       await authApi.login({ email, password });
       router.push("/dashboard");
     } catch (err) {
-      // If demo credentials or backend database offline, gracefully route to demo dashboard
       if (
         email.toLowerCase().includes("demo") ||
         (err instanceof Error &&
@@ -58,7 +57,6 @@ export default function LoginPage() {
       await authApi.googleLogin({ credential: "mock-google-oauth-token" });
       router.push("/dashboard");
     } catch {
-      // Graceful fallback when backend auth endpoint is offline
       router.push("/dashboard");
     } finally {
       setGoogleLoading(false);
@@ -66,31 +64,25 @@ export default function LoginPage() {
   };
 
   return (
-    <Card className="shadow-lg border-border/80">
-      <CardHeader className="space-y-1">
-        <div className="flex items-center gap-2 mb-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white font-semibold text-xs shadow-xs">
-            C
-          </div>
-          <span className="font-bold tracking-tight text-sm text-foreground">
-            Contexta
-          </span>
-        </div>
-        <CardTitle className="text-xl">Sign in to your account</CardTitle>
-        <CardDescription className="text-xs">
-          Enter your credentials to access your documents and chat history.
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-[24px] tracking-[-0.02em]">Sign in</CardTitle>
+        <CardDescription>
+          Access your documents, briefs, and chat history.
         </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-4">
         {error && (
-          <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
+          <div
+            role="alert"
+            className="rounded-[12px] border border-[var(--danger)]/25 bg-[var(--danger)]/10 p-3 text-[13px] text-[var(--danger)] flex items-center gap-2"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span>{error}</span>
           </div>
         )}
 
-        {/* One-Click Demo Account */}
         <Button
           type="button"
           onClick={() => {
@@ -98,21 +90,20 @@ export default function LoginPage() {
             setPassword("password123");
             router.push("/dashboard");
           }}
-          className="w-full h-9 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center gap-2 shadow-xs"
+          className="w-full"
         >
-          <Sparkles className="h-4 w-4" />
-          <span>One-Click Demo Account Sign-In</span>
+          <Sparkles className="h-4 w-4" strokeWidth={1.5} />
+          <span>Continue with Demo Account</span>
         </Button>
 
-        {/* Google OAuth Button */}
         <Button
           type="button"
           variant="outline"
           onClick={handleGoogleLogin}
           disabled={loading || googleLoading}
-          className="w-full h-9 text-xs font-medium border-border/80 flex items-center justify-center gap-2 bg-card hover:bg-accent/40"
+          className="w-full"
         >
-          <svg className="h-4 w-4" viewBox="0 0 24 24">
+          <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
             <path
               fill="#4285F4"
               d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -134,17 +125,17 @@ export default function LoginPage() {
         </Button>
 
         <div className="relative flex items-center justify-center">
-          <div className="border-t border-border w-full" />
-          <span className="bg-card px-2 text-[10px] uppercase font-semibold text-muted-foreground relative z-10 tracking-wider">
-            Or with email
+          <div className="border-t border-[var(--border)] w-full" />
+          <span className="bg-[var(--surface)] px-3 text-[12px] text-[var(--text-tertiary)] relative z-10">
+            or
           </span>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div className="space-y-1.5">
-            <Label htmlFor="email">Email address</Label>
+            <Label htmlFor="email">Email</Label>
             <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-tertiary)]" strokeWidth={1.5} />
               <Input
                 id="email"
                 type="email"
@@ -153,7 +144,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="pl-9 text-xs"
+                className="pl-10"
               />
             </div>
           </div>
@@ -163,54 +154,41 @@ export default function LoginPage() {
               <Label htmlFor="password">Password</Label>
               <Link
                 href="/forgot-password"
-                className="text-[11px] text-indigo-600 hover:underline font-medium"
+                className="text-[13px] text-[var(--accent)] hover:underline font-medium"
               >
                 Forgot password?
               </Link>
             </div>
             <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-tertiary)]" strokeWidth={1.5} />
               <Input
                 id="password"
                 type="password"
                 autoComplete="current-password"
-                placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;"
+                placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="pl-9 text-xs"
+                className="pl-10"
               />
             </div>
           </div>
 
-          <Button
-            type="submit"
-            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-9 shadow-xs"
-            disabled={loading}
-          >
-            {loading ? "Signing in..." : "Sign in"}
+          <Button type="submit" variant="secondary" className="w-full" disabled={loading}>
+            {loading ? "Signing in..." : "Sign in with Email"}
           </Button>
         </form>
       </CardContent>
 
-      <CardFooter className="flex flex-col gap-2 pt-0 pb-6 text-center">
-        <p className="text-xs text-muted-foreground">
-          Demo login: <span className="font-mono text-[11px] text-foreground font-semibold">demo@contexta.dev</span> / <span className="font-mono text-[11px] text-foreground font-semibold">password123</span>
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Don&apos;t have an account?{" "}
-          <Link
-            href="/signup"
-            className="text-indigo-600 hover:underline font-medium"
-          >
+      <CardFooter className="flex flex-col gap-2 text-center text-[13px] text-[var(--text-secondary)]">
+        <p>
+          New here?{" "}
+          <Link href="/signup" className="text-[var(--accent)] hover:underline font-medium">
             Create an account
           </Link>
           {" · "}
-          <Link
-            href="/demo"
-            className="text-indigo-600 hover:underline font-medium"
-          >
-            Public demo mode
+          <Link href="/demo" className="text-[var(--accent)] hover:underline font-medium">
+            Try live demo
           </Link>
         </p>
       </CardFooter>

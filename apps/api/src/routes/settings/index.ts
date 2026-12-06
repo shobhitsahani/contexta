@@ -1,9 +1,11 @@
 import { and, eq } from 'drizzle-orm';
 import { Router } from 'express';
 import {
+  LlmKeyRequestSchema,
   providerKeyBodySchema,
   providerKeyDeleteQuerySchema,
 } from '@contexta/shared';
+import { getEnv } from '../../config/env.js';
 import type { Db } from '../../db/client.js';
 import { providerKeys } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
@@ -14,12 +16,76 @@ import {
   encryptProviderKey,
   keyAad,
 } from '../../services/keys.js';
+import {
+  deleteLlmKeys,
+  listLlmKeys,
+  saveLlmKey,
+} from '../../services/llm/keyStore.js';
+import {
+  MODEL_SUGGESTIONS,
+  suggestedModels,
+} from '../../services/llm/models.js';
+import {
+  assertSafeBaseUrl,
+  UnsafeBaseUrlError,
+} from '../../services/llm/ssrf.js';
 import type { ProviderValidator } from '../../services/providerValidation.js';
 
 export interface SettingsRouterDependencies {
   db: Db;
   masterKey: Buffer;
   providerValidator: ProviderValidator;
+}
+
+/**
+ * A tiny read-only call to the user's endpoint proves the key and URL work
+ * before we store them. 429 means the key was accepted but throttled.
+ */
+async function validateCompatibleEndpoint(
+  baseUrl: string,
+  apiKey: string,
+  timeoutMs: number,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/models`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: 'application/json',
+      },
+      // Do not let a public URL redirect the server to a private address.
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    throw new AppError(
+      400,
+      'LLM_PROVIDER_DOWN',
+      'Could not reach that endpoint. Check the base URL.',
+    );
+  }
+
+  if (response.ok || response.status === 429) return;
+  if (response.status === 401 || response.status === 403) {
+    throw new AppError(
+      400,
+      'LLM_KEY_INVALID',
+      'That endpoint rejected the API key.',
+    );
+  }
+  if (response.status >= 500) {
+    throw new AppError(
+      400,
+      'LLM_PROVIDER_DOWN',
+      'That endpoint is unavailable right now.',
+    );
+  }
+  throw new AppError(
+    400,
+    'LLM_KEY_INVALID',
+    `The endpoint returned ${response.status}.`,
+  );
 }
 
 export function createSettingsRouter({
@@ -106,6 +172,126 @@ export function createSettingsRouter({
 
       await db.delete(providerKeys).where(where);
       res.status(204).send();
+    }),
+  );
+
+  // ── BYOK keys (`llm_keys`): any provider, optional custom base URL ──
+
+  async function validateLlmKeyInput(body: {
+    provider: 'gemini' | 'openai' | 'anthropic' | 'openai_compatible';
+    apiKey: string;
+    baseUrl?: string;
+  }): Promise<string | undefined> {
+    const env = getEnv();
+    let baseUrl: string | undefined;
+    if (body.provider === 'openai_compatible') {
+      try {
+        baseUrl = await assertSafeBaseUrl(body.baseUrl!, {
+          allowInsecureLocalhost: env.NODE_ENV !== 'production',
+        });
+      } catch (error) {
+        if (error instanceof UnsafeBaseUrlError) {
+          throw new AppError(400, 'VALIDATION_ERROR', error.message);
+        }
+        throw error;
+      }
+      await validateCompatibleEndpoint(
+        baseUrl,
+        body.apiKey,
+        env.PROVIDER_TIMEOUT_MS,
+      );
+      return baseUrl;
+    }
+
+    try {
+      await providerValidator.validate(body.provider, body.apiKey);
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'PROVIDER_KEY_INVALID') {
+        throw new AppError(400, 'LLM_KEY_INVALID', error.message);
+      }
+      if (error instanceof AppError && error.code === 'PROVIDER_UNAVAILABLE') {
+        throw new AppError(400, 'LLM_PROVIDER_DOWN', error.message);
+      }
+      throw error;
+    }
+    return undefined;
+  }
+
+  // Validate without saving. The UI's "Test key" button uses this.
+  router.post(
+    '/llm-key/test',
+    asyncHandler(async (req, res) => {
+      const body = parseOrThrow(LlmKeyRequestSchema, req.body ?? {});
+      await validateLlmKeyInput(body);
+      res.json({ ok: true });
+    }),
+  );
+
+  router.put(
+    '/llm-key',
+    asyncHandler(async (req, res) => {
+      const user = getRequestUser(req);
+      const body = parseOrThrow(LlmKeyRequestSchema, req.body ?? {});
+      const baseUrl = await validateLlmKeyInput(body);
+
+      const saved = await saveLlmKey(db, masterKey, user.id, {
+        provider: body.provider,
+        model: body.model,
+        apiKey: body.apiKey,
+        baseUrl,
+      });
+
+      res.status(201).json({
+        key: {
+          provider: saved.provider,
+          model: saved.model,
+          baseUrl: saved.baseUrl,
+          keyLast4: saved.keyLast4,
+          createdAt: saved.createdAt.toISOString(),
+          lastUsedAt: saved.lastUsedAt?.toISOString() ?? null,
+        },
+      });
+    }),
+  );
+
+  router.get(
+    '/llm-key',
+    asyncHandler(async (req, res) => {
+      const user = getRequestUser(req);
+      const keys = await listLlmKeys(db, user.id);
+      res.json({
+        keys: keys.map((key) => ({
+          provider: key.provider,
+          model: key.model,
+          baseUrl: key.baseUrl,
+          keyLast4: key.keyLast4,
+          createdAt: key.createdAt.toISOString(),
+          lastUsedAt: key.lastUsedAt?.toISOString() ?? null,
+        })),
+        suggestions: MODEL_SUGGESTIONS,
+      });
+    }),
+  );
+
+  router.delete(
+    '/llm-key',
+    asyncHandler(async (req, res) => {
+      const user = getRequestUser(req);
+      await deleteLlmKeys(db, user.id);
+      res.status(204).send();
+    }),
+  );
+
+  router.get(
+    '/llm-models',
+    asyncHandler(async (req, res) => {
+      const provider = String(req.query.provider ?? 'gemini');
+      res.json({
+        models:
+          provider in MODEL_SUGGESTIONS
+            ? suggestedModels(provider as keyof typeof MODEL_SUGGESTIONS)
+            : [],
+      });
     }),
   );
 

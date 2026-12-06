@@ -9,6 +9,8 @@ export interface SeedUserInput {
   email?: string;
   name?: string;
   emailVerified?: boolean;
+  privacyConsentAt?: Date | null;
+  privacyVersion?: string | null;
 }
 
 export async function seedUser(
@@ -23,6 +25,10 @@ export async function seedUser(
       email: input.email ?? `user-${id}@example.com`,
       name: input.name ?? 'Test User',
       emailVerified: input.emailVerified ?? true,
+      // Upload tests start after the Phase 10 privacy notice by default.
+      // Pass `privacyConsentAt: null` to test the blocked path.
+      privacyConsentAt: input.privacyConsentAt === undefined ? new Date() : input.privacyConsentAt,
+      privacyVersion: input.privacyVersion ?? '2026-12-06',
     })
     .returning();
   const user = rows[0];

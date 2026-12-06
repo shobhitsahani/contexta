@@ -5,6 +5,8 @@ import { getEnv } from '../../src/config/env.js';
 import { createApp, type RateLimitConfig } from '../../src/app.js';
 import type { EmailMessage, EmailSender } from '../../src/auth/email.js';
 import type { Db } from '../../src/db/client.js';
+import type { QuotaService } from '../../src/services/quota/index.js';
+import type { DemoHistoryStore } from '../../src/services/demo/history.js';
 import { AppError } from '../../src/lib/errors.js';
 import { createSilentLogger } from '../../src/lib/logger.js';
 import type { SessionResolver } from '../../src/middleware/auth.js';
@@ -54,6 +56,9 @@ export interface TestAppOptions {
   validator?: FakeProviderValidator;
   authHandler?: RequestHandler;
   sessionResolver?: SessionResolver;
+  quota?: QuotaService;
+  demoHistory?: DemoHistoryStore;
+  emailSender?: EmailSender;
 }
 
 export function createTestApp(options: TestAppOptions) {
@@ -70,6 +75,9 @@ export function createTestApp(options: TestAppOptions) {
     rateLimits: options.rateLimits ?? HIGH_RATE_LIMITS,
     masterKey: parseMasterKey(env.KEY_ENCRYPTION_SECRET),
     providerValidator: validator,
+    quota: options.quota,
+    demoHistory: options.demoHistory,
+    emailSender: options.emailSender,
   });
   return { app, env, validator };
 }

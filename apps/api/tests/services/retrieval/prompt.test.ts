@@ -21,9 +21,10 @@ const hit = (overrides: Partial<SearchHit> = {}): SearchHit => ({
 describe("buildSourcesBlock", () => {
   it("numbers sources and includes file, page, content", () => {
     const block = buildSourcesBlock([hit(), hit({ documentName: "other.txt", page: 1 })]);
-    expect(block).toContain("[1] (manual.pdf, p.3)");
-    expect(block).toContain("[2] (other.txt, p.1)");
-    expect(block).toContain("warranty covers parts");
+    expect(block).toContain('<document index="1" name="manual.pdf" page="3">');
+    expect(block).toContain('[1] The warranty covers parts for one year.');
+    expect(block).toContain('<document index="2" name="other.txt" page="1">');
+    expect(block).toContain('[2] The warranty covers parts for one year.');
   });
 
   it("reports no sources when empty", () => {
@@ -39,7 +40,7 @@ describe("buildMessages", () => {
 
   it("builds system prompt with sources block and appends question", () => {
     const { system, messages } = buildMessages([hit()], history, "current question?");
-    expect(system).toContain("Cite every claim using [n]");
+    expect(system).toContain("Do not mention page numbers or give citations unless the user asks.");
     expect(system).toContain("manual.pdf");
     expect(messages[messages.length - 1]).toEqual({
       role: "user",
