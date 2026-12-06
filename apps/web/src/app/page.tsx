@@ -164,8 +164,11 @@ export default function LandingPage() {
             <Link href="/demo" className="hover:text-[var(--text-primary)]">
               Demo
             </Link>
-            <Link href="/prototype" className="hover:text-[var(--text-primary)]">
-              Prototypes
+            <Link href="/privacy" className="hover:text-[var(--text-primary)]">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:text-[var(--text-primary)]">
+              Terms
             </Link>
             <Link href="/login" className="hover:text-[var(--text-primary)]">
               Sign in

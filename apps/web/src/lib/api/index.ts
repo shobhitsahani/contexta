@@ -4,5 +4,13 @@ export { chatsApi } from "./chats";
 export { messagesApi, type MessageSendOptions } from "./messages";
 export { settingsApi } from "./settings";
 export { usageApi } from "./usage";
+export { accountApi, type DeleteAccountInput } from "./account";
+export { demoApi, type DemoSession, type DemoHistoryMessage } from "./demo";
 export type { AppError } from "@/lib/types";
-export { apiRequest, streamEvents, isWaking, markWaking } from "./client";
+export {
+  apiRequest,
+  streamEvents,
+  isWaking,
+  markWaking,
+  resolveUrl,
+} from "./client";

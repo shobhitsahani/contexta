@@ -10,9 +10,11 @@ import {
   usageApi,
   isWaking,
 } from "@/lib/api";
+import { accountApi } from "@/lib/api";
 import { useApp } from "@/context/app-context";
 import { buildBriefFromDocument } from "@/lib/brief-helpers";
 import { getMockReply } from "@/lib/mock-replies";
+import { extractTextFromFile, saveLocalDocumentIndex } from "@/lib/local-doc-index";
 import { DropZone } from "@/components/drop-zone";
 import { AnalyzingCard, type AnalyzingStep } from "@/components/analyzing-card";
 import { BriefPanel, type BriefData } from "@/components/brief-panel";
@@ -20,6 +22,7 @@ import { MessageList } from "@/components/message-list";
 import { ChatInput } from "@/components/chat-input";
 import { SourcePanel } from "@/components/source-panel";
 import { SettingsDialog } from "@/components/settings-dialog";
+import { PrivacyDialog } from "@/components/privacy-dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +45,36 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isPersistedId(id: string): boolean {
+  return UUID_PATTERN.test(id);
+}
+
+function toUiMessage(raw: Record<string, unknown>): Message {
+  return {
+    id: String(raw.id ?? ""),
+    chatId: String(raw.chatId ?? ""),
+    role: raw.role === "user" ? "user" : "assistant",
+    kind: (raw.kind as Message["kind"]) ?? undefined,
+    statusTag: (raw.statusTag as Message["statusTag"]) ?? null,
+    parentMessageId: (raw.parentMessageId as string | null) ?? null,
+    content: typeof raw.content === "string" ? raw.content : "",
+    sources: Array.isArray(raw.sources) ? (raw.sources as Message["sources"]) : [],
+    webSources: Array.isArray(raw.webSources)
+      ? (raw.webSources as Message["webSources"])
+      : [],
+    tokensIn: Number(raw.tokensIn ?? 0),
+    tokensOut: Number(raw.tokensOut ?? 0),
+    usedFreeBudget: Boolean(raw.usedFreeBudget),
+    createdAt:
+      typeof raw.createdAt === "string"
+        ? raw.createdAt
+        : new Date().toISOString(),
+  };
+}
 
 export default function DashboardPage() {
   const params = useParams();
@@ -97,6 +130,8 @@ export default function DashboardPage() {
   }, [chatMessages]);
 
   const [streamingMessageId, setStreamingMessageId] = React.useState<string | null>(null);
+  const [webSearchingId, setWebSearchingId] = React.useState<string | null>(null);
+  const loadedHistoryRef = React.useRef<Set<string>>(new Set());
   const abortControllerRef = React.useRef<AbortController | null>(null);
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
 
@@ -126,6 +161,11 @@ export default function DashboardPage() {
   const [docPickerOpen, setDocPickerOpen] = React.useState(false);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
 
+  // Phase 10: first-upload privacy acknowledgement
+  const [privacyOpen, setPrivacyOpen] = React.useState(false);
+  const privacyConsentRef = React.useRef<boolean | null>(null);
+  const pendingFilesRef = React.useRef<File[] | null>(null);
+
   // Title editing
   const [isEditingTitle, setIsEditingTitle] = React.useState(false);
   const [titleInput, setTitleInput] = React.useState(activeChat?.title || "New conversation");
@@ -133,8 +173,11 @@ export default function DashboardPage() {
   // Usage info
   const [usageInfo, setUsageInfo] = React.useState<{
     freeTokensRemaining: number;
+    freeQuestionsRemaining?: number;
+    freeQuestionsCap?: number;
     hasOwnKey: boolean;
     keyRequired: boolean;
+    serverStatus?: "ok" | "busy";
   } | null>(null);
 
   const refreshUsage = React.useCallback(() => {
@@ -143,8 +186,11 @@ export default function DashboardPage() {
       .then((res) => {
         setUsageInfo({
           freeTokensRemaining: res.freeTokensRemaining,
+          freeQuestionsRemaining: res.freeQuestionsRemaining,
+          freeQuestionsCap: res.freeQuestionsCap,
           hasOwnKey: res.hasOwnKey,
           keyRequired: res.keyRequired,
+          serverStatus: res.serverStatus,
         });
       })
       .catch(() => {
@@ -197,6 +243,31 @@ export default function DashboardPage() {
     }
   }, [activeChatId, chatMessages]);
 
+  // Phase 9: load persisted history for a real chat on first open.
+  React.useEffect(() => {
+    if (!isPersistedId(activeChatId)) return;
+    if (loadedHistoryRef.current.has(activeChatId)) return;
+    loadedHistoryRef.current.add(activeChatId);
+    let cancelled = false;
+    messagesApi
+      .history(activeChatId)
+      .then((res) => {
+        if (cancelled) return;
+        const rows = (res.messages ?? []).map((row) =>
+          toUiMessage(row as Record<string, unknown>),
+        );
+        if (rows.length > 0) {
+          setChatMessages((prev) => ({ ...prev, [activeChatId]: rows }));
+        }
+      })
+      .catch(() => {
+        loadedHistoryRef.current.delete(activeChatId);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeChatId]);
+
   const attachedDocs = documents.filter((d) => attachedDocIds.includes(d.id));
   const primaryDoc = attachedDocs[0] || null;
 
@@ -236,7 +307,7 @@ export default function DashboardPage() {
     };
   }, []);
 
-  const handleFileUpload = async (file: File) => {
+  const handleFileUpload = async (file: File): Promise<string | null> => {
     setUploadError(null);
     setShowDropZone(false);
     setMobileTab("brief");
@@ -264,9 +335,16 @@ export default function DashboardPage() {
       step: "uploading",
     });
 
+    // Extract text client-side so offline/demo brief & Q&A use the actual file content
+    const extractedTextPromise = extractTextFromFile(file);
+
     try {
       const created = await documentsApi.upload(file);
       const realId = created.id || tempId;
+      const extractedText = await extractedTextPromise;
+      if (extractedText) {
+        saveLocalDocumentIndex(realId, extractedText);
+      }
       setAnalyzingDoc({
         id: realId,
         name: file.name,
@@ -274,33 +352,52 @@ export default function DashboardPage() {
         step: "reading",
       });
 
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-      pollTimerRef.current = setInterval(async () => {
-        try {
-          const updated = await documentsApi.get(realId);
-          updateDocumentStatus(realId, updated.status, updated.error);
-          if (updated.status === "parsing") {
-            setAnalyzingDoc((prev) => (prev ? { ...prev, step: "reading" } : null));
-          } else if (updated.status === "embedding") {
-            setAnalyzingDoc((prev) => (prev ? { ...prev, step: "analyzing" } : null));
-          } else if (updated.status === "ready") {
-            if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-            setAnalyzingDoc(null);
-            setAttachedDocIds([realId]);
-            updateChatDocuments(activeChatId, [realId]);
-            toast.success(`"${file.name}" is ready`);
-          } else if (updated.status === "failed") {
-            if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-            setAnalyzingDoc(null);
-            setUploadError(updated.error || "Failed to process document.");
-            setShowDropZone(true);
+      await new Promise<void>((resolve) => {
+        if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+        pollTimerRef.current = setInterval(async () => {
+          try {
+            const updated = await documentsApi.get(realId);
+            updateDocumentStatus(realId, updated.status, updated.error);
+            if (updated.status === "parsing") {
+              setAnalyzingDoc((prev) => (prev ? { ...prev, step: "reading" } : null));
+            } else if (updated.status === "embedding") {
+              setAnalyzingDoc((prev) => (prev ? { ...prev, step: "analyzing" } : null));
+            } else if (updated.status === "ready") {
+              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+              setAnalyzingDoc(null);
+              setAttachedDocIds([realId]);
+              updateChatDocuments(activeChatId, [realId]);
+              toast.success(`"${file.name}" is ready`);
+              resolve();
+            } else if (updated.status === "failed") {
+              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+              setAnalyzingDoc(null);
+              setUploadError(updated.error || "Failed to process document.");
+              setShowDropZone(true);
+              resolve();
+            }
+          } catch {
+            // A transient network error while polling is not fatal.
           }
-        } catch {
-          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-        }
-      }, 2000);
-    } catch {
+        }, 2000);
+      });
+      return realId;
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code === "PRIVACY_ACK_REQUIRED") {
+        // The server enforces the notice; ask now and let the user retry.
+        setAnalyzingDoc(null);
+        setUploadError("Please accept the privacy notice before uploading.");
+        privacyConsentRef.current = false;
+        pendingFilesRef.current = [file];
+        setPrivacyOpen(true);
+        return null;
+      }
       // Offline / demo simulation fallback
+      const extractedText = await extractedTextPromise;
+      if (extractedText) {
+        saveLocalDocumentIndex(tempId, extractedText);
+      }
       setAnalyzingDoc({
         id: tempId,
         name: file.name,
@@ -315,7 +412,41 @@ export default function DashboardPage() {
       setAttachedDocIds([tempId]);
       updateChatDocuments(activeChatId, [tempId]);
       toast.success(`"${file.name}" analyzed`);
+      return tempId;
     }
+  };
+
+  const queueUploads = async (files: File[]) => {
+    const ids: string[] = [];
+    for (const file of files) {
+      const id = await handleFileUpload(file);
+      if (id) ids.push(id);
+    }
+    if (ids.length > 1) {
+      setAttachedDocIds(ids);
+      updateChatDocuments(activeChatId, ids);
+    }
+  };
+
+  /** Phase 10: gate uploads on the privacy acknowledgement for free-tier users. */
+  const requestUploads = async (files: File[]) => {
+    if (files.length === 0) return;
+    if (privacyConsentRef.current === null) {
+      try {
+        const me = await accountApi.me();
+        privacyConsentRef.current =
+          Boolean(me.user.privacyConsentAt) || usageInfo?.hasOwnKey === true;
+      } catch {
+        // Let the server decide when the profile cannot be loaded.
+        privacyConsentRef.current = true;
+      }
+    }
+    if (!privacyConsentRef.current) {
+      pendingFilesRef.current = files;
+      setPrivacyOpen(true);
+      return;
+    }
+    await queueUploads(files);
   };
 
   const handleCancelAnalysis = () => {
@@ -422,6 +553,31 @@ export default function DashboardPage() {
               m.id === assistantId ? { ...m, sources: event.sources } : m,
             ),
           }));
+        } else if (event.type === "status") {
+          setChatMessages((prev) => ({
+            ...prev,
+            [activeChatId]: (prev[activeChatId] || []).map((m) =>
+              m.id === assistantId
+                ? {
+                    ...m,
+                    statusTag: event.tag,
+                    kind: event.tag === "NOT_IN_DOC" ? "not_in_doc" : "doc_answer",
+                  }
+                : m,
+            ),
+          }));
+        } else if (event.type === "done") {
+          if (event.offerWebSearch) {
+            setChatMessages((prev) => ({
+              ...prev,
+              [activeChatId]: (prev[activeChatId] || []).map((m) =>
+                m.id === assistantId
+                  ? { ...m, kind: "not_in_doc", statusTag: "NOT_IN_DOC" }
+                  : m,
+              ),
+            }));
+          }
+          refreshUsage();
         } else if (event.type === "usage") {
           setChatMessages((prev) => ({
             ...prev,
@@ -433,8 +589,20 @@ export default function DashboardPage() {
           }));
           refreshUsage();
         } else if (event.type === "error") {
-          if (event.code === "KEY_REQUIRED") {
+          setChatMessages((prev) => ({
+            ...prev,
+            [activeChatId]: (prev[activeChatId] || []).filter(
+              (m) => !(m.id === assistantId && !m.content),
+            ),
+          }));
+          if (
+            event.code === "KEY_REQUIRED" ||
+            event.code === "QUOTA_EXHAUSTED_BYOK_REQUIRED"
+          ) {
             setStreamError("Free query allowance reached. Add your own API key to continue.");
+            setSettingsOpen(true);
+          } else if (event.code === "SERVER_BUSY_TRY_BYOK") {
+            setStreamError("The free service is busy today. Try again later or add your own API key.");
             setSettingsOpen(true);
           } else {
             setStreamError(event.message);
@@ -452,8 +620,26 @@ export default function DashboardPage() {
       onError: (err: unknown) => {
         if (controller.signal.aborted) return;
         const appErr = err as { code?: string; status?: number; message?: string };
-        if (appErr?.code === "KEY_REQUIRED" || appErr?.status === 402) {
-          setStreamError("Free query allowance reached. Add your own API key to continue.");
+        const isLocalDemoChat = !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          activeChatId,
+        );
+        if (
+          appErr?.code === "KEY_REQUIRED" ||
+          appErr?.code === "QUOTA_EXHAUSTED_BYOK_REQUIRED" ||
+          appErr?.code === "SERVER_BUSY_TRY_BYOK" ||
+          appErr?.status === 402
+        ) {
+          setChatMessages((prev) => ({
+            ...prev,
+            [activeChatId]: (prev[activeChatId] || []).filter(
+              (m) => !(m.id === assistantId && !m.content),
+            ),
+          }));
+          setStreamError(
+            appErr?.code === "SERVER_BUSY_TRY_BYOK"
+              ? "The free service is busy today. Try again later or add your own API key."
+              : "Free query allowance reached. Add your own API key to continue.",
+          );
           setSettingsOpen(true);
           setStreamingMessageId(null);
           setInputDisabled(false);
@@ -461,11 +647,19 @@ export default function DashboardPage() {
         } else if (
           !appErr?.status ||
           appErr.status >= 500 ||
+          appErr.status === 404 ||
+          (appErr.status === 401 && isLocalDemoChat) ||
           (appErr.message && appErr.message.includes("Unable to reach"))
         ) {
           const mock = getMockReply(content, attachedDocs, activeChat?.title);
           simulateLocalStream(assistantId, mock.content, mock.sources);
         } else {
+          setChatMessages((prev) => ({
+            ...prev,
+            [activeChatId]: (prev[activeChatId] || []).filter(
+              (m) => !(m.id === assistantId && !m.content),
+            ),
+          }));
           setStreamError(appErr.message || "Failed to generate response.");
           setStreamingMessageId(null);
           setInputDisabled(false);
@@ -484,11 +678,130 @@ export default function DashboardPage() {
     }
   };
 
+  /**
+   * Phase 7: runs only on click. The API charges one extra question and
+   * saves the answer as a child of the not-in-document message.
+   */
+  const handleWebSearch = async (message: Message) => {
+    if (!isPersistedId(message.id) || webSearchingId) return;
+    const chatId = activeChatId;
+    const assistantId = `msg-${Date.now()}-web`;
+    const webMessage: Message = {
+      id: assistantId,
+      chatId,
+      role: "assistant",
+      kind: "web_answer",
+      parentMessageId: message.id,
+      content: "",
+      sources: [],
+      webSources: [],
+      tokensIn: 0,
+      tokensOut: 0,
+      usedFreeBudget: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    setChatMessages((prev) => {
+      const list = prev[chatId] ?? [];
+      const index = list.findIndex((m) => m.id === message.id);
+      const next = [...list];
+      next.splice(index >= 0 ? index + 1 : next.length, 0, webMessage);
+      return { ...prev, [chatId]: next };
+    });
+
+    setStreamError(null);
+    setWebSearchingId(message.id);
+    setStreamingMessageId(assistantId);
+    setInputDisabled(true);
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const patchWeb = (updater: (m: Message) => Message) => {
+      setChatMessages((prev) => ({
+        ...prev,
+        [chatId]: (prev[chatId] || []).map((m) =>
+          m.id === assistantId ? updater(m) : m,
+        ),
+      }));
+    };
+
+    const finish = () => {
+      setWebSearchingId(null);
+      setStreamingMessageId(null);
+      setInputDisabled(false);
+      abortControllerRef.current = null;
+      refreshUsage();
+    };
+
+    await messagesApi.webSearch(message.id, {
+      signal: controller.signal,
+      onEvent: (event) => {
+        if (event.type === "delta") {
+          patchWeb((m) => ({ ...m, content: m.content + event.delta }));
+        } else if (event.type === "web_sources") {
+          patchWeb((m) => ({ ...m, webSources: event.items }));
+        } else if (event.type === "usage") {
+          patchWeb((m) => ({
+            ...m,
+            tokensIn: event.tokensIn,
+            tokensOut: event.tokensOut,
+          }));
+          refreshUsage();
+        } else if (event.type === "done") {
+          if (event.messageId) {
+            patchWeb((m) => ({ ...m, id: event.messageId as string }));
+          }
+          finish();
+        } else if (event.type === "error") {
+          setChatMessages((prev) => ({
+            ...prev,
+            [chatId]: (prev[chatId] || []).filter(
+              (m) => !(m.id === assistantId && !m.content),
+            ),
+          }));
+          if (
+            event.code === "QUOTA_EXHAUSTED_BYOK_REQUIRED" ||
+            event.code === "SERVER_BUSY_TRY_BYOK"
+          ) {
+            setSettingsOpen(true);
+          }
+          setStreamError(event.message);
+          finish();
+        }
+      },
+      onDone: finish,
+      onError: (err: unknown) => {
+        if (controller.signal.aborted) return;
+        const appErr = err as { code?: string; status?: number; message?: string };
+        setChatMessages((prev) => ({
+          ...prev,
+          [chatId]: (prev[chatId] || []).filter(
+            (m) => !(m.id === assistantId && !m.content),
+          ),
+        }));
+        if (
+          appErr?.code === "QUOTA_EXHAUSTED_BYOK_REQUIRED" ||
+          appErr?.code === "SERVER_BUSY_TRY_BYOK" ||
+          appErr?.status === 402
+        ) {
+          setSettingsOpen(true);
+        }
+        setStreamError(appErr?.message || "Web search failed. You were not charged.");
+        finish();
+      },
+    });
+  };
+
   const messages = chatMessages[activeChatId] || [];
   const remainingQueries = usageInfo
-    ? Math.max(0, Math.round(usageInfo.freeTokensRemaining / 5000))
+    ? usageInfo.freeQuestionsRemaining ??
+      Math.max(0, Math.round(usageInfo.freeTokensRemaining / 5000))
     : null;
-  const keyBlocked = Boolean(usageInfo?.keyRequired && !usageInfo?.hasOwnKey);
+  const keyBlocked = Boolean(
+    (usageInfo?.keyRequired || usageInfo?.serverStatus === "busy") &&
+      !usageInfo?.hasOwnKey,
+  );
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--bg)]">
@@ -660,7 +973,9 @@ export default function DashboardPage() {
             ) : showDropZone ? (
               <div className="space-y-4">
                 <DropZone
-                  onFileSelect={handleFileUpload}
+                  multiple
+                  onFileSelect={(file) => void requestUploads([file])}
+                  onFilesSelect={(files) => void requestUploads(files)}
                   error={uploadError}
                   onClearError={() => setUploadError(null)}
                   compact
@@ -715,7 +1030,9 @@ export default function DashboardPage() {
                   />
                 ) : (
                   <DropZone
-                    onFileSelect={handleFileUpload}
+                    multiple
+                    onFileSelect={(file) => void requestUploads([file])}
+                    onFilesSelect={(files) => void requestUploads(files)}
                     error={uploadError}
                     onClearError={() => setUploadError(null)}
                   />
@@ -741,12 +1058,42 @@ export default function DashboardPage() {
                     setSelectedSource(src);
                     setSourcesOpen(true);
                   }}
+                  onWebSearch={
+                    isPersistedId(activeChatId) ? handleWebSearch : undefined
+                  }
+                  webSearchingId={webSearchingId}
                   scrollContainerRef={scrollContainerRef}
                 />
               )}
             </div>
           </div>
 
+          {usageInfo && !usageInfo.hasOwnKey && (
+            <div className="flex items-center justify-center gap-2 border-t border-[var(--border)]/60 px-4 pt-2 pb-1 text-[12px] text-[var(--text-secondary)]">
+              <span
+                aria-hidden
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  (usageInfo.freeQuestionsRemaining ?? 0) <= 0
+                    ? "bg-[var(--danger)]"
+                    : (usageInfo.freeQuestionsRemaining ?? 0) <= 3
+                      ? "bg-[var(--warning)]"
+                      : "bg-[var(--success)]",
+                )}
+              />
+              <span>
+                {(usageInfo.freeQuestionsRemaining ?? 0).toLocaleString()} of{" "}
+                {(usageInfo.freeQuestionsCap ?? 10).toLocaleString()} free questions left
+              </span>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="font-medium text-[var(--accent)] underline-offset-2 hover:underline"
+              >
+                Add your key
+              </button>
+            </div>
+          )}
           <ChatInput
             onSend={handleSendMessage}
             onStop={handleStopStream}
@@ -787,9 +1134,14 @@ export default function DashboardPage() {
           <div className="mt-4 space-y-4">
             <DropZone
               compact
+              multiple
               onFileSelect={(file) => {
                 setDocPickerOpen(false);
-                handleFileUpload(file);
+                void requestUploads([file]);
+              }}
+              onFilesSelect={(files) => {
+                setDocPickerOpen(false);
+                void requestUploads(files);
               }}
             />
 
@@ -836,6 +1188,20 @@ export default function DashboardPage() {
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         onUpdated={refreshUsage}
+      />
+
+      <PrivacyDialog
+        open={privacyOpen}
+        onOpenChange={(next) => {
+          setPrivacyOpen(next);
+          if (!next) pendingFilesRef.current = null;
+        }}
+        onAccepted={() => {
+          privacyConsentRef.current = true;
+          const files = pendingFilesRef.current;
+          pendingFilesRef.current = null;
+          if (files && files.length > 0) void queueUploads(files);
+        }}
       />
     </div>
   );

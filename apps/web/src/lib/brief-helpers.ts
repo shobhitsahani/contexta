@@ -1,6 +1,7 @@
 import { type Document } from "@contexta/shared";
 import { type BriefData } from "@/components/brief-panel";
 import { type DocumentSummary } from "@/lib/types";
+import { getLocalDocumentChunks } from "@/lib/local-doc-index";
 
 export function buildBriefFromDocument(
   doc: Document,
@@ -31,6 +32,39 @@ export function buildBriefFromDocument(
       fileName: doc.name,
       sizeBytes: doc.sizeBytes,
       pageCount: doc.pageCount,
+    };
+  }
+
+  const localChunks = getLocalDocumentChunks(doc.id);
+  if (localChunks.length > 0) {
+    const firstChunk = localChunks[0].content;
+    const sentences = firstChunk
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 20);
+    const summaryText =
+      sentences.slice(0, 2).join(" ") || firstChunk.slice(0, 260);
+    const keyPoints = localChunks
+      .slice(0, 3)
+      .map((c) => {
+        const s = c.content.split(/(?<=[.!?])\s+/)[0] || c.content;
+        return s.length > 140 ? `${s.slice(0, 137)}…` : s;
+      });
+    const combinedText = localChunks.slice(0, 6).map((c) => c.content).join(" ");
+    return {
+      title: doc.name.replace(/\.(pdf|docx|txt)$/i, ""),
+      summary: summaryText,
+      keyPoints,
+      keyEntities: extractEntitiesFromText(combinedText),
+      sections: localChunks.slice(0, 5).map((c, idx) => ({
+        title: `Section ${idx + 1}`,
+        pageStart: c.page,
+        pageEnd: c.page,
+        summary: c.content.length > 160 ? `${c.content.slice(0, 157)}…` : c.content,
+      })),
+      fileName: doc.name,
+      sizeBytes: doc.sizeBytes,
+      pageCount: doc.pageCount ?? localChunks[localChunks.length - 1]?.page ?? 1,
     };
   }
 

@@ -9,6 +9,9 @@ interface MessageListProps {
   messages: Message[];
   streamingMessageId: string | null;
   onToggleSource: (source: Source) => void;
+  /** Phase 7: renders "Search the web" for not-in-document answers. */
+  onWebSearch?: (message: Message) => void;
+  webSearchingId?: string | null;
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -16,6 +19,8 @@ export function MessageList({
   messages,
   streamingMessageId,
   onToggleSource,
+  onWebSearch,
+  webSearchingId,
   scrollContainerRef,
 }: MessageListProps) {
   const bottomRef = React.useRef<HTMLDivElement>(null);
@@ -67,14 +72,23 @@ export function MessageList({
         </div>
       )}
 
-      {messages.map((message) => (
-        <MessageBubble
-          key={message.id}
-          message={message}
-          streaming={streamingMessageId === message.id && message.role === "assistant"}
-          onToggleSource={onToggleSource}
-        />
-      ))}
+      {messages.map((message) => {
+        // Once a web answer exists for a not-in-document message, hide the
+        // offer so the same question cannot be charged twice.
+        const alreadySearched = messages.some(
+          (m) => m.parentMessageId === message.id && m.kind === "web_answer",
+        );
+        return (
+          <MessageBubble
+            key={message.id}
+            message={message}
+            streaming={streamingMessageId === message.id && message.role === "assistant"}
+            onToggleSource={onToggleSource}
+            onWebSearch={alreadySearched ? undefined : onWebSearch}
+            webSearching={webSearchingId === message.id}
+          />
+        );
+      })}
 
       <div ref={bottomRef} className="h-px" />
 

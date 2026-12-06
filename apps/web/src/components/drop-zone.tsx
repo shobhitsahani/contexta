@@ -10,6 +10,9 @@ export { ACCEPTED_EXTENSIONS, MAX_FILE_SIZE_BYTES, validateDocumentFile } from "
 
 interface DropZoneProps {
   onFileSelect: (file: File) => void;
+  /** Phase 10: upload several files in one go. Takes precedence over onFileSelect. */
+  onFilesSelect?: (files: File[]) => void;
+  multiple?: boolean;
   disabled?: boolean;
   error?: string | null;
   onClearError?: () => void;
@@ -19,6 +22,8 @@ interface DropZoneProps {
 
 export function DropZone({
   onFileSelect,
+  onFilesSelect,
+  multiple = false,
   disabled = false,
   error,
   onClearError,
@@ -31,16 +36,27 @@ export function DropZone({
 
   const activeError = error ?? localError;
 
-  const handleFile = (file: File | undefined) => {
-    if (!file || disabled) return;
-    const validationError = validateDocumentFile(file);
-    if (validationError) {
-      setLocalError(validationError);
-      return;
+  const handleFiles = (files: FileList | File[] | undefined) => {
+    if (!files || disabled) return;
+    const list = Array.from(files);
+    if (list.length === 0) return;
+    const valid: File[] = [];
+    for (const file of list) {
+      const validationError = validateDocumentFile(file);
+      if (validationError) {
+        setLocalError(validationError);
+        return;
+      }
+      valid.push(file);
     }
     setLocalError(null);
     onClearError?.();
-    onFileSelect(file);
+    if (multiple && onFilesSelect) {
+      onFilesSelect(valid);
+    } else {
+      const first = valid[0];
+      if (first) onFileSelect(first);
+    }
   };
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -57,7 +73,7 @@ export function DropZone({
     e.preventDefault();
     setDragging(false);
     if (disabled) return;
-    handleFile(e.dataTransfer.files?.[0]);
+    handleFiles(e.dataTransfer.files);
   };
 
   const openFilePicker = () => {
@@ -95,10 +111,11 @@ export function DropZone({
         <input
           ref={inputRef}
           type="file"
+          multiple={multiple}
           accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
           className="sr-only"
           onChange={(e) => {
-            handleFile(e.target.files?.[0]);
+            handleFiles(e.target.files ?? undefined);
             e.target.value = "";
           }}
           disabled={disabled}

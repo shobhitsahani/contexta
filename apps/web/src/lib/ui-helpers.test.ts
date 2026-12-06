@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { validateDocumentFile, formatFileSize, MAX_FILE_SIZE_BYTES } from "./file-validation";
 import { buildBriefFromDocument } from "./brief-helpers";
 import { getMockReply } from "./mock-replies";
+import { chunkTextLocally, searchLocalChunks } from "./local-doc-index";
 import { type Document } from "@contexta/shared";
 
 describe("validateDocumentFile", () => {
@@ -79,5 +80,22 @@ describe("getMockReply", () => {
     const res = getMockReply("What is the vacation carryover policy?");
     expect(res.content).toContain("5 unused vacation days");
     expect(res.sources.length).toBeGreaterThan(0);
+  });
+
+  it("answers deployment questions specifically for the roadmap", () => {
+    const res = getMockReply("What is the tech for deployment?");
+    expect(res.content).toContain("Vercel");
+    expect(res.content).toContain("Render");
+    expect(res.sources.length).toBeGreaterThan(0);
+  });
+
+  it("retrieves matching local chunks by keyword", () => {
+    const chunks = chunkTextLocally(
+      "Project Alpha uses Kubernetes and Terraform for staging.\n\nProject Beta uses SQLite for local caching.",
+      80,
+    );
+    const hits = searchLocalChunks(chunks, "What does Project Alpha use for staging?");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0].content).toContain("Kubernetes");
   });
 });

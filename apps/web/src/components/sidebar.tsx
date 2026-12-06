@@ -14,12 +14,14 @@ import {
   Edit2,
   Check,
   X,
+  Search,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
 import { authApi } from "@/lib/api";
 import { type AppChat } from "@/lib/types";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -51,9 +53,15 @@ export function Sidebar() {
   } = useApp();
   const pathname = usePathname();
   const [chatToDelete, setChatToDelete] = useState<AppChat | null>(null);
+  const [query, setQuery] = useState("");
 
-  const pinned = chats.filter((c) => c.pinned);
-  const recent = chats.filter((c) => !c.pinned);
+  const visibleChats = query.trim()
+    ? chats.filter((c) =>
+        c.title.toLowerCase().includes(query.trim().toLowerCase()),
+      )
+    : chats;
+  const pinned = visibleChats.filter((c) => c.pinned);
+  const recent = visibleChats.filter((c) => !c.pinned);
 
   const handleSignOut = async () => {
     try {
@@ -148,6 +156,21 @@ export function Sidebar() {
             <span>New Chat</span>
           </Button>
 
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-tertiary)]"
+              strokeWidth={1.5}
+            />
+            <Input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search chats"
+              aria-label="Search chats"
+              className="h-9 pl-9 text-[13px]"
+            />
+          </div>
+
           {pinned.length > 0 && (
             <div>
               <p className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
@@ -175,7 +198,7 @@ export function Sidebar() {
             </p>
             {recent.length === 0 ? (
               <p className="px-3 py-3 text-[13px] text-[var(--text-tertiary)] text-center">
-                No conversations yet
+                {query.trim() ? "No chats match your search" : "No conversations yet"}
               </p>
             ) : (
               <div className="space-y-0.5">

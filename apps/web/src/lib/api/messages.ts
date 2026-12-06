@@ -8,38 +8,52 @@ export interface MessageSendOptions {
   signal?: AbortSignal;
 }
 
+async function streamMessage(
+  path: string,
+  body: object | undefined,
+  opts: MessageSendOptions,
+): Promise<void> {
+  const controller = new AbortController();
+  if (opts.signal) {
+    opts.signal.addEventListener("abort", () => controller.abort(), {
+      once: true,
+    });
+  }
+  try {
+    for await (const event of streamEvents(path, {
+      method: "POST",
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    })) {
+      opts.onEvent(event as StreamEvent);
+      if ((event as { type?: string }).type === "done") {
+        opts.onDone();
+        return;
+      }
+    }
+  } catch (err) {
+    opts.onError(err);
+  }
+}
+
 export const messagesApi = {
   send: (
     chatId: string,
     body: { content: string },
     opts: MessageSendOptions,
   ): Promise<void> => {
-    const controller = new AbortController();
-    if (opts.signal) {
-      opts.signal.addEventListener("abort", () => controller.abort(), {
-        once: true,
-      });
-    }
-    (async () => {
-      try {
-        for await (const event of streamEvents(
-          API_ROUTES.chats.messages(chatId),
-          {
-            method: "POST",
-            body: JSON.stringify(body),
-            signal: controller.signal,
-          },
-        )) {
-          opts.onEvent(event as StreamEvent);
-          if ((event as { type?: string }).type === "done") {
-            opts.onDone();
-            return;
-          }
-        }
-      } catch (err) {
-        opts.onError(err);
-      }
-    })();
+    void streamMessage(API_ROUTES.chats.messages(chatId), body, opts);
+    return Promise.resolve();
+  },
+  /**
+   * Phase 7: runs only after the user clicks "Search the web" on a
+   * not-in-document answer. The API charges one extra question.
+   */
+  webSearch: (
+    messageId: string,
+    opts: MessageSendOptions,
+  ): Promise<void> => {
+    void streamMessage(API_ROUTES.messages.webSearch(messageId), undefined, opts);
     return Promise.resolve();
   },
   history: (chatId: string): Promise<{ messages: unknown[] }> =>

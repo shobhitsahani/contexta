@@ -12,86 +12,21 @@ import { type Document, type DocumentStatus } from "@contexta/shared";
 import { type AppChat } from "@/lib/types";
 import { chatsApi, documentsApi } from "@/lib/api";
 
-const INITIAL_CHATS: AppChat[] = [
-  {
-    id: "chat-summary-roadmap",
-    userId: null,
-    title: "Summary Discussion: Full Stack Engineering Roadmap.pdf",
-    pinned: false,
-    documentIds: ["doc-roadmap"],
-    createdAt: new Date(Date.now() - 3600000 * 1).toISOString(),
-    updatedAt: new Date(Date.now() - 3600000 * 1).toISOString(),
-  },
-  {
-    id: "chat-1",
-    userId: null,
-    title: "Employee Policies & Leave",
-    pinned: true,
-    documentIds: ["doc-1"],
-    createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-    updatedAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-  },
-  {
-    id: "chat-2",
-    userId: null,
-    title: "Security & MFA Standards",
-    pinned: false,
-    documentIds: ["doc-2"],
-    createdAt: new Date(Date.now() - 3600000 * 48).toISOString(),
-    updatedAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-  },
-];
+const LEGACY_MOCK_CHAT_IDS = new Set([
+  "chat-summary-roadmap",
+  "chat-1",
+  "chat-2",
+]);
+const LEGACY_MOCK_DOC_IDS = new Set([
+  "doc-roadmap",
+  "doc-1",
+  "doc-2",
+  "doc-3",
+]);
 
-const INITIAL_DOCUMENTS: Document[] = [
-  {
-    id: "doc-roadmap",
-    userId: null,
-    name: "Full Stack Engineering Roadmap.pdf",
-    mime: "application/pdf",
-    sizeBytes: 1024 * 720,
-    status: "ready",
-    pageCount: 18,
-    isDemo: false,
-    summaryStatus: "ready",
-    createdAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-  },
-  {
-    id: "doc-1",
-    userId: null,
-    name: "Employee_Handbook_2026.pdf",
-    mime: "application/pdf",
-    sizeBytes: 1024 * 450,
-    status: "ready",
-    pageCount: 14,
-    isDemo: false,
-    summaryStatus: "ready",
-    createdAt: new Date(Date.now() - 3600000 * 72).toISOString(),
-  },
-  {
-    id: "doc-2",
-    userId: null,
-    name: "Security_Compliance_v2.docx",
-    mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    sizeBytes: 1024 * 280,
-    status: "ready",
-    pageCount: 6,
-    isDemo: false,
-    summaryStatus: "ready",
-    createdAt: new Date(Date.now() - 3600000 * 48).toISOString(),
-  },
-  {
-    id: "doc-3",
-    userId: null,
-    name: "Engineering_Onboarding.txt",
-    mime: "text/plain",
-    sizeBytes: 1024 * 65,
-    status: "ready",
-    pageCount: 3,
-    isDemo: false,
-    summaryStatus: "ready",
-    createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-  },
-];
+const INITIAL_CHATS: AppChat[] = [];
+
+const INITIAL_DOCUMENTS: Document[] = [];
 
 interface AppContextType {
   chats: AppChat[];
@@ -118,7 +53,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const stored = localStorage.getItem("contexta_chats");
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed)) {
+            return parsed.filter((c: AppChat) => !LEGACY_MOCK_CHAT_IDS.has(c.id));
+          }
         }
       } catch {
         // ignore storage errors
@@ -133,7 +70,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const stored = localStorage.getItem("contexta_documents");
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed)) {
+            return parsed.filter((d: Document) => !LEGACY_MOCK_DOC_IDS.has(d.id));
+          }
         }
       } catch {
         // ignore storage errors
@@ -142,9 +81,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return INITIAL_DOCUMENTS;
   });
 
-  const [currentChatId, setCurrentChatIdState] = useState<string | null>(
-    () => INITIAL_CHATS[0]?.id || "chat-summary-roadmap",
-  );
+  const [currentChatId, setCurrentChatIdState] = useState<string | null>(null);
 
   // Sync to localStorage
   useEffect(() => {
@@ -224,10 +161,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateChatDocuments = useCallback((id: string, documentIds: string[]) => {
+    const previous = chats.find((c) => c.id === id)?.documentIds ?? [];
+    const added = documentIds.filter((docId) => !previous.includes(docId));
+    const removed = previous.filter((docId) => !documentIds.includes(docId));
+
     setChats((prev) =>
       prev.map((c) => (c.id === id ? { ...c, documentIds, updatedAt: new Date().toISOString() } : c)),
     );
-  }, []);
+
+    // Phase 9: keep the server link table in sync. Local-only chats keep
+    // working because the API call is best-effort.
+    if (added.length > 0) {
+      chatsApi.addDocuments(id, added).catch(() => {});
+    }
+    for (const documentId of removed) {
+      chatsApi.removeDocument(id, documentId).catch(() => {});
+    }
+  }, [chats]);
 
   const togglePinChat = useCallback((id: string) => {
     setChats((prev) =>

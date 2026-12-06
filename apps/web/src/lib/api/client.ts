@@ -16,6 +16,10 @@ export function markWaking() {
   wakingUntil = Date.now() + WAKE_WINDOW_MS;
 }
 
+export function clearWaking() {
+  wakingUntil = null;
+}
+
 export function isWaking() {
   return wakingUntil !== null && Date.now() < wakingUntil;
 }
@@ -34,7 +38,7 @@ function getHeaders(init?: RequestInit): HeadersInit {
   return headers;
 }
 
-function resolveUrl(input: RequestInfo | URL): string {
+export function resolveUrl(input: RequestInfo | URL): string {
   const str = String(input);
   if (str.startsWith("http://") || str.startsWith("https://")) {
     return str;
@@ -51,7 +55,7 @@ export async function apiRequest<T>(
   init: RequestInit = {},
 ): Promise<T> {
   const url = resolveUrl(input);
-  markWaking();
+  const wakeTimer = setTimeout(markWaking, 1500);
 
   let res: Response;
   try {
@@ -62,6 +66,9 @@ export async function apiRequest<T>(
       message: "Unable to reach the server. It may be waking up — please try again.",
       status: 0,
     });
+  } finally {
+    clearTimeout(wakeTimer);
+    clearWaking();
   }
 
   if (!res.ok) {
@@ -89,7 +96,7 @@ export async function* streamEvents(
   init: RequestInit = {},
 ): AsyncGenerator<unknown> {
   const url = resolveUrl(input);
-  markWaking();
+  const wakeTimer = setTimeout(markWaking, 1500);
 
   let res: Response;
   try {
@@ -100,6 +107,9 @@ export async function* streamEvents(
       message: "Unable to reach the server to stream the response.",
       status: 0,
     });
+  } finally {
+    clearTimeout(wakeTimer);
+    clearWaking();
   }
 
   if (!res.ok || !res.body) {

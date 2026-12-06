@@ -3,12 +3,14 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { type Document } from "@contexta/shared";
-import { documentsApi } from "@/lib/api";
+import { documentsApi, accountApi, usageApi } from "@/lib/api";
 import { useApp } from "@/context/app-context";
 import { buildBriefFromDocument } from "@/lib/brief-helpers";
+import { extractTextFromFile, saveLocalDocumentIndex } from "@/lib/local-doc-index";
 import { DropZone } from "@/components/drop-zone";
 import { AnalyzingCard, formatFileSize, type AnalyzingStep } from "@/components/analyzing-card";
 import { BriefPanel, type BriefData } from "@/components/brief-panel";
+import { PrivacyDialog } from "@/components/privacy-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -56,6 +58,9 @@ export default function DocumentsPage() {
   const [briefLoading, setBriefLoading] = React.useState(false);
   const [docToDelete, setDocToDelete] = React.useState<Document | null>(null);
   const pollTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  const [privacyOpen, setPrivacyOpen] = React.useState(false);
+  const privacyConsentRef = React.useRef<boolean | null>(null);
+  const pendingFilesRef = React.useRef<File[] | null>(null);
 
   const selectedDoc = documents.find((d) => d.id === selectedDocId) || documents[0] || null;
   const filteredDocs = documents.filter((d) =>
@@ -97,7 +102,7 @@ export default function DocumentsPage() {
     };
   }, [selectedDoc?.id, selectedDoc?.status]);
 
-  const handleFileUpload = async (file: File) => {
+  const handleFileUpload = async (file: File): Promise<string | null> => {
     setUploadError(null);
     const tempId = `doc-${Date.now()}`;
     const ext = file.name.split(".").pop()?.toLowerCase();
@@ -124,9 +129,15 @@ export default function DocumentsPage() {
       step: "uploading",
     });
 
+    const extractedTextPromise = extractTextFromFile(file);
+
     try {
       const created = await documentsApi.upload(file);
       const realId = created.id || tempId;
+      const extractedText = await extractedTextPromise;
+      if (extractedText) {
+        saveLocalDocumentIndex(realId, extractedText);
+      }
       setAnalyzingDoc({
         id: realId,
         name: file.name,
@@ -134,29 +145,48 @@ export default function DocumentsPage() {
         step: "reading",
       });
 
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-      pollTimerRef.current = setInterval(async () => {
-        try {
-          const updated = await documentsApi.get(realId);
-          updateDocumentStatus(realId, updated.status, updated.error);
-          if (updated.status === "parsing") {
-            setAnalyzingDoc((prev) => (prev ? { ...prev, step: "reading" } : null));
-          } else if (updated.status === "embedding") {
-            setAnalyzingDoc((prev) => (prev ? { ...prev, step: "analyzing" } : null));
-          } else if (updated.status === "ready") {
-            if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-            setAnalyzingDoc(null);
-            toast.success(`"${file.name}" is ready`);
-          } else if (updated.status === "failed") {
-            if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-            setAnalyzingDoc(null);
-            setUploadError(updated.error || "Failed to process document.");
+      await new Promise<void>((resolve) => {
+        if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+        pollTimerRef.current = setInterval(async () => {
+          try {
+            const updated = await documentsApi.get(realId);
+            updateDocumentStatus(realId, updated.status, updated.error);
+            if (updated.status === "parsing") {
+              setAnalyzingDoc((prev) => (prev ? { ...prev, step: "reading" } : null));
+            } else if (updated.status === "embedding") {
+              setAnalyzingDoc((prev) => (prev ? { ...prev, step: "analyzing" } : null));
+            } else if (updated.status === "ready") {
+              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+              setAnalyzingDoc(null);
+              setSelectedDocId(realId);
+              toast.success(`"${file.name}" is ready`);
+              resolve();
+            } else if (updated.status === "failed") {
+              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+              setAnalyzingDoc(null);
+              setUploadError(updated.error || "Failed to process document.");
+              resolve();
+            }
+          } catch {
+            // A transient network error while polling is not fatal.
           }
-        } catch {
-          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-        }
-      }, 2000);
-    } catch {
+        }, 2000);
+      });
+      return realId;
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code === "PRIVACY_ACK_REQUIRED") {
+        setAnalyzingDoc(null);
+        setUploadError("Please accept the privacy notice before uploading.");
+        privacyConsentRef.current = false;
+        pendingFilesRef.current = [file];
+        setPrivacyOpen(true);
+        return null;
+      }
+      const extractedText = await extractedTextPromise;
+      if (extractedText) {
+        saveLocalDocumentIndex(tempId, extractedText);
+      }
       setAnalyzingDoc({
         id: tempId,
         name: file.name,
@@ -169,7 +199,41 @@ export default function DocumentsPage() {
       await simulateIngestion(tempId);
       setAnalyzingDoc(null);
       toast.success(`"${file.name}" indexed`);
+      return tempId;
     }
+  };
+
+  const queueUploads = async (files: File[]) => {
+    for (const file of files) {
+      await handleFileUpload(file);
+    }
+  };
+
+  /** Phase 10: gate uploads on the privacy acknowledgement for free-tier users. */
+  const requestUploads = async (files: File[]) => {
+    if (files.length === 0) return;
+    if (privacyConsentRef.current === null) {
+      try {
+        const me = await accountApi.me();
+        let hasOwnKey = false;
+        if (!me.user.privacyConsentAt) {
+          try {
+            hasOwnKey = (await usageApi.get()).hasOwnKey;
+          } catch {
+            // Fall back to asking.
+          }
+        }
+        privacyConsentRef.current = Boolean(me.user.privacyConsentAt) || hasOwnKey;
+      } catch {
+        privacyConsentRef.current = true;
+      }
+    }
+    if (!privacyConsentRef.current) {
+      pendingFilesRef.current = files;
+      setPrivacyOpen(true);
+      return;
+    }
+    await queueUploads(files);
   };
 
   const handleOpenInChat = (doc: Document) => {
@@ -232,7 +296,9 @@ export default function DocumentsPage() {
           />
         ) : (
           <DropZone
-            onFileSelect={handleFileUpload}
+            multiple
+            onFileSelect={(file) => void requestUploads([file])}
+            onFilesSelect={(files) => void requestUploads(files)}
             error={uploadError}
             onClearError={() => setUploadError(null)}
             compact
@@ -375,6 +441,20 @@ export default function DocumentsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Phase 10: first-upload privacy notice */}
+      <PrivacyDialog
+        open={privacyOpen}
+        onOpenChange={(next) => {
+          setPrivacyOpen(next);
+          if (!next) pendingFilesRef.current = null;
+        }}
+        onAccepted={() => {
+          privacyConsentRef.current = true;
+          const files = pendingFilesRef.current;
+          pendingFilesRef.current = null;
+          if (files && files.length > 0) void queueUploads(files);
+        }}
+      />
     </div>
   );
 }
