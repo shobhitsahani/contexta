@@ -29,6 +29,27 @@ export const ErrorCodeSchema = z.enum([
   "UNSUPPORTED_TYPE",
   "INGESTION_FAILED",
   "INTERNAL_ERROR",
+  "DOC_LIMIT_REACHED",
+  "DOC_TOO_MANY_PAGES",
+  "PRIVACY_ACK_REQUIRED",
+  "CHAT_CONTEXT_FULL",
+  "DOCS_STILL_PROCESSING",
+  "NO_READY_DOCUMENTS",
+  "LLM_KEY_INVALID",
+  "LLM_RATE_LIMITED",
+  "LLM_MODEL_NOT_FOUND",
+  "LLM_CONTEXT_TOO_LONG",
+  "LLM_PROVIDER_DOWN",
+  "LLM_BLOCKED_CONTENT",
+  "WEB_SEARCH_NOT_ALLOWED",
+  "SEARCH_PROVIDER_DOWN",
+  "SEARCH_RATE_LIMITED",
+  "QUOTA_EXHAUSTED_BYOK_REQUIRED",
+  "SERVER_BUSY_TRY_BYOK",
+  "REQUEST_IN_PROGRESS",
+  "DEMO_SESSION_REQUIRED",
+  "DEMO_LIMIT_REACHED",
+  "ACCOUNT_DELETE_CONFIRMATION_REQUIRED",
   "UNKNOWN",
 ]);
 export type ErrorCodeType = z.infer<typeof ErrorCodeSchema>;
@@ -115,6 +136,25 @@ export const AuthResponseSchema = z.object({
   token: z.string().optional(),
 });
 export type AuthResponse = z.infer<typeof AuthResponseSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Privacy notice                                                     */
+/* ------------------------------------------------------------------ */
+
+/** Bump this whenever the notice text changes; stored with the consent. */
+export const PRIVACY_NOTICE_VERSION = "2026-12-06";
+
+export const PRIVACY_NOTICE_TEXT = [
+  "Contexta uses Google's Gemini API to read your documents and answer questions.",
+  "On the free plan, Google may use the content you upload and the questions you ask to improve its products.",
+  "Do not upload confidential, personal, or sensitive files while you are on the free plan.",
+  "If you add your own provider key, your documents are sent to the provider you chose under their terms.",
+].join(" ");
+
+export const PrivacyAckRequestSchema = z.object({
+  version: z.string().min(1).max(40).optional(),
+});
+export type PrivacyAckRequest = z.infer<typeof PrivacyAckRequestSchema>;
 
 /* ------------------------------------------------------------------ */
 /* Documents                                                          */
@@ -234,6 +274,25 @@ export const StreamEventSourcesSchema = z.object({
 });
 export type StreamEventSources = z.infer<typeof StreamEventSourcesSchema>;
 
+/** Phase 7: status line parsed from the answer. */
+export const StreamEventStatusSchema = z.object({
+  type: z.literal("status"),
+  tag: z.enum(["ANSWERED", "PARTIAL", "NOT_IN_DOC"]),
+});
+export type StreamEventStatus = z.infer<typeof StreamEventStatusSchema>;
+
+export const WebSourceSchema = z.object({
+  title: z.string(),
+  url: z.string().url(),
+});
+export type WebSource = z.infer<typeof WebSourceSchema>;
+
+export const StreamEventWebSourcesSchema = z.object({
+  type: z.literal("web_sources"),
+  items: z.array(WebSourceSchema),
+});
+export type StreamEventWebSources = z.infer<typeof StreamEventWebSourcesSchema>;
+
 export const StreamEventUsageSchema = z.object({
   type: z.literal("usage"),
   tokensIn: z.number().int().nonnegative(),
@@ -243,6 +302,9 @@ export type StreamEventUsage = z.infer<typeof StreamEventUsageSchema>;
 
 export const StreamEventDoneSchema = z.object({
   type: z.literal("done"),
+  messageId: uuidSchema.optional(),
+  freeQuestionsRemaining: z.number().int().nonnegative().optional(),
+  offerWebSearch: z.boolean().optional(),
 });
 export type StreamEventDone = z.infer<typeof StreamEventDoneSchema>;
 
@@ -254,8 +316,10 @@ export const StreamEventErrorSchema = z.object({
 export type StreamEventError = z.infer<typeof StreamEventErrorSchema>;
 
 export const StreamEventSchema = z.discriminatedUnion("type", [
+  StreamEventStatusSchema,
   StreamEventDeltaSchema,
   StreamEventSourcesSchema,
+  StreamEventWebSourcesSchema,
   StreamEventUsageSchema,
   StreamEventDoneSchema,
   StreamEventErrorSchema,
@@ -280,6 +344,51 @@ export const ProviderKeySchema = z.object({
   createdAt: z.string(),
 });
 export type ProviderKey = z.infer<typeof ProviderKeySchema>;
+
+/**
+ * BYOK keys stored in `llm_keys`. `openai_compatible` covers any provider that
+ * speaks the OpenAI chat-completions API (Ollama, OpenRouter, vLLM, ...).
+ */
+export const LlmProviderSchema = z.enum([
+  "gemini",
+  "openai",
+  "anthropic",
+  "openai_compatible",
+]);
+export type LlmProvider = z.infer<typeof LlmProviderSchema>;
+
+export const LlmKeyRequestSchema = z
+  .object({
+    provider: LlmProviderSchema,
+    model: z.string().trim().min(1).max(160),
+    apiKey: z.string().trim().min(8).max(500),
+    baseUrl: z.string().trim().url().max(500).optional(),
+  })
+  .refine(
+    (value) => value.provider !== "openai_compatible" || Boolean(value.baseUrl),
+    {
+      message: "A base URL is required for OpenAI-compatible providers.",
+      path: ["baseUrl"],
+    },
+  );
+export type LlmKeyRequest = z.infer<typeof LlmKeyRequestSchema>;
+
+/** Metadata returned to the client. The key itself is never returned. */
+export const LlmKeySchema = z.object({
+  provider: LlmProviderSchema,
+  model: z.string(),
+  baseUrl: z.string().nullable(),
+  keyLast4: z.string(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+});
+export type LlmKey = z.infer<typeof LlmKeySchema>;
+
+export const LlmModelSuggestionSchema = z.object({
+  provider: LlmProviderSchema,
+  models: z.array(z.string()),
+});
+export type LlmModelSuggestion = z.infer<typeof LlmModelSuggestionSchema>;
 
 /* ------------------------------------------------------------------ */
 /* Usage                                                              */
@@ -315,9 +424,28 @@ export const API_ROUTES = {
     list: "/chats",
     byId: (id: string) => `/chats/${id}`,
     messages: (id: string) => `/chats/${id}/messages`,
+    documents: (id: string) => `/chats/${id}/documents`,
+    document: (id: string, documentId: string) =>
+      `/chats/${id}/documents/${documentId}`,
+  },
+  messages: {
+    webSearch: (id: string) => `/messages/${id}/web-search`,
+  },
+  account: {
+    me: "/me",
+    export: "/me/export",
+    delete: "/me",
+    privacyAck: "/me/privacy-ack",
+  },
+  demo: {
+    session: "/demo/session",
+    messages: "/demo/messages",
   },
   settings: {
     providerKey: "/settings/provider-key",
+    llmKey: "/settings/llm-key",
+    llmKeyTest: "/settings/llm-key/test",
+    llmModels: "/settings/llm-models",
   },
   usage: "/usage",
   health: "/health",

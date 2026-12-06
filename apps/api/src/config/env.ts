@@ -34,12 +34,25 @@ const envSchema = z.object({
   // Rate limit defaults
   AUTH_IP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
   AUTH_IP_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+  /** New accounts allowed per IP per day (Phase 8 abuse protection). */
+  SIGNUP_IP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
+  SIGNUP_IP_RATE_LIMIT_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(86_400_000),
   CHAT_USER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(120),
   CHAT_USER_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
   SETTINGS_USER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   SETTINGS_USER_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
   USAGE_USER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
   USAGE_USER_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+  DOCUMENT_USER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
+  DOCUMENT_USER_RATE_LIMIT_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(86_400_000),
 
   // Embedding
   EMBEDDING_API_KEY: z.string().default('test-key'),
@@ -53,6 +66,34 @@ const envSchema = z.object({
 
   // Token budget
   FREE_TOKEN_CAP: z.coerce.number().default(50000),
+
+  // Plan v2: full-context chat, vision ingestion, BYOK
+  /** 1 = send all pages of the chat's documents; 0 = vector retrieval. */
+  FULL_CONTEXT_CHAT: z.enum(['0', '1']).default('1'),
+  SERVER_GEMINI_API_KEY: z.string().optional(),
+  SERVER_GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  TAVILY_API_KEY: z.string().optional(),
+  /** Set by the owner after checking AI Studio. Never guessed in code. */
+  /** 1 = deterministic mock LLM; tests and CI never touch the network. */
+  LLM_MOCK: z.enum(['0', '1']).default('0'),
+  OCR_ENGINE: z.enum(['tesseract', 'off']).default('tesseract'),
+  OCR_LANG: z.string().default('eng'),
+
+  // Phase 8: question quota and abuse protection.
+  // 0 disables the global cap locally; production requires a real value.
+  GLOBAL_DAILY_QUESTION_CAP: z.coerce.number().int().nonnegative().default(0),
+  /** Per-IP demo questions per day. Matches LIMITS.DEMO_QUESTIONS_PER_IP_PER_DAY. */
+  DEMO_DAILY_CAP: z.coerce.number().int().nonnegative().default(5),
+  DEMO_HISTORY_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+  DEMO_SEED_ENABLED: z.coerce.boolean().default(true),
+  CIRCUIT_BREAKER_THRESHOLD: z.coerce.number().int().positive().default(3),
+  CIRCUIT_BREAKER_COOLDOWN_MS: z.coerce.number().int().positive().default(60_000),
+  INFLIGHT_LOCK_TTL_MS: z.coerce.number().int().positive().default(120_000),
+
+  // Phase 7: web search
+  WEB_SEARCH_ENABLED: z.coerce.boolean().default(true),
+  TAVILY_MAX_RESULTS: z.coerce.number().int().min(1).max(10).default(5),
+  SEARCH_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
 
   // Key encryption
   KEY_ENCRYPTION_SECRET: z.string().min(32).default('a'.repeat(32)),
@@ -77,6 +118,11 @@ function assertProductionSecrets(env: Env): void {
   }
   if (!process.env.DATABASE_URL) {
     throw new Error('DATABASE_URL is required in production');
+  }
+  if (!env.GLOBAL_DAILY_QUESTION_CAP) {
+    throw new Error(
+      'GLOBAL_DAILY_QUESTION_CAP is required in production (set it below the provider free-tier daily limit)',
+    );
   }
   const hasGoogleId = Boolean(env.GOOGLE_CLIENT_ID);
   const hasGoogleSecret = Boolean(env.GOOGLE_CLIENT_SECRET);

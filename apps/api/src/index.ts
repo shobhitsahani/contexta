@@ -12,6 +12,14 @@ import {
 import { createRateLimitStore } from './middleware/rateLimit.js';
 import { parseMasterKey } from './services/keys.js';
 import { createProviderValidator } from './services/providerValidation.js';
+import { createQuotaStore } from './services/quota/store.js';
+import { QuotaService } from './services/quota/quota.js';
+import { createDemoHistoryStore } from './services/demo/history.js';
+import { ensureDemoDocument } from './services/demo/document.js';
+import {
+  startIngestionWorkers,
+  type IngestionWorkerHandle,
+} from './services/ingest/worker.js';
 
 async function main(): Promise<void> {
   const env = getEnv();
@@ -32,6 +40,22 @@ async function main(): Promise<void> {
   });
   const providerValidator = createProviderValidator({
     timeoutMs: env.PROVIDER_TIMEOUT_MS,
+  });
+  const quotaStore = createQuotaStore({
+    redisUrl: env.REDIS_URL,
+    logger,
+  });
+  const quota = new QuotaService(db, quotaStore, {
+    globalDailyCap: env.GLOBAL_DAILY_QUESTION_CAP,
+    demoDailyCap: env.DEMO_DAILY_CAP,
+    circuitBreakerThreshold: env.CIRCUIT_BREAKER_THRESHOLD,
+    circuitBreakerCooldownMs: env.CIRCUIT_BREAKER_COOLDOWN_MS,
+    inflightTtlMs: env.INFLIGHT_LOCK_TTL_MS,
+  });
+  const demoHistory = createDemoHistoryStore({
+    redisUrl: env.REDIS_URL,
+    ttlSeconds: env.DEMO_HISTORY_TTL_SECONDS,
+    logger,
   });
 
   const app = createApp({
@@ -58,10 +82,40 @@ async function main(): Promise<void> {
         limit: env.USAGE_USER_RATE_LIMIT_MAX,
         windowMs: env.USAGE_USER_RATE_LIMIT_WINDOW_MS,
       },
+      documents: {
+        limit: env.DOCUMENT_USER_RATE_LIMIT_MAX,
+        windowMs: env.DOCUMENT_USER_RATE_LIMIT_WINDOW_MS,
+      },
     },
     masterKey,
     providerValidator,
+    quota,
+    demoHistory,
+    emailSender,
   });
+
+  if (env.DEMO_SEED_ENABLED) {
+    try {
+      await ensureDemoDocument(db);
+      logger.info('demo_document_ready');
+    } catch (error) {
+      // The demo is optional; never block API startup on it.
+      logger.warn('demo_document_seed_failed', {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
+  }
+
+  let ingestionWorker: IngestionWorkerHandle | undefined;
+  try {
+    ingestionWorker = await startIngestionWorkers({ db, logger });
+  } catch (error) {
+    // The API still serves uploads and chat history if the worker cannot
+    // start; the next boot retries the stuck documents.
+    logger.error('ingestion_worker_start_failed', {
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    });
+  }
 
   const server = app.listen(env.PORT, () => {
     logger.info('api_started', { port: env.PORT });
@@ -72,7 +126,10 @@ async function main(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info('api_shutdown', { signal });
+    ingestionWorker?.stop();
     server.close();
+    await quotaStore.close?.();
+    await demoHistory.close?.();
     await rateLimitStore.close?.();
     await pool.end();
     process.exit(0);

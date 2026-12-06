@@ -1,4 +1,5 @@
 import { Resend } from 'resend';
+import { recordTestEmail } from './testMailbox.js';
 
 export interface EmailMessage {
   to: string;
@@ -46,6 +47,7 @@ export class ResendEmailSender implements EmailSender {
  */
 export class ConsoleEmailSender implements EmailSender {
   async send(message: EmailMessage): Promise<void> {
+    recordTestEmail(message);
     console.log(
       JSON.stringify({
         level: 'info',
@@ -85,6 +87,24 @@ export function verificationEmail(params: {
       '',
       'This link expires in 1 hour and can only be used once.',
       "If you didn't create a Contexta account, you can ignore this email.",
+    ].join('\n'),
+  };
+}
+
+export function accountDeletedEmail(params: {
+  name: string;
+}): EmailMessage & { to: string } {
+  const greeting = params.name ? `Hi ${params.name},` : 'Hi,';
+  return {
+    to: '',
+    subject: 'Your Contexta account was deleted',
+    text: [
+      greeting,
+      '',
+      'Your Contexta account and its documents, chats, and provider keys have been deleted.',
+      'If you did not request this, contact support immediately.',
+      '',
+      'You can create a new account at any time.',
     ].join('\n'),
   };
 }

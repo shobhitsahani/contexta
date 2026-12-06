@@ -11,7 +11,11 @@ import {
   jsonb,
   customType,
   uniqueIndex,
+  date,
+  bigint,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -31,6 +35,9 @@ export const users = pgTable("user", {
   image: text("image"),
   privacyConsentAt: timestamp("privacy_consent_at", { withTimezone: true }),
   privacyVersion: text("privacy_version"),
+  /** Question-based free tier (plan A5). Token budget lives in `usage`. */
+  freeQuestionsUsed: integer("free_questions_used").default(0).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -86,12 +93,16 @@ export const documents = pgTable("documents", {
   mime: text("mime").notNull(),
   sizeBytes: integer("size_bytes").notNull(),
   storageKey: text("storage_key").notNull(),
-  status: text("status").notNull().default("queued"), // 'queued'|'parsing'|'embedding'|'ready'|'failed'
+  status: text("status").notNull().default("queued"), // 'uploaded'|'processing'|'ready'|'failed' (legacy: queued/parsing/embedding)
   error: text("error"),
+  errorCode: text("error_code"),
   pageCount: integer("page_count"),
+  extractionMethod: text("extraction_method"), // 'text'|'vision'|'ocr'|null
+  tokenEstimate: integer("token_estimate"),
   isDemo: boolean("is_demo").default(false).notNull(),
   summaryStatus: text("summary_status").notNull().default("pending"), // 'pending'|'ready'|'failed'|'skipped'
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const chunks = pgTable(
@@ -165,6 +176,9 @@ export const chats = pgTable(
     userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     pinned: boolean("pinned").default(false).notNull(),
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }),
+    summary: text("summary"),
+    summaryUptoMessageId: uuid("summary_upto_message_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -196,8 +210,22 @@ export const messages = pgTable(
       .notNull()
       .references(() => chats.id, { onDelete: "cascade" }),
     role: text("role").notNull(), // 'user'|'assistant'
+    /** question | doc_answer | not_in_doc | web_answer | notice */
+    kind: text("kind"),
+    /** ANSWERED | PARTIAL | NOT_IN_DOC */
+    statusTag: text("status_tag"),
+    /** A web answer points at the question it answers. */
+    parentMessageId: uuid("parent_message_id").references(
+      (): AnyPgColumn => messages.id,
+      { onDelete: "set null" },
+    ),
     content: text("content").notNull(),
     sources: jsonb("sources"),
+    provider: text("provider"),
+    model: text("model"),
+    keySource: text("key_source"), // 'server'|'byok'|'demo'
+    countedAsQuestion: boolean("counted_as_question").default(false).notNull(),
+    promptVersion: text("prompt_version"),
     tokensIn: integer("tokens_in"),
     tokensOut: integer("tokens_out"),
     usedFreeBudget: boolean("used_free_budget").default(false).notNull(),
@@ -241,6 +269,104 @@ export const usage = pgTable("usage", {
   freeTokensUsed: integer("free_tokens_used").default(0).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+/**
+ * Append-only log of billable/quotable work.
+ *
+ * The `usage` table above answers "how much of this user's free budget is
+ * spent"; this table answers "what happened, when, with which provider".
+ * Phase 8 needs it for the daily global cap and for usage reports.
+ */
+export const usageEvents = pgTable(
+  "usage_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    anonId: text("anon_id"),
+    kind: text("kind").notNull(), // 'question'|'web_search'|'summary'|'ingest_vision'
+    provider: text("provider"),
+    model: text("model"),
+    tokensIn: integer("tokens_in"),
+    tokensOut: integer("tokens_out"),
+    keySource: text("key_source"), // 'server'|'byok'|'demo'
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("usage_events_user_created_idx").on(table.userId, table.createdAt),
+    index("usage_events_kind_created_idx").on(table.kind, table.createdAt),
+  ],
+);
+
+/**
+ * Server-key spend per calendar day, for the global cap.
+ * `day` is an ISO date (YYYY-MM-DD) in the provider's reset timezone.
+ */
+export const globalUsageDaily = pgTable("global_usage_daily", {
+  day: date("day", { mode: "string" }).primaryKey(),
+  questions: integer("questions").default(0).notNull(),
+  tokens: bigint("tokens", { mode: "number" }).default(0).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/* ------------------------------------------------------------------ */
+/* Full-context ingestion (plan phases 4-6)                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * One row per extracted page. Full-context chat reads these rows directly;
+ * the original file is never parsed again after ingestion.
+ */
+export const documentPages = pgTable(
+  "document_pages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    documentId: uuid("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    pageNumber: integer("page_number").notNull(),
+    text: text("text").notNull(),
+    tokenEstimate: integer("token_estimate").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("document_pages_doc_page_idx").on(
+      table.documentId,
+      table.pageNumber,
+    ),
+  ],
+);
+
+/**
+ * Bring-your-own-key storage. Exactly one active key per user in v1.
+ * The key itself is AES-256-GCM encrypted; `keyLast4` is the only part the
+ * client ever sees after saving.
+ */
+export const llmKeys = pgTable(
+  "llm_keys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(), // gemini|openai|anthropic|openai_compatible
+    baseUrl: text("base_url"),
+    model: text("model").notNull(),
+    keyCiphertext: bytea("key_ciphertext").notNull(),
+    keyIv: bytea("key_iv").notNull(),
+    keyTag: bytea("key_tag").notNull(),
+    keyLast4: text("key_last4").notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("llm_keys_one_active_per_user_idx")
+      .on(table.userId)
+      .where(sql`${table.isActive}`),
+  ],
+);
+
+export type DocumentPageRow = typeof documentPages.$inferSelect;
+export type LlmKeyRow = typeof llmKeys.$inferSelect;
 
 export type DocumentRow = typeof documents.$inferSelect;
 export type InsertDocumentRow = typeof documents.$inferInsert;

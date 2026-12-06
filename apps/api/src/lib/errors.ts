@@ -66,6 +66,78 @@ export class AppError extends Error {
     return new AppError(429, 'RATE_LIMITED', message);
   }
 
+  static quotaExhausted(): AppError {
+    return new AppError(
+      402,
+      'QUOTA_EXHAUSTED_BYOK_REQUIRED',
+      'You have used your free questions. Add your own API key to keep going.',
+    );
+  }
+
+  static serverBusy(): AppError {
+    return new AppError(
+      503,
+      'SERVER_BUSY_TRY_BYOK',
+      'The free service is busy today. Try again later or add your own API key.',
+    );
+  }
+
+  static requestInProgress(): AppError {
+    return new AppError(
+      409,
+      'REQUEST_IN_PROGRESS',
+      'Please wait for the current answer to finish.',
+    );
+  }
+
+  static webSearchNotAllowed(): AppError {
+    return new AppError(
+      400,
+      'WEB_SEARCH_NOT_ALLOWED',
+      'Web search is only offered when an answer is not in your documents.',
+    );
+  }
+
+  static searchProviderDown(): AppError {
+    return new AppError(
+      502,
+      'SEARCH_PROVIDER_DOWN',
+      'Web search is unavailable right now. You were not charged.',
+    );
+  }
+
+  static searchRateLimited(): AppError {
+    return new AppError(
+      429,
+      'SEARCH_RATE_LIMITED',
+      'Web search is busy right now. Wait a little and retry.',
+    );
+  }
+
+  static demoLimitReached(): AppError {
+    return new AppError(
+      429,
+      'DEMO_LIMIT_REACHED',
+      'The demo limit for today is reached. Sign up to keep going.',
+    );
+  }
+
+  static demoSessionRequired(): AppError {
+    return new AppError(
+      401,
+      'DEMO_SESSION_REQUIRED',
+      'Start a demo session first.',
+    );
+  }
+
+  static accountConfirmationRequired(): AppError {
+    return new AppError(
+      400,
+      'ACCOUNT_DELETE_CONFIRMATION_REQUIRED',
+      'Type your email address to confirm account deletion.',
+    );
+  }
+
   static providerKeyInvalid(): AppError {
     return new AppError(
       400,

@@ -1,5 +1,5 @@
 import { ContextaError } from "@contexta/shared";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import multer from "multer";
 import { v4 as uuid } from "uuid";
@@ -8,6 +8,10 @@ import {
   chunks as chunksTable,
   documents as documentsTable,
   documentSummaries,
+  jobs as jobsTable,
+  llmKeys,
+  providerKeys,
+  users,
 } from "../../db/schema.js";
 import type { Embedder } from "../../services/embedding/embedder.js";
 import {
@@ -110,6 +114,40 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
           });
         }
 
+        // Phase 10: free-tier users must acknowledge the Gemini privacy notice
+        // before their first upload. Users with their own key are exempt.
+        if (!isDemo) {
+          const [profile] = await db
+            .select({ privacyConsentAt: users.privacyConsentAt })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1);
+
+          if (profile && !profile.privacyConsentAt) {
+            const [ownKey] = await db
+              .select({ id: llmKeys.id })
+              .from(llmKeys)
+              .where(and(eq(llmKeys.userId, userId), eq(llmKeys.isActive, true)))
+              .limit(1);
+            const [legacyKey] = ownKey
+              ? []
+              : await db
+                  .select({ id: providerKeys.id })
+                  .from(providerKeys)
+                  .where(eq(providerKeys.userId, userId))
+                  .limit(1);
+
+            if (!ownKey && !legacyKey) {
+              throw new ContextaError({
+                code: "PRIVACY_ACK_REQUIRED",
+                message:
+                  "Please read and accept the privacy notice before uploading your first document.",
+                status: 403,
+              });
+            }
+          }
+        }
+
         // Check document count limit for authenticated users (plan.md 14.4)
         if (!isDemo) {
           const userDocs = await db
@@ -149,7 +187,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
             mime,
             sizeBytes: file.size,
             storageKey,
-            status: "queued",
+            status: "uploaded",
             summaryStatus: "pending",
             isDemo,
           });
@@ -163,7 +201,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
 
         return res.status(201).json({
           id: docId,
-          status: "queued",
+          status: "uploaded",
         });
       } catch (err: any) {
         if (err.code === "LIMIT_FILE_SIZE") {
@@ -336,6 +374,64 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
       await db.delete(documentsTable).where(eq(documentsTable.id, docId));
 
       return res.status(204).send();
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ── POST /documents/:id/retry — Re-queue a failed document (max 3 tries) ──
+  router.post("/:id/retry", async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const docId = String(req.params.id);
+      const userId = getUserId(req);
+      if (!userId) {
+        return res.status(401).json({
+          error: { code: "UNAUTHORIZED", message: "Authentication required" },
+        });
+      }
+
+      const rows = await db
+        .select()
+        .from(documentsTable)
+        .where(eq(documentsTable.id, docId));
+      const doc = rows[0];
+      if (!doc || doc.userId !== userId) {
+        return res.status(404).json({
+          error: { code: "NOT_FOUND", message: "Document not found" },
+        });
+      }
+      if (doc.status === "ready" || doc.status === "processing") {
+        return res.status(409).json({
+          error: {
+            code: "CONFLICT",
+            message:
+              doc.status === "ready"
+                ? "This document is already ready."
+                : "This document is already being processed.",
+          },
+        });
+      }
+
+      const [attemptsRow] = await db
+        .select({ maxAttempts: sql<number>`coalesce(max(${jobsTable.attempts}), 0)::int` })
+        .from(jobsTable)
+        .where(eq(jobsTable.documentId, docId));
+      if ((attemptsRow?.maxAttempts ?? 0) >= 3) {
+        return res.status(409).json({
+          error: {
+            code: "INGESTION_FAILED",
+            message: "This document failed too many times. Upload it again.",
+          },
+        });
+      }
+
+      await db
+        .update(documentsTable)
+        .set({ status: "uploaded", error: null, errorCode: null })
+        .where(eq(documentsTable.id, docId));
+      await queue.enqueue({ documentId: docId });
+
+      return res.status(202).json({ id: docId, status: "uploaded" });
     } catch (err) {
       next(err);
     }

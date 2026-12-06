@@ -21,6 +21,7 @@ describe("Documents Route Handlers", () => {
         from: vi.fn().mockImplementation(() => ({
           where: vi.fn().mockImplementation((_cond: any) => ({
             orderBy: vi.fn().mockImplementation(() => Promise.resolve(docs)),
+            limit: vi.fn().mockImplementation(() => Promise.resolve(docs)),
             then: (resolve: any) => resolve(docs),
           })),
           orderBy: vi.fn().mockImplementation(() => Promise.resolve(docs)),
@@ -63,7 +64,7 @@ describe("Documents Route Handlers", () => {
       .attach("file", txtBuffer, "manual.txt");
 
     expect(res.status).toBe(201);
-    expect(res.body.status).toBe("queued");
+    expect(res.body.status).toBe("uploaded");
     expect(res.body.id).toBeDefined();
 
     // Verify job was enqueued

@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import type { Env } from '../config/env.js';
 import type { Db } from '../db/client.js';
 import * as schema from '../db/schema.js';
 import type { Logger } from '../lib/logger.js';
+import { isDisposableEmail } from './disposableEmails.js';
 import {
   type EmailSender,
   passwordResetEmail,
@@ -95,6 +97,20 @@ export function createAuth(dependencies: AuthDependencies) {
       },
     },
     socialProviders,
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            if (isDisposableEmail(user.email)) {
+              throw new APIError('BAD_REQUEST', {
+                message: 'Disposable email addresses are not supported.',
+              });
+            }
+            return { data: user };
+          },
+        },
+      },
+    },
     session: {
       expiresIn: 60 * 60 * 24 * 7,
       updateAge: 60 * 60 * 24,

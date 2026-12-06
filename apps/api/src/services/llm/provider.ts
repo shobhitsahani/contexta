@@ -20,6 +20,8 @@ export interface LLMStreamRequest {
   system: string;
   messages: LLMMessage[];
   apiKey: string;
+  /** Only used by the `openai_compatible` adapter. */
+  baseUrl?: string;
   signal?: AbortSignal;
 }
 
