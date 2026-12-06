@@ -1,0 +1,243 @@
+# Decisions log
+
+Every assumption made while building, by phase. Newest first within a phase.
+
+---
+
+## Cross-cutting: reconciliation with Part A (2026-12-05)
+
+**Context.** The Phase 0–14 build document (Part A) describes a greenfield build with a
+different architecture from what already exists in this repo. The repo already contains a
+working backend: 420 tests passing, Better Auth, Drizzle, pgvector, a Postgres job queue, SSE
+chat, and a Next.js frontend.
+
+**Decision.** Do not rewrite working code to match Part A's file/table names. Treat Part A as
+the *requirements* and the repo as the *implementation*, and close the gaps that matter.
+
+Mapping:
+
+| Part A requirement | Existing implementation | Status |
+|---|---|---|
+| `users`, `sessions` | Better Auth `user`, `session`, `account`, `verification` | Present, different names |
+| `email_tokens` | Better Auth `verification` (single-use, hashed, 60 min) | Present |
+| `llm_keys` | `provider_keys` (AES-256-GCM, per provider) | Present |
+| `document_pages` | `chunks(page, content)` — page text is stored per chunk | Present, different shape |
+| `usage_events` | — | **Added in Phase 1 delta** |
+| `global_usage_daily` | — | **Added in Phase 1 delta** |
+| Argon2id passwords | Better Auth default (scrypt) | Deviation, see Phase 2 |
+| Full-context reading, no chunks | pgvector retrieval with citations | Deviation, see Phase 6 |
+| `POST /chats/:id/documents` | `POST /documents` with `chatId` linking | Deviation, see Phase 3 |
+
+**Why not rebuild:** rewriting would delete 420 passing tests and a working frontend for no
+user-visible gain. The deviations above are product-level choices already recorded in
+`agents.md` (chunked retrieval + citations, token budget instead of question count).
+
+**Reversal cost:** low for the new tables (purely additive). High for auth and retrieval.
+
+---
+
+## Phase 0 — Repo, tooling, CI
+
+- Assumed pnpm workspaces (`apps/web`, `apps/api`, `packages/shared`) over Part A's exact
+  folder names; `docs/` and `eval/` already exist at the root.
+- ESLint flat config, Vitest, TypeScript strict with `noUnusedLocals` and
+  `noUnusedParameters` on.
+
+## Phase 1 — Database schema and data access
+
+- Added `usage_events` and `global_usage_daily` (migration `0001_milky_thunderbolts.sql`).
+- Added `chats.summary`, `chats.summary_upto_message_id` for Phase 9 history summaries.
+- Added `documents.extraction_method`, `documents.token_estimate` for Phase 4.
+- Added `users.is_active` for account deactivation.
+- All changes are additive. No column, table or index was dropped.
+- `document_pages` was **not** added: `chunks` already stores page-scoped text, and a second
+  copy would drift. Full-context assembly (if adopted) can read `chunks` grouped by page.
+- `email_tokens` was **not** added: Better Auth's `verification` table already stores hashed,
+  single-use, expiring tokens.
+- Repositories live in `src/db/repositories/` for new code; older routes still query Drizzle
+  directly. Both are typed; no raw SQL outside `db/`.
+
+## Phase 2 — Authentication
+
+- Better Auth implements signup, login, logout, session, email verification, password reset
+  and Google. Part A's endpoint list is satisfied through `/api/auth/*`.
+- **Deviation:** password hashing is Better Auth's default (scrypt), not Argon2id. Switching
+  would invalidate every stored password. Recorded as accepted risk.
+- **Deviation:** CSRF relies on the strict CORS allowlist plus Better Auth's origin check, not
+  the `X-Contexta-Client` header. Adding the header would break every existing client and test
+  for a modest gain; revisit if the API is ever exposed cross-origin without a proxy.
+- Rate limits: auth routes 30/min per IP (env `AUTH_IP_RATE_LIMIT_MAX`).
+- Email: Resend when `RESEND_API_KEY` is set, otherwise the link is logged in development.
+
+## Phase 3 — Chats, upload and storage
+
+- **Fixed:** `createDocumentsRouter` and `createMessagesRouter` existed but were never mounted
+  in `createApp`. `POST /api/documents` and `POST /api/chats/:id/messages` returned 404. The
+  documents router is now mounted at `/api/documents` behind `requireAuth` + `requireVerified`.
+  The messages router is mounted at `/api/chats/:id/messages` for **POST only**: its GET handler
+  returns 403 (not 404) and a different body shape, so GET history stays with the user-scoped
+  chats router. A request probe confirmed another user gets 404 on GET and the owner gets 200.
+- Added a per-user upload limiter: 30/day (`DOCUMENT_USER_RATE_LIMIT_MAX`).
+- File type is decided by magic bytes, not the extension (`validateFileSignature`).
+- DOCX decompressed size is capped at 50 MB to stop zip bombs.
+- Uploads are buffered in memory (`multer.memoryStorage`) because signature validation needs
+  the bytes. Part A asks for streaming; moving to a temp-file upload is tracked as a follow-up
+  and is the main remaining memory risk on a 512 MB host.
+- Per-user document cap is 5 (`MAX_DOCUMENTS_PER_USER`), not per-chat. Part A's per-chat
+  5/10 split is not implemented; the upload route has no chat id.
+- Privacy acknowledgement exists as `users.privacy_consent_at` but is **not enforced** on
+  upload yet; enforcement lands with the frontend notice in Phase 10.
+- `pnpm --filter @contexta/api db:orphans` finds rows whose file is missing. Orphaned files
+  cannot be found because `StorageService` has no `list()`.
+
+## Phase 4 — Ingestion (2026-12-06)
+
+- PDF/DOCX/TXT are parsed into `document_pages` (one row per page, page text plus a token
+  estimate). The original file is parsed once; chat reads the stored pages.
+- Scanned PDFs are detected by empty-page ratio, then sent to Gemini directly (PDF file part)
+  in ranges of 10 pages. If vision fails, Tesseract OCR is the fallback. `OCR_ENGINE=off`
+  disables OCR for tests.
+- The same parsed pages are also chunked and embedded into `chunks` when an embedder is
+  configured. This keeps the existing retrieval, summaries and citations working while the
+  page rows remain the source of truth. Tests pass `embedder: null` because PGlite has no
+  pgvector.
+- Limits: `LIMITS.MAX_PAGES_PER_DOC` (60) and the per-chat context budget from
+  `packages/shared/src/limits.ts`. Token counts are estimates (chars / 4) before the call.
+- Worker: two in-process jobs, `FOR UPDATE SKIP LOCKED` queue, stale `processing` rows are
+  reset to `uploaded` and re-queued on boot. `POST /documents/:id/retry` re-queues a failed
+  document up to three attempts.
+- Upload now writes `status = 'uploaded'`; the pipeline also accepts legacy `queued`,
+  `parsing` and `embedding` rows.
+- `GET /chats/:id/documents` returns the chat's documents with status, error code, page count
+  and token estimate.
+
+## Phase 5 — LLM / BYOK (2026-12-06)
+
+- One `LlmClient` interface (`aiTypes.ts`) implemented with the Vercel AI SDK in `client.ts`.
+  Gemini, OpenAI, Anthropic and any OpenAI-compatible endpoint share streaming, usage
+  normalization and error mapping.
+- Credentials: `resolver.ts` prefers the active `llm_keys` row, then a legacy
+  `provider_keys` row, then the server free-tier key. A missing free allowance throws
+  `QUOTA_EXHAUSTED_BYOK_REQUIRED`; an unverified email throws `EMAIL_NOT_VERIFIED`.
+- `llm_keys` stores one active key per user (partial unique index), AES-256-GCM ciphertext,
+  IV, auth tag, last four characters, optional base URL and model. AAD binds the row to the
+  user and provider. Decryption failure is treated as "no key", never a crash.
+- Custom base URLs are SSRF-checked (`ssrf.ts`): https only, no credentials/query/fragment,
+  no localhost/private/link-local/metadata names, and every DNS answer is checked. Plain
+  http is allowed for localhost only outside production.
+- `PUT/GET/DELETE /settings/llm-key` store and return metadata only. Built-in providers are
+  validated with the existing read-only key check; custom endpoints are checked with a
+  `GET {baseUrl}/models` call. `GET /settings/llm-models` returns suggestions.
+- `LLM_MOCK=1` selects a deterministic mock model. Tests never touch a provider.
+- Errors map to the shared `LLM_*` codes; secret-looking substrings are redacted before a
+  message is streamed or logged.
+
+## Phase 6 — Chat core (2026-12-06)
+
+- **Full-context is the default** (`FULL_CONTEXT_CHAT=1`): the chat loads every page of every
+  linked document and sends it in one prompt. This matches the v1 product decision. Set
+  `FULL_CONTEXT_CHAT=0` to use the existing vector retrieval instead.
+- Fallback: if any linked document has no page rows (uploaded before Phase 4), the request
+  uses vector retrieval for the whole chat rather than silently ignoring that document.
+- The prompt wraps all document text in `<documents>` and escapes any `</documents>` /
+  `<documents>` sequence inside the text, so a document cannot close the data block.
+- The model must start with `STATUS: ANSWERED|PARTIAL|NOT_IN_DOC`. The route buffers the
+  first line, emits a `status` event, and never shows the tag to the user.
+- SSE events: `status`, `delta`, `sources`, `usage`, `done`, `error`; keep-alive comments
+  every 15s. `done.offerWebSearch` is true when the answer was partial or not in the docs,
+  but the route never searches the web itself.
+- Citations are suppressed for full-context answers unless the question asks for
+  cites/sources/references/pages. RAG answers keep their existing citation behaviour.
+- History, auto-title, free-question quota, reservation/refund and the one-in-flight guard
+  are reused from the existing chat route.
+- **Assumption:** `document_pages` is additive; old chunks were not deleted. Turning
+  `FULL_CONTEXT_CHAT=0` restores the previous behaviour without re-ingesting anything.
+
+## Phase 7 — Web search (2026-12-06)
+
+- Web search is user-initiated only. `POST /messages/:id/web-search` accepts only an
+  assistant `not_in_doc` message; nothing searches automatically.
+- Strategies: `GeminiGroundingStrategy` for Gemini, `TavilyStrategy` for every other
+  provider, plus `MockSearchStrategy` for tests. Tavily uses the query-writer prompt, then a
+  single basic search (max 5 results) and an answer restricted to those results.
+- Privacy guard (`services/search/privacy.ts`): a search query may not exceed 200 characters
+  or contain a 40-character normalized run copied from the user's documents. Document text is
+  used only for that check; it is never sent to Tavily.
+- A web answer is stored as `kind = 'web_answer'` with `parent_message_id`, `sources`
+  (title + URL), provider/model, token counts and `counted_as_question = true`.
+- A second click replays the saved answer without charging. A failed search refunds the
+  reservation. Web searches count once against the free quota and the global cap.
+- Source URLs are cleaned and deduplicated, limited to 5, and only `http`/`https`.
+- Web UI: the button appears only on a finished `not_in_doc` message and is hidden once a
+  `web_answer` child exists. It is labeled "uses 1 question". Web answers render link chips
+  from `webSources` instead of document page citations.
+- **Assumption:** Gemini grounding sends only the question and recent turns, not document
+  text; the same status protocol and not-in-document flow are unchanged.
+
+## Phase 8 — Quotas, abuse protection and demo (2026-12-06)
+
+- `QuotaService` replaces the simple Phase 6 token check: `reserve` before the model call,
+  `commit` on success, `refund` on failure. It counts questions, not tokens, against
+  `LIMITS.FREE_QUESTIONS_PER_USER`.
+- Counters live in `QuotaStore`: Redis when `REDIS_URL` is set, otherwise an in-memory store
+  for local development and tests. Per-user free usage is also stored on
+  `users.free_questions_used` so it survives a Redis restart.
+- The global cap uses `GLOBAL_DAILY_QUESTION_CAP` and a UTC day key. **Assumption:** until a
+  provider reset time is configured, the day boundary is UTC midnight; changing it only
+  shifts when counters reset.
+- `0` disables the global cap locally. Production boot fails if the value is missing.
+- The circuit breaker opens after `CIRCUIT_BREAKER_THRESHOLD` provider rate limits within
+  `CIRCUIT_BREAKER_COOLDOWN_MS`, returns `SERVER_BUSY_TRY_BYOK`, and resets automatically.
+- One in-flight question per user (`REQUEST_IN_PROGRESS`) uses a Redis/memory lock with
+  `INFLIGHT_LOCK_TTL_MS`.
+- Per-IP LLM limits use `LIMITS.IP_RATE_LIMIT_PER_MINUTE`; `TRUST_PROXY` must match the host
+  so `req.ip` is the real client address.
+- New-account creation has a stricter per-IP daily cap (`SIGNUP_IP_RATE_LIMIT_MAX`, default 5,
+  `SIGNUP_IP_RATE_LIMIT_WINDOW_MS` default 24h) on top of the 30/min auth IP limit. Sign in,
+  verification and password reset keep only the per-minute limit.
+- Disposable email domains are blocked in a Better Auth user-create hook
+  (`apps/api/src/auth/disposableEmails.ts`). The list is a plain array, easy to extend.
+- Demo mode uses the fixed sample document at
+  `00000000-0000-4000-8000-000000000001`, seeded at boot when `DEMO_SEED_ENABLED=1`.
+  History is stored in Redis/memory for `DEMO_HISTORY_TTL_SECONDS`, never in Postgres.
+  The demo cap is `DEMO_DAILY_CAP` (default 5, matching the shared limit). Demo questions
+  count toward the global cap. The demo sends `offerWebSearch: false`; the UI shows a signup
+  prompt instead. Demo uses the same status protocol as normal chat.
+- `GET /me/usage` adds `freeQuestions*`, `hasByokKey` and `serverStatus`; legacy token fields
+  stay for older clients.
+- Web UI: the header and settings meter read `freeQuestionsRemaining`; a 402 or
+  `SERVER_BUSY_TRY_BYOK` opens the BYOK settings dialog. The demo page uses
+  `POST /api/demo/session` and the demo SSE endpoint when the API is reachable, and falls
+  back to the built-in sample replies when it is not.
+- `scripts/usage-report.ts` (`pnpm usage:report`) prints daily questions, web searches,
+  vision calls, tokens and demo usage from `usage_events`.
+
+## Phase 9 — Chat management, summaries, account deletion (2026-12-06)
+
+- `GET /chats` returns `{ chats, nextCursor }`, supports `q`, `limit` (default 30) and cursor
+  pagination. Pinned chats are ordered by `pinnedAt` and returned on the first page only;
+  subsequent pages contain unpinned chats ordered by `updatedAt`.
+- `PATCH /chats/:id` trims titles, enforces 1–80 characters and rejects control characters;
+  pinning sets `pinned_at`, unpinning clears it.
+- `DELETE /chats/:id` is idempotent for an owned chat. Documents linked only to the deleted
+  chat are removed with their stored files; documents also linked to another chat stay.
+- Adding or removing a document appends a `notice` message so the transcript explains the
+  change. Only the current document set is sent to the model.
+- History summarization runs after a completed answer, only when messages after
+  `summary_upto_message_id` exceed `LIMITS.SUMMARIZE_WHEN_MESSAGES_EXCEED`. It keeps the last
+  `LIMITS.HISTORY_RECENT_MESSAGES` messages, merges the existing summary, stores the result in
+  `chats.summary` and records a `summary` usage event. It never blocks or fails an answer.
+- `buildContext` adds the stored summary as an "Earlier conversation summary" block before
+  recent messages; web answers are prefixed so the model knows they are not from documents,
+  and notices are included as short notes.
+- Account deletion verifies the password with Better Auth's `verifyPassword` for password
+  accounts. Google-only accounts must type their email address. The user row is deleted
+  first (cascading data), then stored files are removed and a confirmation email is sent.
+  File-deletion failures never block account deletion and are logged as best-effort cleanup.
+- `GET /me/export` returns JSON with chats, messages, document metadata and usage, never
+  document files or key material.
+- Web UI: the dashboard loads persisted messages when a real chat is opened, `GET /chats`
+  returns `documentIds` for the attached-document state, and settings has "Download my data"
+  and a confirmed "Delete account" action (password, or typed email for Google-only accounts).
+- **Assumption:** old `web_answer` messages remain in history after their source document is
+  deleted; they keep their stored sources and are labeled as web answers.
