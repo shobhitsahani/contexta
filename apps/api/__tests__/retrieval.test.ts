@@ -184,10 +184,10 @@ describe('buildSourcesBlock', () => {
       makeHit({ documentName: 'paper.pdf', page: 7, content: 'Result B' }),
     ];
     const result = buildSourcesBlock(hits);
-    expect(result).toContain('[1] (paper.pdf, p.3)');
-    expect(result).toContain('[2] (paper.pdf, p.7)');
-    expect(result).toContain('Result A');
-    expect(result).toContain('Result B');
+    expect(result).toContain('<document index="1" name="paper.pdf" page="3">');
+    expect(result).toContain('<document index="2" name="paper.pdf" page="7">');
+    expect(result).toContain('[1] Result A');
+    expect(result).toContain('[2] Result B');
   });
 
   it('marks sources as data only', () => {
@@ -371,14 +371,14 @@ describe('Retrieval edge cases & acceptance criteria', () => {
 
   it('handles unanswerable questions with clear refusal instructions', () => {
     const { system } = buildMessages([], [], 'What is quantum teleportation?');
-    expect(system).toContain('I couldn\'t find this information in your documents.');
+    expect(system).toContain('STATUS: NOT_IN_DOC');
     expect(system).toContain('No relevant sources were found');
   });
 
-  it('enforces clear separation between general knowledge and document sources', () => {
+  it('keeps document answers free of outside general knowledge', () => {
     const { system } = buildMessages([makeHit()], [], 'Explain photosynthesis');
-    expect(system).toContain('**General knowledge (not from your documents):**');
-    expect(system).toContain('Make it clear this is not from their uploaded documents.');
+    expect(system).toContain('Do not add general knowledge when STATUS is ANSWERED or PARTIAL.');
+    expect(system).toContain('STATUS: PARTIAL');
   });
 
   it('safely neutralizes prompt injection inside chunk content', () => {

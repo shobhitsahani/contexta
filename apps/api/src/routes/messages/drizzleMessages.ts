@@ -1,9 +1,18 @@
 import { and, desc, eq, inArray, or } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
-import { chats, chatDocuments, documents, messages, providerKeys } from '../../db/schema.js';
+import {
+  chats,
+  chatDocuments,
+  documentPages,
+  documents,
+  messages,
+  providerKeys,
+} from '../../db/schema.js';
 import { decryptProviderKey, keyAad } from '../../services/keys.js';
+import { getActiveLlmKey } from '../../services/llm/keyStore.js';
 import { UsageService } from '../../services/usage.js';
 import { getEnv } from '../../config/env.js';
+import type { QuotaService } from '../../services/quota/index.js';
 import { createDrizzleRetrievalDB, createDrizzleSummaryDB } from '../../services/retrieval/drizzleRetrieval.js';
 import type { Embedder } from '../../services/embedding/embedder.js';
 import type {
@@ -23,6 +32,8 @@ export function createDrizzleMessagesDB(db: Db): MessagesDB {
           id: chats.id,
           userId: chats.userId,
           title: chats.title,
+          summary: chats.summary,
+          summaryUptoMessageId: chats.summaryUptoMessageId,
         })
         .from(chats)
         .where(eq(chats.id, chatId))
@@ -32,6 +43,8 @@ export function createDrizzleMessagesDB(db: Db): MessagesDB {
         id: rows[0].id,
         userId: rows[0].userId ?? '',
         title: rows[0].title,
+        summary: rows[0].summary,
+        summaryUptoMessageId: rows[0].summaryUptoMessageId,
       };
     },
 
@@ -49,8 +62,15 @@ export function createDrizzleMessagesDB(db: Db): MessagesDB {
           id: messages.id,
           chatId: messages.chatId,
           role: messages.role,
+          kind: messages.kind,
+          statusTag: messages.statusTag,
+          parentMessageId: messages.parentMessageId,
           content: messages.content,
           sources: messages.sources,
+          provider: messages.provider,
+          model: messages.model,
+          keySource: messages.keySource,
+          countedAsQuestion: messages.countedAsQuestion,
           tokensIn: messages.tokensIn,
           tokensOut: messages.tokensOut,
           usedFreeBudget: messages.usedFreeBudget,
@@ -66,8 +86,15 @@ export function createDrizzleMessagesDB(db: Db): MessagesDB {
         id: r.id,
         chatId: r.chatId,
         role: r.role as 'user' | 'assistant',
+        kind: r.kind,
+        statusTag: r.statusTag,
+        parentMessageId: r.parentMessageId,
         content: r.content,
         sources: (r.sources as Citation[]) ?? null,
+        provider: r.provider,
+        model: r.model,
+        keySource: r.keySource,
+        countedAsQuestion: r.countedAsQuestion,
         tokensIn: r.tokensIn,
         tokensOut: r.tokensOut,
         usedFreeBudget: r.usedFreeBudget,
@@ -80,8 +107,15 @@ export function createDrizzleMessagesDB(db: Db): MessagesDB {
         id: msg.id,
         chatId: msg.chatId,
         role: msg.role,
+        kind: msg.kind ?? null,
+        statusTag: msg.statusTag ?? null,
+        parentMessageId: msg.parentMessageId ?? null,
         content: msg.content,
         sources: msg.sources,
+        provider: msg.provider ?? null,
+        model: msg.model ?? null,
+        keySource: msg.keySource ?? null,
+        countedAsQuestion: msg.countedAsQuestion ?? false,
         tokensIn: msg.tokensIn ?? 0,
         tokensOut: msg.tokensOut ?? 0,
         usedFreeBudget: msg.usedFreeBudget ?? false,
@@ -99,6 +133,17 @@ export function createDrizzleMessagesDB(db: Db): MessagesDB {
 
 export function createDrizzleKeysDB(db: Db, masterKey: Buffer): KeysDB {
   return {
+    async getUserLlmKey(userId: string) {
+      const stored = await getActiveLlmKey(db, masterKey, userId);
+      if (!stored) return null;
+      return {
+        provider: stored.provider,
+        model: stored.model,
+        apiKey: stored.apiKey,
+        baseUrl: stored.baseUrl,
+      };
+    },
+
     async getUserProviderKey(userId: string, provider: string): Promise<string | null> {
       const rows = await db
         .select({
@@ -155,6 +200,27 @@ export function createDrizzleDocumentsDB(db: Db): DocumentsDB {
 
       return rows;
     },
+
+    async getDocumentPages(ids: string[], userId: string) {
+      if (ids.length === 0) return [];
+
+      return db
+        .select({
+          documentId: documentPages.documentId,
+          documentName: documents.name,
+          page: documentPages.pageNumber,
+          text: documentPages.text,
+        })
+        .from(documentPages)
+        .innerJoin(documents, eq(documents.id, documentPages.documentId))
+        .where(
+          and(
+            inArray(documentPages.documentId, ids),
+            or(eq(documents.userId, userId), eq(documents.isDemo, true)),
+          ),
+        )
+        .orderBy(documentPages.documentId, documentPages.pageNumber);
+    },
   };
 }
 
@@ -163,6 +229,8 @@ export interface DrizzleMessagesDepsOptions {
   masterKey: Buffer;
   embedder: Embedder;
   freeTokensCap?: number;
+  quota?: QuotaService;
+  onAnswerComplete?: MessagesDeps['onAnswerComplete'];
 }
 
 export function createDrizzleMessagesDeps(opts: DrizzleMessagesDepsOptions): MessagesDeps {
@@ -183,5 +251,7 @@ export function createDrizzleMessagesDeps(opts: DrizzleMessagesDepsOptions): Mes
     },
     keysDB: createDrizzleKeysDB(opts.db, opts.masterKey),
     documentsDB: createDrizzleDocumentsDB(opts.db),
+    quota: opts.quota,
+    onAnswerComplete: opts.onAnswerComplete,
   };
 }

@@ -670,11 +670,10 @@ describe('Messages Handler', () => {
 
     // Should have an error event
     const errorEvent = events.find((e) => e.event === 'error');
-    if (errorEvent) {
-      expect(errorEvent.data.message).not.toContain('sk-secret123');
-      expect(errorEvent.data.message).not.toContain('tok-abc');
-      expect(errorEvent.data.message).toContain('***');
-    }
+    expect(errorEvent).toBeDefined();
+    expect(errorEvent?.data.message).not.toContain('sk-secret123');
+    expect(errorEvent?.data.message).not.toContain('tok-abc');
+    expect(errorEvent?.data.message.length).toBeGreaterThan(0);
     // Raw should not contain keys either
     expect(raw).not.toContain('sk-secret123');
     expect(raw).not.toContain('tok-abc');

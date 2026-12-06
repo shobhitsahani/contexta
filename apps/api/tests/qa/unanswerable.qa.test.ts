@@ -10,15 +10,14 @@ describe("QA: Unanswerable Questions and Refusal Instructions (Plan 2, 7, 14.5)"
   describe("Prompt Instructions for Missing Information", () => {
     it("contains explicit refusal directive when sources are missing or insufficient", () => {
       const { system } = buildMessages([], [], "What is the capital of Mars?");
-      expect(system).toContain("I couldn't find this information in your documents.");
+      expect(system).toContain("STATUS: NOT_IN_DOC");
       expect(system).toContain("No relevant sources were found in the user's documents.");
     });
 
-    it("mandates distinct labeling for general knowledge fallbacks", () => {
+    it("forbids outside general knowledge in document answers", () => {
       const { system } = buildMessages([], [], "Explain quantum computing.");
-      expect(system).toContain("---\\n**General knowledge (not from your documents):**");
-      expect(system).toContain("Make it clear this is not from their uploaded documents.");
-      expect(system).toContain("Do not invent facts that are not in the sources.");
+      expect(system).toContain("Do not add general knowledge when STATUS is ANSWERED or PARTIAL.");
+      expect(system).toContain("Never claim something is in the documents if it is not.");
     });
 
     it("instructs assistant to answer ONLY from sources", () => {
