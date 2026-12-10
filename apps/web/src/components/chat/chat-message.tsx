@@ -3,8 +3,16 @@
 import * as React from "react";
 import { type Message } from "@contexta/shared";
 import { Check, Copy, Globe, RotateCcw } from "lucide-react";
+import {
+  CitationPopoverProvider,
+  FindingSources,
+  SourcesFooter,
+  type CitationHandlers,
+  type CitationOrigin,
+} from "@/components/chat/citations";
 import { Markdown } from "@/components/chat/markdown";
 import { WebAnswerCard } from "@/components/chat/web-answer-card";
+import { type CitationSource, docCitations } from "@/lib/citations";
 import { answerTag, answerText, isWebAnswer } from "@/lib/message-content";
 import { useCopy } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -17,6 +25,8 @@ interface ChatMessageProps {
   failed?: boolean;
   onSearchWeb?: (message: Message) => void;
   onRetry?: (message: Message) => void;
+  /** Open the cited passage in the document drawer (doc answers). */
+  onJumpToSource?: (source: CitationSource) => void;
 }
 
 function TypingDots() {
@@ -38,10 +48,29 @@ export function ChatMessage({
   failed,
   onSearchWeb,
   onRetry,
+  onJumpToSource,
 }: ChatMessageProps) {
   const { copied, copy } = useCopy();
   const text = React.useMemo(() => answerText(message.content), [message.content]);
   const tag = answerTag(message);
+  const citations = React.useMemo(() => docCitations(message.sources), [message.sources]);
+  const [citationFocus, setCitationFocus] = React.useState<{
+    n: number | null;
+    origin: CitationOrigin | null;
+  }>({ n: null, origin: null });
+  const handleActivateCitation = React.useCallback(
+    (n: number | null, origin?: CitationOrigin) => {
+      setCitationFocus({ n, origin: n === null ? null : (origin ?? "chip") });
+    },
+    [],
+  );
+  const citationHandlers: CitationHandlers = {
+    activeN: citationFocus.n,
+    activeOrigin: citationFocus.origin,
+    onActivate: handleActivateCitation,
+    onJump: onJumpToSource,
+    streaming,
+  };
 
   if (message.role === "user") {
     return (
@@ -67,105 +96,136 @@ export function ChatMessage({
   const notInDocument = tag === "NOT_IN_DOC" || tag === "PARTIAL";
   const showSearch = notInDocument && Boolean(onSearchWeb) && !webAnswered;
 
+  const copyButton = !streaming ? (
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-0.5 transition-opacity duration-150",
+        "sm:opacity-0 sm:group-hover/message:opacity-100 sm:group-focus-within/message:opacity-100",
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => void copy(text)}
+        aria-label={copied ? "Answer copied" : "Copy answer"}
+        className="ring-focus inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[12px] text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+      >
+        {/* Copy -> Copied cross-fade: scale 0.25, blur 4px, opacity only
+            under reduced motion. The text label is the static cue. */}
+        <span className="grid place-items-center">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "[grid-area:1/1] transition-[opacity,filter,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:scale-100 motion-reduce:blur-[0px]",
+              copied ? "scale-100 opacity-100 blur-[0px]" : "scale-[0.25] opacity-0 blur-[4px]",
+            )}
+          >
+            <Check className="h-3.5 w-3.5 text-[var(--success)]" aria-hidden="true" />
+          </span>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "[grid-area:1/1] transition-[opacity,filter,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:scale-100 motion-reduce:blur-[0px]",
+              copied ? "scale-[0.25] opacity-0 blur-[4px]" : "scale-100 opacity-100 blur-[0px]",
+            )}
+          >
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+        </span>
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
+  ) : null;
+
   return (
-    <article className="group/message">
-      {streaming && !text ? (
-        <div className="py-1">
-          <TypingDots />
-        </div>
-      ) : notInDocument ? (
-        <div aria-live={streaming ? "polite" : undefined}>
-          <p className="text-[15px] text-[var(--text)]">
-            {tag === "PARTIAL"
-              ? "This isn’t fully in your document."
-              : "This isn’t in your document."}
-          </p>
-          {text && (
-            <p className="mt-1 whitespace-pre-wrap text-[14px] leading-relaxed text-[var(--text-muted)]">
-              {text}
+    <CitationPopoverProvider>
+      <article className="group/message">
+        {streaming && !text ? (
+          <div className="py-1">
+            <TypingDots />
+          </div>
+        ) : notInDocument ? (
+          <div aria-live={streaming ? "polite" : undefined}>
+            <p className="text-[15px] text-[var(--text)]">
+              {tag === "PARTIAL"
+                ? "This isn’t fully in your document."
+                : "This isn’t in your document."}
             </p>
-          )}
-          {streaming && <span className="stream-caret" aria-hidden="true" />}
-        </div>
-      ) : (
-        <div aria-live={streaming ? "polite" : undefined}>
-          {failed ? (
-            <div className="flex flex-wrap items-center gap-2 text-[14px] text-[var(--text-muted)]">
-              <span>{text || "That answer didn’t come through."}</span>
-              {onRetry && (
-                <button
-                  type="button"
-                  onClick={() => onRetry(message)}
-                  className="ring-focus inline-flex items-center gap-1 rounded font-medium text-[var(--accent-text)] underline-offset-2 hover:underline"
+            {text && (
+              <p className="mt-1 whitespace-pre-wrap text-[14px] leading-relaxed text-[var(--text-muted)]">
+                {text}
+              </p>
+            )}
+            {streaming && <span className="stream-caret" aria-hidden="true" />}
+          </div>
+        ) : (
+          <div aria-live={streaming ? "polite" : undefined}>
+            {failed ? (
+              <div className="flex flex-wrap items-center gap-2 text-[14px] text-[var(--text-muted)]">
+                <span>{text || "That answer didn’t come through."}</span>
+                {onRetry && (
+                  <button
+                    type="button"
+                    onClick={() => onRetry(message)}
+                    className="ring-focus inline-flex items-center gap-1 rounded font-medium text-[var(--accent-text)] underline-offset-2 hover:underline"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Try again
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <Markdown
+                  citations={citations}
+                  activeCitation={citationFocus.n}
+                  activeOrigin={citationFocus.origin}
+                  streaming={streaming}
+                  onActivateCitation={handleActivateCitation}
+                  onJumpToSource={onJumpToSource}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  Try again
-                </button>
-              )}
-            </div>
-          ) : (
-            <>
-              <Markdown>{text}</Markdown>
-              {streaming && <span className="stream-caret" aria-hidden="true" />}
-            </>
-          )}
-        </div>
-      )}
+                  {text}
+                </Markdown>
+                {streaming && <span className="stream-caret" aria-hidden="true" />}
+              </>
+            )}
+          </div>
+        )}
 
-      {showSearch && (
-        <button
-          type="button"
-          onClick={() => {
-            if (webSearching) return;
-            onSearchWeb?.(message);
-          }}
-          aria-disabled={webSearching}
-          className="ring-focus mt-3 inline-flex min-h-[36px] items-center gap-2 rounded-full border border-[var(--accent)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--accent-text)] transition-colors duration-150 hover:bg-[var(--accent-soft)] aria-disabled:pointer-events-none aria-disabled:opacity-60"
-        >
-          <Globe className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-          {webSearching ? "Searching…" : "Search the web?"}
-        </button>
-      )}
-
-      {!streaming && !failed && (
-        <div
-          className={cn(
-            "mt-1.5 flex items-center gap-0.5 transition-opacity duration-150",
-            "sm:opacity-0 sm:group-hover/message:opacity-100 sm:group-focus-within/message:opacity-100",
-          )}
-        >
+        {showSearch && (
           <button
             type="button"
-            onClick={() => void copy(text)}
-            aria-label={copied ? "Answer copied" : "Copy answer"}
-            className="ring-focus inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[12px] text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+            onClick={() => {
+              if (webSearching) return;
+              onSearchWeb?.(message);
+            }}
+            aria-disabled={webSearching}
+            className="ring-focus mt-3 inline-flex min-h-[36px] items-center gap-2 rounded-full border border-[var(--accent)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--accent-text)] transition-colors duration-150 hover:bg-[var(--accent-soft)] aria-disabled:pointer-events-none aria-disabled:opacity-60"
           >
-            {/* Copy -> Copied cross-fade: scale 0.25, blur 4px, opacity only
-                under reduced motion. The text label is the static cue. */}
-            <span className="grid place-items-center">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "[grid-area:1/1] transition-[opacity,filter,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:scale-100 motion-reduce:blur-[0px]",
-                  copied ? "scale-100 opacity-100 blur-[0px]" : "scale-[0.25] opacity-0 blur-[4px]",
-                )}
-              >
-                <Check className="h-3.5 w-3.5 text-[var(--success)]" aria-hidden="true" />
-              </span>
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "[grid-area:1/1] transition-[opacity,filter,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:scale-100 motion-reduce:blur-[0px]",
-                  copied ? "scale-[0.25] opacity-0 blur-[4px]" : "scale-100 opacity-100 blur-[0px]",
-                )}
-              >
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-            </span>
-            {copied ? "Copied" : "Copy"}
+            <Globe className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+            {webSearching ? "Searching…" : "Search the web?"}
           </button>
-        </div>
-      )}
-    </article>
+        )}
+
+        {!failed && (!notInDocument || !streaming) && (
+          <div className="mt-2.5">
+            {!notInDocument && streaming ? (
+              <div className="flex min-h-[28px] items-center justify-between gap-3">
+                <FindingSources count={citations.length} />
+              </div>
+            ) : !notInDocument && citations.length > 0 ? (
+              <SourcesFooter
+                citations={citations}
+                handlers={citationHandlers}
+                actions={copyButton}
+              />
+            ) : (
+              <div className="flex min-h-[28px] items-center justify-end gap-3">
+                {copyButton}
+              </div>
+            )}
+          </div>
+        )}
+      </article>
+    </CitationPopoverProvider>
   );
 }
