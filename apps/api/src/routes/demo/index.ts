@@ -287,7 +287,10 @@ export function createDemoRouter(deps: DemoRouterDependencies): Router {
         keySource: 'demo',
       });
 
-      const providerId = deps.env.FREE_CHAT_PROVIDER;
+      // LLM_MOCK gives tests and local UI work a deterministic stream with no
+      // network, matching the authenticated chat route.
+      const providerId =
+        deps.env.LLM_MOCK === '1' ? 'mock' : deps.env.FREE_CHAT_PROVIDER;
       const provider = resolveProvider(providerId);
       const model = deps.env.FREE_CHAT_MODEL;
       const apiKey = deps.env.FREE_CHAT_API_KEY;

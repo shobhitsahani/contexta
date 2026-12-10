@@ -1,5 +1,6 @@
 import type { LLMProvider } from '../llm/index.js';
 import { GeminiGroundingStrategy } from './geminiGrounding.js';
+import { MockSearchStrategy } from './mock.js';
 import { TavilyStrategy, createHttpTavilyClient } from './tavily.js';
 import type { WebSearchStrategy } from './types.js';
 
@@ -24,6 +25,10 @@ export interface StrategyOptions {
 export function createWebSearchStrategy(
   options: StrategyOptions,
 ): WebSearchStrategy {
+  // LLM_MOCK runs (tests / local UI) never touch the network.
+  if (options.providerId === 'mock') {
+    return new MockSearchStrategy();
+  }
   if (options.providerId === 'gemini') {
     return new GeminiGroundingStrategy({
       timeoutMs: options.searchTimeoutMs,

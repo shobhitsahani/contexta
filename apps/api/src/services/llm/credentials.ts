@@ -36,6 +36,11 @@ export function createCredentialResolver(options: {
   const { db, env, masterKey } = options;
 
   return async (userId: string): Promise<WebSearchCredentials> => {
+    // LLM_MOCK runs use the deterministic mock provider/strategy end to end.
+    if (env.LLM_MOCK === '1') {
+      return { provider: 'mock', model: 'mock', apiKey: 'mock', keySource: 'server' };
+    }
+
     const ordered = [
       env.FREE_CHAT_PROVIDER,
       ...PROVIDER_ORDER.filter((provider) => provider !== env.FREE_CHAT_PROVIDER),
