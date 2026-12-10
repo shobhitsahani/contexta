@@ -1,0 +1,234 @@
+"use client";
+
+import * as React from "react";
+import {
+  AlertCircle,
+  ArrowUp,
+  Check,
+  FileText,
+  Loader2,
+  Paperclip,
+  RotateCcw,
+  Square,
+  X,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export interface PendingFile {
+  id: string;
+  name: string;
+  size: number;
+  status: "reading" | "ready" | "failed";
+  error?: string | null;
+}
+
+interface ComposerProps {
+  onSend: (content: string) => void;
+  onStop: () => void;
+  onFilesSelected: (files: File[]) => void;
+  onRetryFile: (id: string) => void;
+  onRemoveFile: (id: string) => void;
+  files: PendingFile[];
+  streaming: boolean;
+  disabled?: boolean;
+  blockedReason?: string | null;
+  hasReadyDocument: boolean;
+  canAttach?: boolean;
+  placeholder?: string;
+}
+
+export function Composer({
+  onSend,
+  onStop,
+  onFilesSelected,
+  onRetryFile,
+  onRemoveFile,
+  files,
+  streaming,
+  disabled = false,
+  blockedReason,
+  hasReadyDocument,
+  canAttach = true,
+  placeholder = "Ask about your documents",
+}: ComposerProps) {
+  const [value, setValue] = React.useState("");
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    const focusComposer = () => textareaRef.current?.focus();
+    window.addEventListener("contexta:focus-composer", focusComposer);
+    return () => window.removeEventListener("contexta:focus-composer", focusComposer);
+  }, []);
+
+  React.useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const line = 24;
+    const max = line * 8;
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden";
+  }, [value]);
+
+  const submit = () => {
+    const trimmed = value.trim();
+    if (!trimmed || streaming || disabled || !hasReadyDocument) return;
+    onSend(trimmed);
+    setValue("");
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    }
+  };
+
+  const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = Array.from(event.clipboardData.files ?? []);
+    if (pasted.length > 0) {
+      event.preventDefault();
+      onFilesSelected(pasted);
+    }
+  };
+
+  const reading = files.some((file) => file.status === "reading");
+  const sendDisabled = !value.trim() || streaming || disabled || !hasReadyDocument;
+
+  return (
+    <div className="mx-auto w-full max-w-message px-4 sm:px-0">
+      <div
+        className={cn(
+          "rounded-[24px] border border-[var(--border)] bg-[var(--surface)] transition-colors duration-150 focus-within:border-[var(--accent)]/55",
+        )}
+      >
+        {files.length > 0 && (
+          <ul className="flex flex-wrap gap-1.5 px-3 pt-3" aria-label="Attached files">
+            {files.map((file) => (
+              <li
+                key={file.id}
+                className={cn(
+                  "flex max-w-full items-center gap-1.5 rounded-full border px-2 py-1 text-[12px]",
+                  file.status === "failed"
+                    ? "border-[var(--danger)]/40 bg-[var(--danger-soft)] text-[var(--text)]"
+                    : "border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)]",
+                )}
+              >
+                <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+                <span className="max-w-[160px] truncate">{file.name}</span>
+                {file.status === "reading" && (
+                  <Loader2
+                    className="h-3 w-3 shrink-0 animate-spin text-[var(--text-muted)]"
+                    aria-label="Reading file"
+                  />
+                )}
+                {file.status === "ready" && (
+                  <Check className="h-3 w-3 shrink-0 text-[var(--success)]" aria-label="Ready" />
+                )}
+                {file.status === "failed" && (
+                  <>
+                    <AlertCircle className="h-3 w-3 shrink-0 text-[var(--danger)]" aria-label="Failed" />
+                    <button
+                      type="button"
+                      onClick={() => onRetryFile(file.id)}
+                      className="ring-focus inline-flex items-center gap-0.5 rounded text-[11px] font-medium text-[var(--accent-text)] hover:underline"
+                    >
+                      <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                      Retry
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onRemoveFile(file.id)}
+                  aria-label={`Remove ${file.name}`}
+                  className="ring-focus rounded-full p-0.5 text-[var(--text-muted)] hover:text-[var(--text)]"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="flex items-end gap-1.5 px-2 py-1.5">
+          {canAttach && (
+            <>
+              <input
+                ref={inputRef}
+                type="file"
+                accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                multiple
+                className="sr-only"
+                aria-label="Attach documents"
+                onChange={(event) => {
+                  const selected = Array.from(event.target.files ?? []);
+                  if (selected.length > 0) onFilesSelected(selected);
+                  event.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                aria-label="Attach documents"
+                className="ring-focus mb-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+              >
+                <Paperclip className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </>
+          )}
+
+          <label htmlFor="composer-input" className="sr-only">
+            Ask about your documents
+          </label>
+          <textarea
+            id="composer-input"
+            ref={textareaRef}
+            rows={1}
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            placeholder={blockedReason ? "Add your own key to keep going" : placeholder}
+            disabled={disabled || blockedReason != null}
+            className="max-h-[192px] min-h-[36px] flex-1 resize-none bg-transparent px-1 py-2 text-[15px] leading-6 text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed"
+          />
+
+          {streaming ? (
+            <button
+              type="button"
+              onClick={onStop}
+              aria-label="Stop answering"
+              className="ring-focus mb-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--surface-2)] text-[var(--text)] transition-transform duration-150 hover:bg-[var(--border)] active:scale-[0.97]"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={submit}
+              disabled={sendDisabled}
+              aria-label="Send message"
+              className="ring-focus mb-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition-[transform,opacity,background-color] duration-150 hover:bg-[#6d28d9] active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <p className="mt-2 px-1 text-[11.5px] text-[var(--text-muted)]" aria-live="polite">
+        {blockedReason ? (
+          <span>{blockedReason}</span>
+        ) : !hasReadyDocument ? (
+          <span>Add a document to start asking questions.</span>
+        ) : reading ? (
+          <span>Reading your file… you can send once it’s ready.</span>
+        ) : (
+          <span>Enter to send · Shift + Enter for a new line</span>
+        )}
+      </p>
+    </div>
+  );
+}

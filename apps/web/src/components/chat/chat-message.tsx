@@ -1,0 +1,150 @@
+"use client";
+
+import * as React from "react";
+import { type Message } from "@contexta/shared";
+import { Check, Copy, Globe, RotateCcw } from "lucide-react";
+import { Markdown } from "@/components/chat/markdown";
+import { WebAnswerCard } from "@/components/chat/web-answer-card";
+import { answerTag, answerText, isWebAnswer } from "@/lib/message-content";
+import { useCopy } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
+
+interface ChatMessageProps {
+  message: Message;
+  streaming: boolean;
+  webSearching: boolean;
+  webAnswered: boolean;
+  failed?: boolean;
+  onSearchWeb?: (message: Message) => void;
+  onRetry?: (message: Message) => void;
+}
+
+function TypingDots() {
+  return (
+    <span className="typing-dots" role="status" aria-label="Contexta is thinking">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
+}
+
+export function ChatMessage({
+  message,
+  streaming,
+  webSearching,
+  webAnswered,
+  failed,
+  onSearchWeb,
+  onRetry,
+}: ChatMessageProps) {
+  const { copied, copy } = useCopy();
+  const text = React.useMemo(() => answerText(message.content), [message.content]);
+  const tag = answerTag(message);
+
+  if (message.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-[18px] bg-[var(--user-bubble)] px-4 py-2.5 text-[15px] leading-relaxed text-[var(--text)]">
+          {message.content}
+        </div>
+      </div>
+    );
+  }
+
+  if (isWebAnswer(message)) {
+    return (
+      <WebAnswerCard
+        id={message.id}
+        content={message.content}
+        sources={message.webSources ?? []}
+        loading={streaming}
+      />
+    );
+  }
+
+  const notInDocument = tag === "NOT_IN_DOC" || tag === "PARTIAL";
+  const showSearch = notInDocument && Boolean(onSearchWeb) && !webAnswered;
+
+  return (
+    <article className="group/message">
+      {streaming && !text ? (
+        <div className="py-1">
+          <TypingDots />
+        </div>
+      ) : notInDocument ? (
+        <div aria-live={streaming ? "polite" : undefined}>
+          <p className="text-[15px] text-[var(--text)]">
+            {tag === "PARTIAL"
+              ? "This isn’t fully in your document."
+              : "This isn’t in your document."}
+          </p>
+          {text && (
+            <p className="mt-1 whitespace-pre-wrap text-[14px] leading-relaxed text-[var(--text-muted)]">
+              {text}
+            </p>
+          )}
+          {streaming && <span className="stream-caret" aria-hidden="true" />}
+        </div>
+      ) : (
+        <div aria-live={streaming ? "polite" : undefined}>
+          {failed ? (
+            <div className="flex flex-wrap items-center gap-2 text-[14px] text-[var(--text-muted)]">
+              <span>{text || "That answer didn’t come through."}</span>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={() => onRetry(message)}
+                  className="ring-focus inline-flex items-center gap-1 rounded font-medium text-[var(--accent-text)] underline-offset-2 hover:underline"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Try again
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <Markdown>{text}</Markdown>
+              {streaming && <span className="stream-caret" aria-hidden="true" />}
+            </>
+          )}
+        </div>
+      )}
+
+      {showSearch && (
+        <button
+          type="button"
+          onClick={() => onSearchWeb?.(message)}
+          disabled={webSearching}
+          className="ring-focus mt-3 inline-flex min-h-[36px] items-center gap-2 rounded-full border border-[var(--accent)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--accent-text)] transition-colors duration-150 hover:bg-[var(--accent-soft)] disabled:opacity-60"
+        >
+          <Globe className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          {webSearching ? "Searching…" : "Search the web?"}
+        </button>
+      )}
+
+      {!streaming && !failed && (
+        <div
+          className={cn(
+            "mt-1.5 flex items-center gap-0.5 transition-opacity duration-150",
+            "sm:opacity-0 sm:group-hover/message:opacity-100 sm:group-focus-within/message:opacity-100",
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => void copy(text)}
+            aria-label={copied ? "Answer copied" : "Copy answer"}
+            className="ring-focus inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[12px] text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+          >
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-[var(--success)]" aria-hidden="true" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}

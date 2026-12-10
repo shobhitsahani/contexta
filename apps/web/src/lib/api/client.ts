@@ -25,15 +25,25 @@ export function isWaking() {
 }
 
 function getHeaders(init?: RequestInit): HeadersInit {
-  const headers: HeadersInit = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: "application/json" };
   if (init?.headers) {
     if (init.headers instanceof Headers) {
-      init.headers.forEach((v, k) => (headers as any)[k] = v);
+      init.headers.forEach((v, k) => {
+        headers[k] = v;
+      });
     } else if (Array.isArray(init.headers)) {
-      (init.headers as [string, string][]).forEach(([k, v]) => (headers as any)[k] = v);
+      (init.headers as [string, string][]).forEach(([k, v]) => {
+        headers[k] = v;
+      });
     } else {
       Object.assign(headers, init.headers);
     }
+  }
+  const hasContentType = Object.keys(headers).some(
+    (k) => k.toLowerCase() === "content-type",
+  );
+  if (typeof init?.body === "string" && !hasContentType) {
+    headers["Content-Type"] = "application/json";
   }
   return headers;
 }
@@ -59,7 +69,11 @@ export async function apiRequest<T>(
 
   let res: Response;
   try {
-    res = await fetch(url, { ...init, headers: getHeaders(init) });
+    res = await fetch(url, {
+      ...init,
+      credentials: init.credentials ?? "include",
+      headers: getHeaders(init),
+    });
   } catch {
     throw new AppError({
       code: "INTERNAL_ERROR",
@@ -100,7 +114,11 @@ export async function* streamEvents(
 
   let res: Response;
   try {
-    res = await fetch(url, { ...init, headers: getHeaders(init) });
+    res = await fetch(url, {
+      ...init,
+      credentials: init.credentials ?? "include",
+      headers: getHeaders(init),
+    });
   } catch {
     throw new AppError({
       code: "INTERNAL_ERROR",
