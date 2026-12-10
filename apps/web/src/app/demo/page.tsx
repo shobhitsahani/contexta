@@ -4,13 +4,15 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, FileText, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { type Message, type MessageSource } from "@contexta/shared";
+import { type Document as ContextaDoc, type Message, type MessageSource } from "@contexta/shared";
 import { demoApi, type DemoSession } from "@/lib/api";
 import { Brand } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { DemoBanner } from "@/components/banners";
 import { ChatMessage } from "@/components/chat/chat-message";
 import { Composer } from "@/components/chat/composer";
+import { DocumentTextDrawer } from "@/components/documents/document-text-drawer";
+import { type CitationSource } from "@/lib/citations";
 
 const WELCOME_TEXT =
   "Welcome to the Contexta demo. I have a sample employee handbook attached. Ask about vacation carryover, expenses or benefits to see a grounded answer.";
@@ -47,6 +49,25 @@ const SAMPLE_PROMPTS = [
   "What is the policy on expense reimbursements?",
 ];
 
+const DEMO_HANDBOOK_DOC: ContextaDoc = {
+  id: "00000000-0000-4000-8000-000000000001",
+  userId: null,
+  name: "Sample employee handbook.pdf",
+  mime: "application/pdf",
+  sizeBytes: 24_800,
+  status: "ready",
+  pageCount: 8,
+  isDemo: true,
+  summaryStatus: "ready",
+  createdAt: new Date(0).toISOString(),
+};
+
+const DEMO_HANDBOOK_TEXT = [
+  "Section 3.2: Employees may carry over up to five unused vacation days into the next calendar year.",
+  "Section 3.4: Carryover requests must be submitted in the HR portal by December 15.",
+  "Section 6.1: Expense claims must be submitted within 30 days with itemized receipts.",
+].join("\n\n");
+
 function getDemoReply(text: string): { content: string; sources: MessageSource[] } {
   const lower = text.toLowerCase();
   if (
@@ -57,7 +78,7 @@ function getDemoReply(text: string): { content: string; sources: MessageSource[]
   ) {
     return {
       content:
-        "Eligible employees may carry over a maximum of **5 unused vacation days** into the following calendar year.\n\n- Unused days beyond the 5-day cap are forfeited without payout.\n- Requests must be submitted through the HR portal by **December 15**.",
+        "Eligible employees may carry over a maximum of **5 unused vacation days** into the following calendar year [1].\n\n- Unused days beyond the 5-day cap are forfeited without payout [1].\n- Requests must be submitted through the HR portal by **December 15** [2].",
       sources: [DEMO_SOURCES[0]!, DEMO_SOURCES[1]!],
     };
   }
@@ -68,13 +89,13 @@ function getDemoReply(text: string): { content: string; sources: MessageSource[]
   ) {
     return {
       content:
-        "All business expenses must follow Section 6 of the handbook:\n\n- Claims must be submitted within **30 days**.\n- Itemized receipts are required for transactions above $25.",
-      sources: [DEMO_SOURCES[2]!],
+        "All business expenses must follow Section 6 of the handbook:\n\n- Claims must be submitted within **30 days** [1].\n- Itemized receipts are required for transactions above $25 [1].",
+      sources: [{ ...DEMO_SOURCES[2]!, n: 1 }],
     };
   }
   return {
     content:
-      "The sample handbook covers vacation, expenses and standard benefits for full-time team members. Ask about one of those topics and I will answer from the document.",
+      "The sample handbook covers vacation, expenses and standard benefits for full-time team members [1]. Ask about one of those topics and I will answer from the document.",
     sources: [DEMO_SOURCES[0]!],
   };
 }
@@ -122,6 +143,10 @@ export default function DemoPage() {
   );
   const [questionsCap, setQuestionsCap] = React.useState<number | null>(null);
   const [limitReached, setLimitReached] = React.useState(false);
+  const [demoDoc, setDemoDoc] = React.useState<ContextaDoc>(DEMO_HANDBOOK_DOC);
+  const [demoDocText, setDemoDocText] = React.useState<string>(DEMO_HANDBOOK_TEXT);
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [drawerHighlight, setDrawerHighlight] = React.useState<string | undefined>(undefined);
   const abortRef = React.useRef(false);
   const abortControllerRef = React.useRef<AbortController | null>(null);
   const bottomRef = React.useRef<HTMLDivElement>(null);
@@ -133,6 +158,17 @@ export default function DemoPage() {
       .then((session) => {
         if (cancelled) return;
         setServerMode(true);
+        if (session.document) {
+          setDemoDoc((prev) => ({
+            ...prev,
+            id: session.document!.id,
+            name: session.document!.name,
+            pageCount: session.document!.pageCount ?? prev.pageCount,
+          }));
+          if (session.document.text) {
+            setDemoDocText(session.document.text);
+          }
+        }
         setQuestionsRemaining(session.demoQuestionsRemaining);
         setQuestionsCap(session.demoQuestionsCap);
         setLimitReached(session.demoQuestionsRemaining <= 0);
@@ -321,7 +357,7 @@ export default function DemoPage() {
           </span>
           <span className="hidden min-w-0 items-center gap-1.5 truncate text-[12px] text-[var(--text-muted)] sm:inline-flex">
             <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
-            Sample employee handbook.pdf
+            {demoDoc.name}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -349,6 +385,10 @@ export default function DemoPage() {
                 webSearching={false}
                 webAnswered={false}
                 onRetry={handleRetry}
+                onJumpToSource={(source: CitationSource) => {
+                  setDrawerHighlight(source.snippet);
+                  setDrawerOpen(true);
+                }}
               />
             ))}
             <div ref={bottomRef} aria-hidden="true" />
@@ -408,6 +448,13 @@ export default function DemoPage() {
           </p>
         </div>
       </div>
+      <DocumentTextDrawer
+        document={drawerOpen ? demoDoc : null}
+        text={demoDocText}
+        loading={false}
+        highlightText={drawerHighlight}
+        onClose={() => setDrawerOpen(false)}
+      />
     </div>
   );
 }
