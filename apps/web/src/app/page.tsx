@@ -46,21 +46,21 @@ export default function LandingPage() {
       </header>
 
       <main id="main-content" tabIndex={-1} className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 py-12 text-center focus:outline-none sm:px-8">
-        <p className="animate-fade-in text-[12px] font-medium uppercase tracking-[0.16em] text-[var(--accent-text)]">
+        <p className="hero-enter text-[12px] font-medium uppercase tracking-[0.16em] text-[var(--accent-text)]">
           Full-context answers
         </p>
-        <h1 className="mt-4 max-w-[820px] animate-fade-in text-balance text-[40px] font-semibold leading-[1.06] tracking-[-0.03em] sm:text-[64px]">
+        <h1 className="hero-enter hero-delay-1 mt-4 max-w-[820px] text-balance text-[40px] font-semibold leading-[1.06] tracking-[-0.03em] sm:text-[64px]">
           AI that understands your context
         </h1>
-        <p className="mt-5 max-w-[620px] text-pretty text-[16px] leading-relaxed text-[var(--text-muted)] sm:text-[17px]">
+        <p className="hero-enter hero-delay-2 mt-5 max-w-[620px] text-pretty text-[16px] leading-relaxed text-[var(--text-muted)] sm:text-[17px]">
           Upload your documents. Ask anything. Get answers from them, and know when they
           come from the web.
         </p>
 
-        <div className="mt-8 flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center">
+        <div className="hero-enter hero-delay-3 mt-8 flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center">
           <Link
             href="/demo"
-            className="ring-focus inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-strong)] px-6 text-[15px] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#6d28d9] active:scale-[0.98]"
+            className="ring-focus inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-strong)] px-6 text-[15px] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#6d28d9] active:scale-[0.96]"
           >
             Try the demo
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

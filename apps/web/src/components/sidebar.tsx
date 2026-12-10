@@ -343,7 +343,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         <button
           type="button"
           onClick={handleNewChat}
-          className="ring-focus flex w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--border)] px-3 py-2 text-[13.5px] font-medium text-[var(--text)] transition-colors duration-150 hover:border-[var(--accent)]/50 hover:bg-[var(--accent-soft)] active:scale-[0.99]"
+          className="ring-focus flex w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--border)] px-3 py-2 text-[13.5px] font-medium text-[var(--text)] transition-[background-color,border-color,transform] duration-150 hover:border-[var(--accent)]/50 hover:bg-[var(--accent-soft)] enabled:active:scale-[0.96]"
         >
           <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           New chat
@@ -730,7 +730,7 @@ export function Sidebar() {
             role="dialog"
             aria-modal="true"
             aria-label="Chats and account"
-            className="panel-enter relative z-10 flex h-full w-[280px] max-w-[85vw] flex-col border-r border-[var(--border)] bg-[var(--bg)]"
+            className="panel-enter-left relative z-10 flex h-full w-[280px] max-w-[85vw] flex-col border-r border-[var(--border)] bg-[var(--bg)]"
           >
             <SidebarBody onNavigate={() => setMobileSidebarOpen(false)} />
           </aside>

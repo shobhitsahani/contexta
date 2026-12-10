@@ -542,6 +542,51 @@
       opacity: 1;
     }
   }
+  /* Radix-mounted panels exit shorter than they enter (150ms). */
+  .panel-enter[data-state="closed"] {
+    animation: panel-out 150ms var(--ease-drawer) both;
+  }
+  .panel-enter-left[data-state="closed"] {
+    animation: panel-out-left 150ms var(--ease-drawer) both;
+  }
+  .panel-enter-sheet[data-state="closed"] {
+    animation: panel-out-bottom 150ms var(--ease-drawer) both;
+  }
+  @media (min-width: 1024px) {
+    .panel-enter-sheet[data-state="closed"] {
+      animation-name: panel-out;
+    }
+  }
+  @keyframes panel-out {
+    from {
+      transform: translateX(0);
+      opacity: 1;
+    }
+    to {
+      transform: translateX(16px);
+      opacity: 0;
+    }
+  }
+  @keyframes panel-out-left {
+    from {
+      transform: translateX(0);
+      opacity: 1;
+    }
+    to {
+      transform: translateX(-16px);
+      opacity: 0;
+    }
+  }
+  @keyframes panel-out-bottom {
+    from {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    to {
+      transform: translateY(16px);
+      opacity: 0;
+    }
+  }
 
   /* Modal: enters from scale 0.98, exits shorter and smaller (to 0.99).
      Radix sets data-state="closed" and its Presence waits for the exit

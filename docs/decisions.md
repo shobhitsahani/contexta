@@ -295,3 +295,43 @@ user-visible gain. The deviations above are product-level choices already record
   (returned `client` is a proxy whose `close()` resets instead of closing). Full API suite:
   524/524 in ~53s (was ~138s with timeouts).
 - `apps/api/uploads/` (local-storage runtime files) is gitignored.
+
+### better-motion skill application (2026-12-10)
+
+- Installed `better-motion` via `npx skills add jakubkrehel/skills --skill better-motion`
+  (the installer also added `better-interface` to `skills-lock.json`; both folders are
+  committed). No motion library added: the web app has no `motion`/`framer-motion`
+  dependency, so CSS recipes are used throughout and project motion tokens/curves in
+  `globals.css` are kept as the motion language.
+- **Conflict flagged:** `docs/ui-spec.md` section 11 locks 200ms panel slides, 150ms
+  hovers and 120ms toast fades, while better-motion's table starts panels/modals at
+  350-450ms and dropdowns at 250ms. Docs win (per `AGENTS.md`): panel/dialog durations
+  stay on the spec tokens (dialog now uses the 200ms `--duration-panel` token instead
+  of 150ms); values with no spec counterpart take the skill's exact numbers.
+- Press feedback unified to `0.96` over 150ms (was 0.95/0.97/0.98/0.99 done four ways),
+  gated with `enabled:` so disabled buttons never scale; the landing CTA is a link
+  (cannot be disabled), so it keeps plain `active:`. `Button` gained a `static`
+  opt-out prop. Every press-transition names its properties (no bare `transition-all`
+  existed; sidebar "New chat" named `transform` explicitly where it was missing).
+- Dialog enters from `scale(0.98)` (was 0.96) and exits shorter/smaller to `0.99` over
+  150ms via Radix `data-state="closed"`; overlay fades out on close the same way.
+  Panels now enter from the side they open from (left drawer `-16px`, bottom sheets
+  `translateY` on mobile / `translateX` at `lg`); Radix-mounted panels exit in 150ms.
+  Custom conditionally-rendered panels (documents panel, sidebar drawer, row menus)
+  still unmount instantly on close — no exit is faked for them.
+- Frequent menus (chat-row, user, document-row) keep the existing 150ms opacity-only
+  fade with no scale/entrance, per the skill's high-frequency rule.
+- Landing hero (infrequent first load) now staggers eyebrow/headline/subcopy/CTAs
+  100ms apart over 300ms with `translateY(12px)` + `blur(4px)`; movement/blur are
+  gated behind `prefers-reduced-motion: no-preference`, opacity runs for everyone.
+- Icon swaps cross-fade with the CSS recipe (scale 0.25, blur 4px, 300ms
+  `cubic-bezier(0.2,0,0,1)`, `motion-reduce:` opacity-only): theme Sun/Moon and
+  Copy/Copied. Both icons stay mounted in one grid cell; the text label remains the
+  static cue.
+- Theme switching suppresses transitions (`transition:none` override, style flush,
+  restore after two animation frames) in `ThemeProvider.setTheme`, so color
+  transitions do not smear on toggle. The existing global reduced-motion reset in
+  `globals.css` remains the gate for keyframed motion.
+- Not verified: the skill's slowed-replay browser check (0.1x playback, mid-flight
+  reversal) was not run; exit behaviour of Radix Presence waiting on the CSS
+  animation is asserted from the Radix API, not observed in a browser.

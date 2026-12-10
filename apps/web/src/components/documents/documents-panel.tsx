@@ -118,7 +118,7 @@ export function DocumentsPanel({
       <aside
         id="documents-panel"
         aria-label="Documents"
-        className="panel-enter fixed bottom-0 right-0 z-50 flex max-h-[80dvh] w-full flex-col rounded-t-[16px] border border-[var(--border)] bg-[var(--bg)] lg:bottom-0 lg:top-0 lg:h-dvh lg:max-h-none lg:w-[320px] lg:rounded-none lg:rounded-l-[12px] lg:border-y-0 lg:border-r-0"
+        className="panel-enter-sheet fixed bottom-0 right-0 z-50 flex max-h-[80dvh] w-full flex-col rounded-t-[16px] border border-[var(--border)] bg-[var(--bg)] lg:bottom-0 lg:top-0 lg:h-dvh lg:max-h-none lg:w-[320px] lg:rounded-none lg:rounded-l-[12px] lg:border-y-0 lg:border-r-0"
       >
         <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
           <div className="flex items-baseline gap-2">

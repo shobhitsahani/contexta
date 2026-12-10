@@ -54,7 +54,30 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const theme = React.useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   const setTheme = React.useCallback((value: Theme) => {
+    // Suppress color transitions for the swap so the switch does not smear:
+    // inject the override, flip the theme under it, force a style flush,
+    // then remove the override after the next paint. (next-themes'
+    // disableTransitionOnChange recipe, applied to this in-app toggle.)
+    let restore: (() => void) | null = null;
+    if (typeof document !== "undefined") {
+      const style = document.createElement("style");
+      style.textContent = "*,*::before,*::after{transition:none !important}";
+      document.head.append(style);
+      restore = () => {
+        if (typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => style.remove()),
+          );
+        } else {
+          style.remove();
+        }
+      };
+    }
     applyTheme(value);
+    if (typeof document !== "undefined") {
+      void document.body?.offsetHeight; // forces a synchronous style flush
+    }
+    restore?.();
     persistTheme(value);
     listeners.forEach((listener) => listener());
   }, []);

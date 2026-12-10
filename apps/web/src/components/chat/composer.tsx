@@ -206,7 +206,7 @@ export function Composer({
               type="button"
               onClick={onStop}
               aria-label="Stop answering"
-              className="ring-focus mb-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--surface-2)] text-[var(--text)] transition-transform duration-150 hover:bg-[var(--border)] active:scale-[0.97]"
+              className="ring-focus mb-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--surface-2)] text-[var(--text)] transition-transform duration-150 hover:bg-[var(--border)] enabled:active:scale-[0.96]"
             >
               <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
             </button>
@@ -216,7 +216,7 @@ export function Composer({
               onClick={submit}
               disabled={sendDisabled}
               aria-label="Send message"
-              className="ring-focus mb-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition-[transform,opacity,background-color] duration-150 hover:bg-[#6d28d9] active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-35"
+              className="ring-focus mb-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition-[transform,opacity,background-color] duration-150 hover:bg-[#6d28d9] enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-35"
             >
               <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />
             </button>
