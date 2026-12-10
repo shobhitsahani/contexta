@@ -426,6 +426,7 @@ export const API_ROUTES = {
     list: "/chats",
     byId: (id: string) => `/chats/${id}`,
     messages: (id: string) => `/chats/${id}/messages`,
+    webSearch: (id: string) => `/chats/${id}/web-search`,
     documents: (id: string) => `/chats/${id}/documents`,
     document: (id: string, documentId: string) =>
       `/chats/${id}/documents/${documentId}`,
