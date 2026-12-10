@@ -241,3 +241,46 @@ user-visible gain. The deviations above are product-level choices already record
   and a confirmed "Delete account" action (password, or typed email for Google-only accounts).
 - **Assumption:** old `web_answer` messages remain in history after their source document is
   deleted; they keep their stored sources and are labeled as web answers.
+
+---
+
+## Phase 10 — UI/theme (docs/ui-spec.md) (2026-12-10)
+
+- Skills installed under `.agents/skills/` (`emil-design-eng`, `transitions-dev`); skeleton
+  loading uses transitions.dev skeleton mode (chat messages, sidebar, documents panel,
+  web card) with `prefers-reduced-motion` disabling all animation.
+- Theme: `light`/`dark` only, dark default, key `contexta-theme`, blocking inline script in
+  the root layout (no flash). `ThemeProvider` also sets `data-hydrated="true"` on `<html>`
+  after mount; Playwright specs wait on it so they never type into unhydrated forms.
+- `--danger-text` token added (dark = `--danger`, light = `#b91c1c`): `--danger` (#ef4444 /
+  #dc2626) on `--danger-soft` misses 4.5:1 in light theme (4.27:1); error text uses
+  `--danger-text` (5.36:1). Success/warning on their soft tints are icons (non-text), 3:1.
+- `scripts/contrast.mjs` (`pnpm test:contrast`) reads tokens from `globals.css` and checks
+  52 fg/bg pairs (26 per theme) against WCAG AA; translucent tokens are composited over `--bg`.
+- Documents panel is a fixed overlay (right sheet / bottom sheet) so opening it never moves
+  the centered message column.
+- `createChat` is local-only; the first send calls `createChatOnServer` with the ready
+  document IDs and reconciles the local row to the server chat (needed for persisted UUIDs
+  in the web-search flow). Offline creation falls back to local mock answers.
+- Workspace removing a document detaches it from the chat only; the global `/documents`
+  page deletes it.
+- `View text` reads locally extracted text saved at upload time (graceful fallback copy
+  when unavailable); the server remains the canonical extraction.
+- Persisted assistant content keeps its leading `STATUS:` line; `lib/message-content.ts`
+  strips it before rendering and derives the NOT_IN_DOC/PARTIAL presentation.
+- File size limits come from `LIMITS.MAX_FILE_SIZE_MB` (15 MB); no hard-coded values.
+- Document polling uses `cache: "no-store"`: Express ETags otherwise produce 304s that
+  `apiRequest` treats as errors and stale statuses hide ingestion progress.
+- **Backend changes (flagged, test-mode only):** three minimal `LLM_MOCK=1` fixes were
+  required for the mandated offline Playwright journey — (1) demo route uses the mock
+  provider under `LLM_MOCK`, (2) `createWebSearchStrategy` returns `MockSearchStrategy`
+  for provider `mock`, (3) the web-search credential resolver returns mock credentials
+  under `LLM_MOCK`. No production behavior changes. Also fixed the Playwright config's
+  `KEY_ENCRYPTION_SECRET` to a 64-char hex value (must decode to exactly 32 bytes).
+- Stale `tsx watch` dev servers must not run during e2e: they poll the same Postgres job
+  queue, and test storage is per-process memory (`NODE_ENV=test`), so a dev worker can
+  steal an ingestion job and fail it (`File not found in storage`).
+- Settings has four tabs: Account, Appearance, API key, Data. API-key dialog keeps the
+  existing `ApiKeyForm` (Test + Save) inside the new shell.
+- Old unused components were left in place rather than deleted; every routed page renders
+  the new UI.
