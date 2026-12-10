@@ -67,6 +67,7 @@ function ChatRow({
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [value, setValue] = React.useState(chat.title);
   const rowRef = React.useRef<HTMLDivElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -85,7 +86,10 @@ function ChatRow({
       if (!rowRef.current?.contains(event.target as Node)) setMenuOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -125,14 +129,14 @@ function ChatRow({
                 onCancelRename();
               }
             }}
-            className="h-7 min-h-7 border-0 bg-transparent px-1 text-[13.5px] focus-visible:ring-1"
+            className="h-7 min-h-7 border-0 bg-transparent px-1 text-[13.5px] focus-visible:ring-2"
           />
           <button
             type="button"
             aria-label="Save name"
             onMouseDown={(event) => event.preventDefault()}
             onClick={commitRename}
-            className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+            className="ring-focus inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)]"
           >
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -149,19 +153,22 @@ function ChatRow({
             )}
           >
             {chat.pinned && (
-              <Pin
-                className="h-3 w-3 shrink-0 text-[var(--accent-text)]"
-                strokeWidth={1.75}
-                aria-label="Pinned"
-              />
+              <>
+                <span className="sr-only">Pinned: </span>
+                <Pin
+                  className="h-3 w-3 shrink-0 text-[var(--accent-text)]"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </>
             )}
             <span className="truncate">{chat.title}</span>
           </button>
 
           <button
+            ref={triggerRef}
             type="button"
             aria-label={`Chat options for ${chat.title}`}
-            aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={(event) => {
               event.stopPropagation();
@@ -177,13 +184,11 @@ function ChatRow({
 
           {menuOpen && (
             <div
-              role="menu"
               aria-label={`Options for ${chat.title}`}
               className="absolute right-0 top-[calc(100%+2px)] z-40 w-40 overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)] py-1 shadow-menu animate-fade-in"
             >
               <button
                 type="button"
-                role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
                   onStartRename();
@@ -195,10 +200,10 @@ function ChatRow({
               </button>
               <button
                 type="button"
-                role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
                   onTogglePin();
+                  triggerRef.current?.focus();
                 }}
                 className="flex w-full items-center gap-2 px-2.5 py-2 text-left text-[13px] text-[var(--text)] hover:bg-[var(--surface-2)]"
               >
@@ -211,7 +216,6 @@ function ChatRow({
               </button>
               <button
                 type="button"
-                role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
                   onDelete();
@@ -251,6 +255,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
     email: null,
   });
   const userMenuRef = React.useRef<HTMLDivElement>(null);
+  const userMenuTriggerRef = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
     accountApi
@@ -267,7 +272,10 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
       if (!userMenuRef.current?.contains(event.target as Node)) setUserMenuOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setUserMenuOpen(false);
+      if (event.key === "Escape") {
+        setUserMenuOpen(false);
+        userMenuTriggerRef.current?.focus();
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -350,6 +358,8 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             aria-hidden="true"
           />
           <Input
+            name="chat-search"
+            spellCheck={false}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search chats"
@@ -362,6 +372,12 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
+      <p role="status" className="sr-only">
+        {normalized
+          ? `${visible.length} ${visible.length === 1 ? "chat matches" : "chats match"} your search`
+          : ""}
+      </p>
+
       <nav aria-label="Chats" className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {chats.length === 0 ? (
           <p className="px-2 py-6 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
@@ -373,9 +389,9 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
           <>
             {pinned.length > 0 && (
               <div className="mb-3">
-                <p className="px-2 pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                <h2 className="px-2 pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
                   Pinned
-                </p>
+                </h2>
                 <div className="space-y-0.5">
                   {pinned.map((chat) => (
                     <ChatRow
@@ -403,9 +419,9 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
               if (rows.length === 0) return null;
               return (
                 <div key={group} className="mb-3">
-                  <p className="px-2 pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  <h2 className="px-2 pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
                     {group}
-                  </p>
+                  </h2>
                   <div className="space-y-0.5">
                     {rows.map((chat) => (
                       <ChatRow
@@ -435,7 +451,6 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
       <div ref={userMenuRef} className="relative border-t border-[var(--border)] p-2">
         {userMenuOpen && (
           <div
-            role="menu"
             aria-label="Account menu"
             className="absolute bottom-[calc(100%+4px)] left-2 right-2 z-40 overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-menu animate-fade-in"
           >
@@ -448,7 +463,6 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             <div className="my-1 h-px bg-[var(--border)]" />
             <Link
               href="/settings"
-              role="menuitem"
               onClick={() => {
                 setUserMenuOpen(false);
                 onNavigate?.();
@@ -460,7 +474,6 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             </Link>
             <button
               type="button"
-              role="menuitem"
               onClick={() => {
                 setUserMenuOpen(false);
                 setApiKeyOpen(true);
@@ -472,7 +485,6 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             </button>
             <button
               type="button"
-              role="menuitem"
               onClick={() => {
                 setUserMenuOpen(false);
                 setShortcutsOpen(true);
@@ -485,7 +497,6 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             <div className="my-1 h-px bg-[var(--border)]" />
             <button
               type="button"
-              role="menuitem"
               onClick={handleSignOut}
               className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-[13px] text-[var(--text)] hover:bg-[var(--surface-2)]"
             >
@@ -496,10 +507,9 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         )}
 
         <button
+          ref={userMenuTriggerRef}
           type="button"
-          aria-haspopup="menu"
           aria-expanded={userMenuOpen}
-          aria-label="Open account menu"
           onClick={() => setUserMenuOpen((open) => !open)}
           className="ring-focus flex w-full items-center gap-2.5 rounded-[8px] px-2 py-2 text-left transition-colors duration-150 hover:bg-[var(--surface-2)]"
         >
@@ -515,6 +525,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
                 {profile.email}
               </span>
             )}
+            <span className="sr-only">Account menu</span>
           </span>
           <ChevronUp
             className={cn(
@@ -591,10 +602,12 @@ function CommandPalette() {
         <DialogDescription className="sr-only">
           Type to filter your conversations by title.
         </DialogDescription>
-        <div className="flex items-center gap-2 border-b border-[var(--border)] px-3.5">
+        <div className="flex items-center gap-2 border-b border-[var(--border)] px-3.5 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--focus-ring)]">
           <Search className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
           <input
             ref={inputRef}
+            name="chat-search-palette"
+            spellCheck={false}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search chats…"
@@ -613,6 +626,9 @@ function CommandPalette() {
             }}
           />
         </div>
+        <p role="status" className="sr-only">
+          {query.trim() ? `${results.length} ${results.length === 1 ? "chat matches" : "chats match"} your search` : ""}
+        </p>
         <div className="max-h-72 overflow-y-auto p-1.5">
           {results.length === 0 ? (
             <p className="px-2.5 py-6 text-center text-[13px] text-[var(--text-muted)]">
@@ -632,7 +648,10 @@ function CommandPalette() {
                 className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-left text-[13.5px] text-[var(--text)] hover:bg-[var(--surface-2)]"
               >
                 {chat.pinned && (
-                  <Pin className="h-3 w-3 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+                  <>
+                    <span className="sr-only">Pinned: </span>
+                    <Pin className="h-3 w-3 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+                  </>
                 )}
                 <span className="truncate">{chat.title}</span>
               </button>
@@ -647,14 +666,44 @@ function CommandPalette() {
 export function Sidebar() {
   const { sidebarCollapsed, mobileSidebarOpen, setMobileSidebarOpen } = useUi();
 
-  // Close the mobile drawer with Escape.
+  const drawerRef = React.useRef<HTMLElement>(null);
+
+  // Mobile drawer: move focus in on open, trap Tab inside, restore on close.
   React.useEffect(() => {
     if (!mobileSidebarOpen) return;
+    const aside = drawerRef.current;
+    const focusable = () =>
+      Array.from(
+        aside?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      ).filter((el) => el.offsetParent !== null);
+    const initial =
+      aside?.querySelector<HTMLElement>('[aria-label="Close sidebar"]') ?? focusable()[0];
+    initial?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileSidebarOpen(false);
+      if (event.key === "Escape") {
+        setMobileSidebarOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusable();
+      if (items.length === 0) return;
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.getElementById("open-chats-button")?.focus();
+    };
   }, [mobileSidebarOpen, setMobileSidebarOpen]);
 
   return (
@@ -677,6 +726,7 @@ export function Sidebar() {
             aria-hidden="true"
           />
           <aside
+            ref={drawerRef}
             role="dialog"
             aria-modal="true"
             aria-label="Chats and account"

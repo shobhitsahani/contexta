@@ -309,6 +309,9 @@ export default function DemoPage() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
       <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-3">
           <Brand />
@@ -335,7 +338,7 @@ export default function DemoPage() {
 
       <DemoBanner />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <main id="main-content" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto focus:outline-none">
         <div className="mx-auto w-full max-w-message px-4 py-6 sm:px-0">
           <div className="space-y-7">
             {messages.map((message) => (
@@ -351,7 +354,7 @@ export default function DemoPage() {
             <div ref={bottomRef} aria-hidden="true" />
           </div>
         </div>
-      </div>
+      </main>
 
       <div className="shrink-0 pb-[max(14px,env(safe-area-inset-bottom))]">
         {showPrompts && (

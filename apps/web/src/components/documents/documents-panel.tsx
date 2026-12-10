@@ -88,10 +88,22 @@ export function DocumentsPanel({
   onAddKey,
 }: DocumentsPanelProps) {
   const [menuFor, setMenuFor] = React.useState<string | null>(null);
+  const closeRef = React.useRef<HTMLButtonElement>(null);
+  const wasOpenRef = React.useRef(false);
   const atLimit = documents.length >= limit;
 
   React.useEffect(() => {
     if (!open) setMenuFor(null);
+  }, [open]);
+
+  React.useEffect(() => {
+    if (open) {
+      wasOpenRef.current = true;
+      if (window.matchMedia("(max-width: 1023px)").matches) closeRef.current?.focus();
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      document.getElementById("documents-toggle")?.focus();
+    }
   }, [open]);
 
   if (!open) return null;
@@ -119,6 +131,7 @@ export function DocumentsPanel({
               Add
             </Button>
             <button
+              ref={closeRef}
               type="button"
               onClick={onClose}
               aria-label="Close documents panel"
@@ -131,7 +144,8 @@ export function DocumentsPanel({
 
         <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
           {loading ? (
-            <div className="space-y-2 p-1" aria-label="Loading documents">
+            <div className="space-y-2 p-1" role="status">
+              <span className="sr-only">Loading documents</span>
               {[0, 1, 2].map((row) => (
                 <div key={row} className="flex items-center gap-2.5 rounded-[8px] border border-[var(--border)] p-2.5">
                   <span className="skeleton-block h-7 w-7 shrink-0 rounded-[6px]" />
@@ -170,12 +184,12 @@ export function DocumentsPanel({
                       <div className="mt-1 flex items-center justify-between gap-2">
                         <StatusMark status={doc.status} />
                         <button
+                          id={`doc-options-${doc.id}`}
                           type="button"
                           onClick={() => setMenuFor((id) => (id === doc.id ? null : doc.id))}
                           aria-label={`Options for ${doc.name}`}
-                          aria-haspopup="menu"
                           aria-expanded={menuFor === doc.id}
-                          className="ring-focus rounded p-0.5 text-[var(--text-muted)] opacity-100 hover:text-[var(--text)] lg:opacity-0 lg:group-hover/doc:opacity-100 lg:group-focus-within/doc:opacity-100"
+                          className="ring-focus inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded p-0.5 text-[var(--text-muted)] opacity-100 hover:text-[var(--text)] lg:opacity-0 lg:group-hover/doc:opacity-100 lg:group-focus-within/doc:opacity-100"
                         >
                           <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -185,7 +199,7 @@ export function DocumentsPanel({
                       type="button"
                       onClick={() => onRemove(doc)}
                       aria-label={`Remove ${doc.name}`}
-                      className="ring-focus mt-0.5 rounded p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
+                      className="ring-focus mt-0.5 inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -199,12 +213,17 @@ export function DocumentsPanel({
 
                   {menuFor === doc.id && (
                     <div
-                      role="menu"
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.stopPropagation();
+                          setMenuFor(null);
+                          document.getElementById(`doc-options-${doc.id}`)?.focus();
+                        }
+                      }}
                       className="absolute right-1 top-[calc(100%-2px)] z-30 w-36 overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--surface)] py-1 shadow-menu animate-fade-in"
                     >
                       <button
                         type="button"
-                        role="menuitem"
                         onClick={() => {
                           setMenuFor(null);
                           onViewText(doc);

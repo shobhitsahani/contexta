@@ -71,7 +71,7 @@ export function PrivacyDialog({ open, onOpenChange, onAccepted }: PrivacyDialogP
       <DialogContent>
         <DialogHeader>
           <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-[var(--warning)]/12 text-[var(--warning)]">
-            <ShieldAlert className="h-5 w-5" strokeWidth={1.5} />
+            <ShieldAlert className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
           </div>
           <DialogTitle>Before your first upload</DialogTitle>
           <DialogDescription>
@@ -97,11 +97,9 @@ export function PrivacyDialog({ open, onOpenChange, onAccepted }: PrivacyDialogP
             </span>
           </label>
 
-          {error && (
-            <p role="alert" className="text-[13px] text-[var(--danger)]">
-              {error}
-            </p>
-          )}
+          <p role="alert" className={error ? "text-[13px] text-[var(--danger)]" : "sr-only"}>
+            {error ?? ""}
+          </p>
 
           <div className="flex items-center justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>

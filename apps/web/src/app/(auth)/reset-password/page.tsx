@@ -15,21 +15,28 @@ function ResetPasswordForm() {
   const [confirm, setConfirm] = React.useState("");
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState("");
+  const [errorField, setErrorField] = React.useState<"password" | "confirm" | null>(null);
   const [done, setDone] = React.useState(false);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     setError("");
+    setErrorField(null);
     if (!token) {
       setError("This reset link is missing its token. Request a new link.");
       return;
     }
     if (password !== confirm) {
       setError("Passwords do not match.");
+      setErrorField("confirm");
+      document.getElementById("confirm-password")?.focus();
       return;
     }
     if (password.length < 8) {
       setError("Password must be at least 8 characters.");
+      setErrorField("password");
+      document.getElementById("new-password")?.focus();
       return;
     }
     setLoading(true);
@@ -56,7 +63,7 @@ function ResetPasswordForm() {
         >
           <CheckCircle2 className="h-6 w-6" strokeWidth={1.75} />
         </span>
-        <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-[var(--text)]">
+        <h1 autoFocus tabIndex={-1} className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-[var(--text)] focus:outline-none">
           Password updated
         </h1>
         <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
@@ -82,15 +89,22 @@ function ResetPasswordForm() {
         Use at least 8 characters.
       </p>
 
-      {error && (
-        <div
-          role="alert"
-          className="mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] text-[var(--danger-text)]"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      <div
+        id="reset-error"
+        role="alert"
+        className={
+          error
+            ? "mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] text-[var(--danger-text)]"
+            : "sr-only"
+        }
+      >
+        {error && (
+          <>
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </>
+        )}
+      </div>
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
         <div className="space-y-1.5">
@@ -108,11 +122,17 @@ function ResetPasswordForm() {
             />
             <Input
               id="new-password"
+              name="new-password"
+              aria-invalid={errorField === "password"}
+              aria-describedby={errorField === "password" ? "reset-error" : undefined}
               type="password"
               autoComplete="new-password"
               placeholder="At least 8 characters"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                if (errorField === "password") setErrorField(null);
+              }}
               required
               minLength={8}
               className="pl-10"
@@ -135,11 +155,17 @@ function ResetPasswordForm() {
             />
             <Input
               id="confirm-password"
+              name="confirm-password"
+              aria-invalid={errorField === "confirm"}
+              aria-describedby={errorField === "confirm" ? "reset-error" : undefined}
               type="password"
               autoComplete="new-password"
               placeholder="Repeat the password"
               value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
+              onChange={(event) => {
+                setConfirm(event.target.value);
+                if (errorField === "confirm") setErrorField(null);
+              }}
               required
               minLength={8}
               className="pl-10"
@@ -147,7 +173,7 @@ function ResetPasswordForm() {
           </div>
         </div>
 
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button type="submit" className="w-full" aria-disabled={loading}>
           {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {loading ? "Saving…" : "Update password"}
         </Button>

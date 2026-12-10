@@ -16,13 +16,18 @@ function VerifyEmailForm() {
   const [token, setToken] = React.useState("");
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState("");
+  const [tokenInvalid, setTokenInvalid] = React.useState(false);
   const [verified, setVerified] = React.useState(false);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     setError("");
+    setTokenInvalid(false);
     if (!token.trim()) {
       setError("Enter the code from your email.");
+      setTokenInvalid(true);
+      document.getElementById("verify-token")?.focus();
       return;
     }
     setLoading(true);
@@ -30,6 +35,7 @@ function VerifyEmailForm() {
       await authApi.verifyEmail({ email: email.trim(), token: token.trim() });
       setVerified(true);
     } catch (err) {
+      setTokenInvalid(true);
       setError(
         err instanceof Error
           ? err.message
@@ -49,7 +55,7 @@ function VerifyEmailForm() {
         >
           <CheckCircle2 className="h-6 w-6" strokeWidth={1.75} />
         </span>
-        <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-[var(--text)]">
+        <h1 autoFocus tabIndex={-1} className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-[var(--text)] focus:outline-none">
           Email verified
         </h1>
         <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
@@ -78,15 +84,22 @@ function VerifyEmailForm() {
         Enter the code from the email we sent you.
       </p>
 
-      {error && (
-        <div
-          role="alert"
-          className="mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] text-[var(--danger-text)]"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      <div
+        id="verify-error"
+        role="alert"
+        className={
+          error
+            ? "mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] text-[var(--danger-text)]"
+            : "sr-only"
+        }
+      >
+        {error && (
+          <>
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </>
+        )}
+      </div>
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
         <div className="space-y-1.5">
@@ -95,6 +108,8 @@ function VerifyEmailForm() {
           </label>
           <Input
             id="verify-email"
+            name="email"
+            spellCheck={false}
             type="email"
             autoComplete="email"
             value={email}
@@ -108,15 +123,22 @@ function VerifyEmailForm() {
           </label>
           <Input
             id="verify-token"
+            name="token"
+            spellCheck={false}
+            aria-invalid={tokenInvalid}
+            aria-describedby={tokenInvalid ? "verify-error" : undefined}
             inputMode="numeric"
             autoComplete="one-time-code"
             placeholder="Enter the code"
             value={token}
-            onChange={(event) => setToken(event.target.value)}
+            onChange={(event) => {
+              setToken(event.target.value);
+              if (tokenInvalid) setTokenInvalid(false);
+            }}
             required
           />
         </div>
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button type="submit" className="w-full" aria-disabled={loading}>
           {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {loading ? "Verifying…" : "Verify email"}
         </Button>

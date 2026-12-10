@@ -15,6 +15,7 @@ export default function ForgotPasswordPage() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     setError("");
     setLoading(true);
     try {
@@ -37,7 +38,7 @@ export default function ForgotPasswordPage() {
         >
           <CheckCircle2 className="h-6 w-6" strokeWidth={1.75} />
         </span>
-        <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-[var(--text)]">
+        <h1 autoFocus tabIndex={-1} className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-[var(--text)] focus:outline-none">
           Check your inbox
         </h1>
         <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
@@ -65,15 +66,21 @@ export default function ForgotPasswordPage() {
         Enter your email and we&apos;ll send a recovery link.
       </p>
 
-      {error && (
-        <div
-          role="alert"
-          className="mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] text-[var(--danger-text)]"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      <div
+        role="alert"
+        className={
+          error
+            ? "mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] text-[var(--danger-text)]"
+            : "sr-only"
+        }
+      >
+        {error && (
+          <>
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </>
+        )}
+      </div>
 
       <form onSubmit={handleSubmit} className="mt-5 space-y-4">
         <div className="space-y-1.5">
@@ -88,6 +95,8 @@ export default function ForgotPasswordPage() {
             />
             <Input
               id="email"
+              name="email"
+              spellCheck={false}
               type="email"
               autoComplete="email"
               placeholder="you@example.com"
@@ -98,7 +107,7 @@ export default function ForgotPasswordPage() {
             />
           </div>
         </div>
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button type="submit" className="w-full" aria-disabled={loading}>
           {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {loading ? "Sending…" : "Send reset link"}
         </Button>

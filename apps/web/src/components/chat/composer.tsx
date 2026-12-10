@@ -94,13 +94,13 @@ export function Composer({
   };
 
   const reading = files.some((file) => file.status === "reading");
-  const sendDisabled = !value.trim() || streaming || disabled || !hasReadyDocument;
+  const sendDisabled = streaming || disabled || !hasReadyDocument;
 
   return (
     <div className="mx-auto w-full max-w-message px-4 sm:px-0">
       <div
         className={cn(
-          "rounded-[24px] border border-[var(--border)] bg-[var(--surface)] transition-colors duration-150 focus-within:border-[var(--accent)]/55",
+          "rounded-[24px] border border-[var(--border)] bg-[var(--surface)] transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]",
         )}
       >
         {files.length > 0 && (
@@ -117,22 +117,25 @@ export function Composer({
               >
                 <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
                 <span className="max-w-[160px] truncate">{file.name}</span>
+                <span className="sr-only">
+                  {file.status === "reading" ? "Reading file" : file.status === "ready" ? "Ready" : "Failed"}
+                </span>
                 {file.status === "reading" && (
                   <Loader2
                     className="h-3 w-3 shrink-0 animate-spin text-[var(--text-muted)]"
-                    aria-label="Reading file"
+                    aria-hidden="true"
                   />
                 )}
                 {file.status === "ready" && (
-                  <Check className="h-3 w-3 shrink-0 text-[var(--success)]" aria-label="Ready" />
+                  <Check className="h-3 w-3 shrink-0 text-[var(--success)]" aria-hidden="true" />
                 )}
                 {file.status === "failed" && (
                   <>
-                    <AlertCircle className="h-3 w-3 shrink-0 text-[var(--danger)]" aria-label="Failed" />
+                    <AlertCircle className="h-3 w-3 shrink-0 text-[var(--danger)]" aria-hidden="true" />
                     <button
                       type="button"
                       onClick={() => onRetryFile(file.id)}
-                      className="ring-focus inline-flex items-center gap-0.5 rounded text-[11px] font-medium text-[var(--accent-text)] hover:underline"
+                      className="ring-focus inline-flex min-h-[24px] items-center gap-0.5 rounded px-1 text-[11px] font-medium text-[var(--accent-text)] hover:underline"
                     >
                       <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
                       Retry
@@ -143,7 +146,7 @@ export function Composer({
                   type="button"
                   onClick={() => onRemoveFile(file.id)}
                   aria-label={`Remove ${file.name}`}
-                  className="ring-focus rounded-full p-0.5 text-[var(--text-muted)] hover:text-[var(--text)]"
+                  className="ring-focus inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full p-0.5 text-[var(--text-muted)] hover:text-[var(--text)]"
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
                 </button>
@@ -157,6 +160,7 @@ export function Composer({
             <>
               <input
                 ref={inputRef}
+                tabIndex={-1}
                 type="file"
                 accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
                 multiple
@@ -184,6 +188,8 @@ export function Composer({
           </label>
           <textarea
             id="composer-input"
+            name="message"
+            aria-describedby="composer-hint"
             ref={textareaRef}
             rows={1}
             value={value}
@@ -218,7 +224,7 @@ export function Composer({
         </div>
       </div>
 
-      <p className="mt-2 px-1 text-[11.5px] text-[var(--text-muted)]" aria-live="polite">
+      <p id="composer-hint" className="mt-2 px-1 text-[11.5px] text-[var(--text-muted)]" aria-live="polite">
         {blockedReason ? (
           <span>{blockedReason}</span>
         ) : !hasReadyDocument ? (

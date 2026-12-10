@@ -28,7 +28,7 @@ export function DocumentTextDrawer({ document, text, loading, onClose }: Documen
       <DialogPortal>
         <DialogOverlay />
         <DialogPrimitive.Content
-          className="panel-enter fixed bottom-0 right-0 z-50 flex max-h-[85dvh] w-full flex-col rounded-t-[16px] border border-[var(--border)] bg-[var(--bg)] text-[var(--text)] shadow-dialog focus:outline-none lg:bottom-0 lg:top-0 lg:h-dvh lg:max-h-none lg:w-[440px] lg:rounded-none lg:rounded-l-[12px] lg:border-y-0 lg:border-r-0"
+          className="panel-enter fixed bottom-0 right-0 z-50 flex max-h-[85dvh] w-full flex-col rounded-t-[16px] border border-[var(--border)] bg-[var(--bg)] text-[var(--text)] shadow-dialog lg:bottom-0 lg:top-0 lg:h-dvh lg:max-h-none lg:w-[440px] lg:rounded-none lg:rounded-l-[12px] lg:border-y-0 lg:border-r-0"
           aria-describedby={undefined}
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] p-4">

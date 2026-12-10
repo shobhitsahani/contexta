@@ -51,6 +51,7 @@ export function TopBar({
   return (
     <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-[var(--border)] px-2 sm:px-3">
       <button
+        id="open-chats-button"
         type="button"
         onClick={toggleSidebar}
         aria-label="Open chats"
@@ -73,6 +74,7 @@ export function TopBar({
             ref={inputRef}
             value={value}
             maxLength={80}
+            name="chat-title"
             aria-label="Chat title"
             onChange={(event) => setValue(event.target.value)}
             onBlur={commit}
@@ -87,17 +89,17 @@ export function TopBar({
                 setValue(title);
               }
             }}
-            className="w-full max-w-[420px] rounded-[8px] border border-[var(--accent)] bg-[var(--surface)] px-2 py-1 text-[14px] font-semibold text-[var(--text)] outline-none"
+            className="w-full max-w-[420px] rounded-[8px] border border-[var(--accent)] bg-[var(--surface)] px-2 py-1 text-[14px] font-semibold text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           />
         ) : (
           <button
             type="button"
             onClick={startEditing}
-            disabled={!canRename}
+            aria-disabled={!canRename}
             title={canRename ? "Rename chat" : undefined}
             className={cn(
               "ring-focus max-w-full truncate rounded-[6px] px-1 py-1 text-left text-[14px] font-semibold tracking-tight text-[var(--text)]",
-              canRename && "hover:text-[var(--accent-text)]",
+              canRename ? "hover:text-[var(--accent-text)]" : "cursor-default",
             )}
           >
             {title || "New chat"}
@@ -106,8 +108,10 @@ export function TopBar({
       </div>
 
       <button
+        id="documents-toggle"
         type="button"
         onClick={onToggleDocuments}
+        aria-label={`Documents, ${documentsCount} ${documentsCount === 1 ? "document" : "documents"} in this chat`}
         aria-expanded={documentsOpen}
         aria-controls="documents-panel"
         className="ring-focus inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12.5px] font-medium text-[var(--text)] transition-colors duration-150 hover:border-[var(--accent)]/50"
@@ -115,8 +119,8 @@ export function TopBar({
         <FileText className="h-3.5 w-3.5 text-[var(--accent-text)]" strokeWidth={1.75} aria-hidden="true" />
         <span className="hidden sm:inline">Documents</span>
         <span
+          aria-hidden="true"
           className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--surface-2)] px-1 text-[11px] tabular-nums text-[var(--text-muted)]"
-          aria-label={`${documentsCount} ${documentsCount === 1 ? "document" : "documents"} in this chat`}
         >
           {documentsCount}
         </span>

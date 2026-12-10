@@ -43,6 +43,7 @@ export default function SignupPage() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     setError("");
     if (password.length < 8) {
       setError("Password must be at least 8 characters.");
@@ -64,6 +65,7 @@ export default function SignupPage() {
   };
 
   const handleGoogleSignup = async () => {
+    if (googleLoading || loading) return;
     setError("");
     setGoogleLoading(true);
     try {
@@ -95,6 +97,7 @@ export default function SignupPage() {
   };
 
   const handleResend = async () => {
+    if (resending) return;
     setResending(true);
     try {
       await authApi.resendVerification(email.trim());
@@ -119,7 +122,7 @@ export default function SignupPage() {
         >
           <CheckCircle2 className="h-6 w-6" strokeWidth={1.75} />
         </span>
-        <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-[var(--text)]">
+        <h1 autoFocus tabIndex={-1} className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-[var(--text)] focus:outline-none">
           Check your email
         </h1>
         <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
@@ -137,7 +140,7 @@ export default function SignupPage() {
           <Button
             variant="ghost"
             onClick={() => void handleResend()}
-            disabled={resending}
+            aria-disabled={resending}
           >
             {resending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
             {resending ? "Resending…" : "Resend email"}
@@ -162,22 +165,28 @@ export default function SignupPage() {
         Five documents per chat and ten free questions to start. No card.
       </p>
 
-      {error && (
-        <div
-          role="alert"
-          className="mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] leading-relaxed text-[var(--danger-text)]"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      <div
+        role="alert"
+        className={
+          error
+            ? "mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] leading-relaxed text-[var(--danger-text)]"
+            : "sr-only"
+        }
+      >
+        {error && (
+          <>
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </>
+        )}
+      </div>
 
       <Button
         type="button"
         variant="outline"
         className="mt-5 w-full"
         onClick={() => void handleGoogleSignup()}
-        disabled={loading || googleLoading}
+        aria-disabled={loading || googleLoading}
       >
         {googleLoading ? (
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -207,6 +216,7 @@ export default function SignupPage() {
             />
             <Input
               id="name"
+              name="name"
               autoComplete="name"
               placeholder="Your name"
               value={name}
@@ -228,6 +238,8 @@ export default function SignupPage() {
             />
             <Input
               id="email"
+              name="email"
+              spellCheck={false}
               type="email"
               autoComplete="email"
               placeholder="you@example.com"
@@ -254,6 +266,7 @@ export default function SignupPage() {
             />
             <Input
               id="password"
+              name="password"
               type="password"
               autoComplete="new-password"
               placeholder="At least 8 characters"
@@ -266,7 +279,7 @@ export default function SignupPage() {
           </div>
         </div>
 
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button type="submit" className="w-full" aria-disabled={loading}>
           {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {loading ? "Creating account…" : "Create account"}
         </Button>

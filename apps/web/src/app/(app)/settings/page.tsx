@@ -96,6 +96,7 @@ export default function SettingsPage() {
   };
 
   const handleExport = async () => {
+    if (exporting) return;
     setExporting(true);
     try {
       const blob = await accountApi.exportData();
@@ -159,6 +160,20 @@ export default function SettingsPage() {
           role="tablist"
           aria-label="Settings sections"
           className="mt-7 flex flex-wrap gap-1 border-b border-[var(--border)] pb-2"
+          onKeyDown={(event) => {
+            const keys = ["ArrowRight", "ArrowLeft", "Home", "End"];
+            if (!keys.includes(event.key)) return;
+            event.preventDefault();
+            const index = TABS.findIndex((item) => item.id === tab);
+            let nextIndex = index;
+            if (event.key === "ArrowRight") nextIndex = (index + 1) % TABS.length;
+            if (event.key === "ArrowLeft") nextIndex = (index - 1 + TABS.length) % TABS.length;
+            if (event.key === "Home") nextIndex = 0;
+            if (event.key === "End") nextIndex = TABS.length - 1;
+            const next = TABS[nextIndex]!;
+            setTab(next.id);
+            document.getElementById(`settings-tab-${next.id}`)?.focus();
+          }}
         >
           {TABS.map((item) => {
             const Icon = item.icon;
@@ -170,6 +185,7 @@ export default function SettingsPage() {
                 type="button"
                 id={`settings-tab-${item.id}`}
                 aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
                 aria-controls={`settings-panel-${item.id}`}
                 onClick={() => setTab(item.id)}
                 className={cn(
@@ -355,7 +371,7 @@ export default function SettingsPage() {
                   variant="outline"
                   className="mt-4"
                   onClick={() => void handleExport()}
-                  disabled={exporting}
+                  aria-disabled={exporting}
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
                   {exporting ? "Preparing…" : "Export data"}
@@ -400,6 +416,8 @@ export default function SettingsPage() {
             </label>
             <Input
               id="delete-confirm"
+              name="delete-confirm"
+              spellCheck={false}
               value={deleteConfirm}
               autoComplete="off"
               onChange={(event) => setDeleteConfirm(event.target.value)}

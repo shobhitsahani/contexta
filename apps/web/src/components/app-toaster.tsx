@@ -11,7 +11,7 @@ export function AppToaster() {
     <Toaster
       position="bottom-center"
       theme={theme}
-      duration={4500}
+      duration={5000}
       closeButton
       offset={24}
       toastOptions={{

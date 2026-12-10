@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 /** Message-area skeleton while an existing chat opens. */
 export function MessageSkeleton() {
   return (
-    <div className="space-y-6" aria-label="Loading conversation" role="status">
+    <div className="space-y-6" aria-hidden="true">
       <div className="flex justify-end">
         <Skeleton className="h-9 w-2/5 rounded-[18px]" />
       </div>
@@ -29,7 +29,8 @@ export function MessageSkeleton() {
 
 export function SidebarSkeleton() {
   return (
-    <div className="space-y-1.5 px-1" aria-label="Loading chats">
+    <div className="space-y-1.5 px-1" role="status">
+      <span className="sr-only">Loading chats</span>
       {[0, 1, 2, 3, 4].map((row) => (
         <Skeleton key={row} className="h-7 w-full rounded-[6px]" />
       ))}
@@ -39,7 +40,8 @@ export function SidebarSkeleton() {
 
 export function DocumentsSkeleton() {
   return (
-    <div className="space-y-2 p-3" aria-label="Loading documents">
+    <div className="space-y-2 p-3" role="status">
+      <span className="sr-only">Loading documents</span>
       {[0, 1, 2].map((row) => (
         <div key={row} className="flex items-center gap-2.5 rounded-[8px] border border-[var(--border)] p-2.5">
           <Skeleton className="h-7 w-7 shrink-0 rounded-[6px]" />

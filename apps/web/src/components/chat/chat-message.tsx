@@ -21,10 +21,11 @@ interface ChatMessageProps {
 
 function TypingDots() {
   return (
-    <span className="typing-dots" role="status" aria-label="Contexta is thinking">
-      <span />
-      <span />
-      <span />
+    <span className="typing-dots" role="status">
+      <span className="sr-only">Contexta is thinking</span>
+      <span aria-hidden="true" />
+      <span aria-hidden="true" />
+      <span aria-hidden="true" />
     </span>
   );
 }
@@ -114,9 +115,12 @@ export function ChatMessage({
       {showSearch && (
         <button
           type="button"
-          onClick={() => onSearchWeb?.(message)}
-          disabled={webSearching}
-          className="ring-focus mt-3 inline-flex min-h-[36px] items-center gap-2 rounded-full border border-[var(--accent)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--accent-text)] transition-colors duration-150 hover:bg-[var(--accent-soft)] disabled:opacity-60"
+          onClick={() => {
+            if (webSearching) return;
+            onSearchWeb?.(message);
+          }}
+          aria-disabled={webSearching}
+          className="ring-focus mt-3 inline-flex min-h-[36px] items-center gap-2 rounded-full border border-[var(--accent)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--accent-text)] transition-colors duration-150 hover:bg-[var(--accent-soft)] aria-disabled:pointer-events-none aria-disabled:opacity-60"
         >
           <Globe className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           {webSearching ? "Searching…" : "Search the web?"}

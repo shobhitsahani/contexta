@@ -41,6 +41,7 @@ export default function LoginPage() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     setError("");
     setLoading(true);
     try {
@@ -56,6 +57,7 @@ export default function LoginPage() {
   };
 
   const handleGoogleLogin = async () => {
+    if (googleLoading || loading) return;
     setError("");
     setGoogleLoading(true);
     try {
@@ -93,22 +95,28 @@ export default function LoginPage() {
         Sign in to your documents, chats and saved history.
       </p>
 
-      {error && (
-        <div
-          role="alert"
-          className="mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] leading-relaxed text-[var(--danger-text)]"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      <div
+        role="alert"
+        className={
+          error
+            ? "mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] leading-relaxed text-[var(--danger-text)]"
+            : "sr-only"
+        }
+      >
+        {error && (
+          <>
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </>
+        )}
+      </div>
 
       <Button
         type="button"
         variant="outline"
         className="mt-5 w-full"
         onClick={() => void handleGoogleLogin()}
-        disabled={loading || googleLoading}
+        aria-disabled={loading || googleLoading}
       >
         {googleLoading ? (
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -138,6 +146,8 @@ export default function LoginPage() {
             />
             <Input
               id="email"
+              name="email"
+              spellCheck={false}
               type="email"
               autoComplete="email"
               placeholder="you@example.com"
@@ -172,6 +182,7 @@ export default function LoginPage() {
             />
             <Input
               id="password"
+              name="password"
               type="password"
               autoComplete="current-password"
               placeholder="Your password"
@@ -183,7 +194,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <Button type="submit" className="w-full" disabled={loading}>
+        <Button type="submit" className="w-full" aria-disabled={loading}>
           {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {loading ? "Signing in…" : "Sign in"}
         </Button>

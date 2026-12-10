@@ -61,10 +61,11 @@ export function WebAnswerCard({ id, content, sources, loading }: WebAnswerCardPr
                   target="_blank"
                   rel="noopener noreferrer"
                   title={source.title}
-                  className="ring-focus inline-flex max-w-[220px] items-center gap-1 truncate rounded-full border border-[var(--web-border)] bg-[var(--bg)]/40 px-2.5 py-0.5 text-[12px] text-[var(--text)] hover:bg-[var(--bg)]/70"
+                  className="ring-focus inline-flex min-h-[24px] max-w-[220px] items-center gap-1 truncate rounded-full border border-[var(--web-border)] bg-[var(--bg)]/40 px-2.5 py-0.5 text-[12px] text-[var(--text)] hover:bg-[var(--bg)]/70"
                 >
                   <Globe className="h-3 w-3 shrink-0 text-[var(--web-label)]" aria-hidden="true" />
                   <span className="truncate">{domainOf(source.url) || source.title}</span>
+                  <span className="sr-only">(opens in new tab)</span>
                 </a>
               </li>
             ))}

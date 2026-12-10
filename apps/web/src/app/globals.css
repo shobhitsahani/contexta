@@ -279,6 +279,35 @@
     outline-offset: 2px;
   }
 
+  /* ------ Skip link (first focusable element, visible on focus) ---- */
+  .skip-link {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    z-index: 100;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    border: 1px solid var(--border);
+    /* Visually hidden until focused, but kept in the accessibility tree. */
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .skip-link:focus-visible {
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
   /* ------ Markdown ------------------------------------------------ */
   .message-markdown {
     font-size: 15px;
@@ -467,8 +496,21 @@
   }
 
   /* ------ Panels and dialogs ------------------------------------- */
+  /* Panel slide timing is locked by docs/ui-spec.md section 11 (200ms);
+     direction follows the side the panel opens from. */
   .panel-enter {
-    animation: panel-in var(--duration-panel) var(--ease-drawer);
+    animation: panel-in var(--duration-panel) var(--ease-drawer) both;
+  }
+  .panel-enter-left {
+    animation: panel-in-left var(--duration-panel) var(--ease-drawer) both;
+  }
+  .panel-enter-sheet {
+    animation: panel-in-bottom var(--duration-panel) var(--ease-drawer) both;
+  }
+  @media (min-width: 1024px) {
+    .panel-enter-sheet {
+      animation-name: panel-in;
+    }
   }
   @keyframes panel-in {
     from {
@@ -480,18 +522,102 @@
       opacity: 1;
     }
   }
+  @keyframes panel-in-left {
+    from {
+      transform: translateX(-16px);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+  @keyframes panel-in-bottom {
+    from {
+      transform: translateY(16px);
+      opacity: 0;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
 
+  /* Modal: enters from scale 0.98, exits shorter and smaller (to 0.99).
+     Radix sets data-state="closed" and its Presence waits for the exit
+     animation before unmounting. */
   .dialog-enter {
-    animation: dialog-in var(--duration-fast) var(--ease-smooth-out);
+    animation: dialog-in var(--duration-panel) var(--ease-smooth-out) both;
+  }
+  .dialog-enter[data-state="closed"] {
+    animation: dialog-out 150ms var(--ease-smooth-out) both;
   }
   @keyframes dialog-in {
     from {
-      transform: scale(0.96);
+      transform: scale(0.98);
       opacity: 0;
     }
     to {
       transform: scale(1);
       opacity: 1;
+    }
+  }
+  @keyframes dialog-out {
+    from {
+      transform: scale(1);
+      opacity: 1;
+    }
+    to {
+      transform: scale(0.99);
+      opacity: 0;
+    }
+  }
+
+  .dialog-overlay {
+    animation: fade-in 150ms var(--ease-smooth-out) both;
+  }
+  .dialog-overlay[data-state="closed"] {
+    animation: fade-out 150ms var(--ease-smooth-out) both;
+  }
+  @keyframes fade-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  /* Landing hero: infrequent first-load entrance, staggered 100ms apart.
+     Movement and blur run only without the reduced-motion preference;
+     the opacity fade runs for everyone (enter-exit recipe). */
+  .hero-enter {
+    animation: hero-in-fade 300ms var(--ease-smooth-out) both;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-enter {
+      animation-name: hero-in-up;
+    }
+  }
+  .hero-delay-1 {
+    animation-delay: 100ms;
+  }
+  .hero-delay-2 {
+    animation-delay: 200ms;
+  }
+  .hero-delay-3 {
+    animation-delay: 300ms;
+  }
+  @keyframes hero-in-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes hero-in-up {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+      filter: blur(4px);
     }
   }
 

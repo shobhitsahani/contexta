@@ -51,7 +51,7 @@ function CodeBlock({
           type="button"
           onClick={copy}
           aria-label={copied ? "Code copied" : "Copy code"}
-          className="ring-focus inline-flex items-center gap-1.5 rounded-[5px] px-1.5 py-1 text-[11px] text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+          className="ring-focus inline-flex min-h-[24px] items-center gap-1.5 rounded-[5px] px-1.5 py-1 text-[11px] text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
         >
           {copied ? (
             <Check className="h-3 w-3 text-[var(--success)]" aria-hidden="true" />
@@ -61,7 +61,7 @@ function CodeBlock({
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre className="overflow-x-auto p-3 text-[13px] leading-relaxed text-[var(--code-fg)]">
+      <pre tabIndex={0} role="region" aria-label="Code block" className="overflow-x-auto p-3 text-[13px] leading-relaxed text-[var(--code-fg)]">
         <code>{code}</code>
       </pre>
     </div>
@@ -77,6 +77,7 @@ export function Markdown({ children, className }: { children: string; className?
           a: ({ href, children: linkChildren, ...props }) => (
             <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
               {linkChildren}
+              <span className="sr-only"> (opens in new tab)</span>
             </a>
           ),
           pre: ({ children: preChildren }) => {
@@ -94,7 +95,7 @@ export function Markdown({ children, className }: { children: string; className?
             </code>
           ),
           table: ({ children: tableChildren }) => (
-            <div className="my-3 overflow-x-auto rounded-[8px] border border-[var(--border)]">
+            <div tabIndex={0} role="region" aria-label="Table" className="my-3 overflow-x-auto rounded-[8px] border border-[var(--border)]">
               <table>{tableChildren}</table>
             </div>
           ),

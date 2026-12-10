@@ -12,12 +12,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <AppProvider>
       <UiProvider>
+        <a href="#main-content" className="skip-link">
+          Skip to content
+        </a>
         <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg)] text-[var(--text)]">
           <Sidebar />
-          <div className="flex min-w-0 flex-1 flex-col">
+          <main id="main-content" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col focus:outline-none">
             <OfflineBanner />
             {children}
-          </div>
+          </main>
         </div>
         <KeyboardShortcutsDialog />
         <ApiKeyDialog />
