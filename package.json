@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "dev": "pnpm --parallel --filter @contexta/api --filter @contexta/web run dev",
     "build": "pnpm --filter @contexta/shared build && pnpm --filter @contexta/api build",
     "typecheck": "pnpm --filter @contexta/shared typecheck && pnpm --filter @contexta/api typecheck",
     "lint": "eslint .",
