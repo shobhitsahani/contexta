@@ -1,5 +1,6 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { v4 as uuid } from 'uuid';
+import { z } from 'zod';
 import type { WebSource } from '@contexta/shared';
 import { AppError } from '../../lib/errors.js';
 import { getRequestUser } from '../../middleware/auth.js';
@@ -15,7 +16,7 @@ import {
   sendUsage,
   sendWebSources,
 } from '../messages/sse.js';
-import type { WebSearchDB } from './drizzleWebSearch.js';
+import type { WebSearchDB, WebSearchMessageRow } from './drizzleWebSearch.js';
 import type {
   CredentialResolver,
   WebSearchCredentials,
@@ -23,6 +24,11 @@ import type {
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const directWebSearchBodySchema = z.object({
+  content: z.string().trim().min(1).max(4000),
+  query: z.string().trim().min(1).max(4000).optional(),
+});
 
 export type { WebSearchCredentials, CredentialResolver };
 
@@ -39,30 +45,169 @@ export interface WebSearchDependencies {
   createStrategy: StrategyFactory;
 }
 
-function parseId(value: string | string[] | undefined): string {
+function parseId(value: string | string[] | undefined, notFoundLabel: string): string {
   if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
-    throw AppError.notFound('Message not found.');
+    throw AppError.notFound(notFoundLabel);
   }
   return value;
+}
+
+function sendWebSearchFailure(res: Response, error: unknown): void {
+  if (res.headersSent) {
+    const code = error instanceof AppError ? error.code : 'SEARCH_PROVIDER_DOWN';
+    const message =
+      error instanceof AppError
+        ? error.message
+        : 'Web search is unavailable right now.';
+    sendError(res, code, message);
+    res.end();
+  } else if (error instanceof AppError) {
+    res.status(error.status).json({
+      error: { code: error.code, message: error.message },
+    });
+  } else {
+    res.status(500).json({
+      error: { code: 'INTERNAL_ERROR', message: 'Something went wrong.' },
+    });
+  }
+}
+
+async function streamWebSearchExecution(
+  deps: WebSearchDependencies,
+  req: Request,
+  res: Response,
+  input: {
+    user: { id: string; emailVerified: boolean };
+    chatId: string;
+    questionText: string;
+    parentMessageId: string;
+    recentMessages: WebSearchMessageRow[];
+    beforeAnswerSave?: () => Promise<void>;
+  },
+): Promise<void> {
+  let keepAlive: ReturnType<typeof setInterval> | undefined;
+  let reservation: Awaited<ReturnType<QuotaService['reserve']>> | undefined;
+  let committed = false;
+
+  try {
+    const credentials = await deps.resolveCredentials(
+      input.user.id,
+      input.user.emailVerified,
+    );
+    const provider = deps.getProvider(credentials.provider);
+    const strategy = deps.createStrategy({
+      providerId: credentials.provider,
+      provider,
+    });
+
+    reservation = await deps.quota.reserve({
+      userId: input.user.id,
+      emailVerified: input.user.emailVerified,
+      kind: 'web_search',
+      keySource: credentials.keySource,
+      provider: credentials.provider,
+      model: credentials.model,
+    });
+
+    initSSE(res);
+    keepAlive = setInterval(() => sendKeepAlive(res), 15_000);
+
+    const abortController = new AbortController();
+    req.on('close', () => abortController.abort());
+
+    const documentTexts = await deps.db.getDocumentTexts(input.chatId);
+    const history = input.recentMessages.map((row) => ({
+      role: row.role === 'assistant' ? ('assistant' as const) : ('user' as const),
+      content: row.content,
+    }));
+
+    let answer = '';
+    let sources: WebSource[] = [];
+    let tokensIn = 0;
+    let tokensOut = 0;
+
+    for await (const chunk of strategy.answer({
+      question: input.questionText,
+      history,
+      provider: credentials.provider,
+      model: credentials.model,
+      apiKey: credentials.apiKey,
+      documentTexts,
+      signal: abortController.signal,
+    })) {
+      if (chunk.text) {
+        answer += chunk.text;
+        sendDelta(res, chunk.text);
+      }
+      if (chunk.usage) {
+        tokensIn = chunk.usage.in || tokensIn;
+        tokensOut = chunk.usage.out || tokensOut;
+      }
+      if (chunk.sources) {
+        sources = chunk.sources;
+      }
+    }
+
+    if (input.beforeAnswerSave) {
+      await input.beforeAnswerSave();
+    }
+
+    const messageIdOut = uuid();
+    await deps.db.saveWebAnswer({
+      id: messageIdOut,
+      chatId: input.chatId,
+      content: answer,
+      sources,
+      parentMessageId: input.parentMessageId,
+      provider: credentials.provider,
+      model: credentials.model,
+      keySource: credentials.keySource,
+      tokensIn,
+      tokensOut,
+    });
+    await reservation.commit({
+      provider: credentials.provider,
+      model: credentials.model,
+      tokensIn,
+      tokensOut,
+    });
+    committed = true;
+
+    sendWebSources(res, sources);
+    sendUsage(res, tokensIn, tokensOut);
+    const status = await deps.quota.getStatus(
+      input.user.id,
+      input.user.emailVerified,
+    );
+    sendDone(res, {
+      messageId: messageIdOut,
+      freeQuestionsRemaining: status.freeQuestionsRemaining,
+      offerWebSearch: false,
+    });
+    res.end();
+  } catch (error) {
+    sendWebSearchFailure(res, error);
+    if (reservation && !committed) {
+      await reservation.refund().catch(() => undefined);
+    }
+  } finally {
+    if (keepAlive) clearInterval(keepAlive);
+  }
 }
 
 /**
  * POST /messages/:id/web-search
  *
  * Only an assistant message that was not answered from the documents may be
- * searched. The user must click the button; nothing here runs automatically.
+ * searched. The user must click the button or explicitly request web search.
  */
 export function createWebSearchRouter(deps: WebSearchDependencies): Router {
   const router = Router({ mergeParams: true });
 
   router.post('/:id/web-search', async (req, res) => {
-    let keepAlive: ReturnType<typeof setInterval> | undefined;
-    let reservation: Awaited<ReturnType<QuotaService['reserve']>> | undefined;
-    let committed = false;
-
     try {
       const user = getRequestUser(req);
-      const messageId = parseId(req.params.id);
+      const messageId = parseId(req.params.id, 'Message not found.');
       const loaded = await deps.db.getMessageWithChat(messageId);
       if (!loaded) throw AppError.notFound('Message not found.');
       if (loaded.chat.userId !== user.id) {
@@ -86,128 +231,77 @@ export function createWebSearchRouter(deps: WebSearchDependencies): Router {
         return;
       }
 
-      const credentials = await deps.resolveCredentials(
-        user.id,
-        user.emailVerified,
-      );
-      const provider = deps.getProvider(credentials.provider);
-      const strategy = deps.createStrategy({
-        providerId: credentials.provider,
-        provider,
-      });
-
-      reservation = await deps.quota.reserve({
-        userId: user.id,
-        emailVerified: user.emailVerified,
-        kind: 'web_search',
-        keySource: credentials.keySource,
-        provider: credentials.provider,
-        model: credentials.model,
-      });
-
-      initSSE(res);
-      keepAlive = setInterval(() => sendKeepAlive(res), 15_000);
-
-      const abortController = new AbortController();
-      req.on('close', () => abortController.abort());
-
-      const documentTexts = await deps.db.getDocumentTexts(
-        loaded.message.chatId,
-      );
       const recent = await deps.db.getRecentMessages(
         loaded.message.chatId,
         question.createdAt,
         4,
       );
-      const history = recent.map((row) => ({
-        role: row.role === 'assistant' ? ('assistant' as const) : ('user' as const),
-        content: row.content,
-      }));
 
-      let answer = '';
-      let sources: WebSource[] = [];
-      let tokensIn = 0;
-      let tokensOut = 0;
-
-      for await (const chunk of strategy.answer({
-        question: question.content,
-        history,
-        provider: credentials.provider,
-        model: credentials.model,
-        apiKey: credentials.apiKey,
-        documentTexts,
-        signal: abortController.signal,
-      })) {
-        if (chunk.text) {
-          answer += chunk.text;
-          sendDelta(res, chunk.text);
-        }
-        if (chunk.usage) {
-          tokensIn = chunk.usage.in || tokensIn;
-          tokensOut = chunk.usage.out || tokensOut;
-        }
-        if (chunk.sources) {
-          sources = chunk.sources;
-        }
-      }
-
-      const messageIdOut = uuid();
-      await deps.db.saveWebAnswer({
-        id: messageIdOut,
+      await streamWebSearchExecution(deps, req, res, {
+        user,
         chatId: loaded.message.chatId,
-        content: answer,
-        sources,
+        questionText: question.content,
         parentMessageId: question.id,
-        provider: credentials.provider,
-        model: credentials.model,
-        keySource: credentials.keySource,
-        tokensIn,
-        tokensOut,
+        recentMessages: recent,
       });
-      await reservation.commit({
-        provider: credentials.provider,
-        model: credentials.model,
-        tokensIn,
-        tokensOut,
-      });
-      committed = true;
-
-      sendWebSources(res, sources);
-      sendUsage(res, tokensIn, tokensOut);
-      const status = await deps.quota.getStatus(user.id, user.emailVerified);
-      sendDone(res, {
-        messageId: messageIdOut,
-        freeQuestionsRemaining: status.freeQuestionsRemaining,
-        offerWebSearch: false,
-      });
-      res.end();
     } catch (error) {
-      if (res.headersSent) {
-        const code =
-          error instanceof AppError ? error.code : 'SEARCH_PROVIDER_DOWN';
-        const message =
-          error instanceof AppError
-            ? error.message
-            : 'Web search is unavailable right now.';
-        sendError(res, code, message);
-        res.end();
-      } else if (error instanceof AppError) {
-        res.status(error.status).json({
-          error: { code: error.code, message: error.message },
+      sendWebSearchFailure(res, error);
+    }
+  });
+
+  return router;
+}
+
+/**
+ * POST /chats/:id/web-search
+ *
+ * Direct web search triggered when the user explicitly writes "use the web"
+ * (or equivalent) in their message, without waiting for a NOT_IN_DOC click.
+ */
+export function createChatWebSearchRouter(deps: WebSearchDependencies): Router {
+  const router = Router({ mergeParams: true });
+
+  router.post('/:id/web-search', async (req, res) => {
+    try {
+      const user = getRequestUser(req);
+      const chatId = parseId(req.params.id, 'Chat not found.');
+      const parsed = directWebSearchBodySchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({
+          error: { code: 'VALIDATION_ERROR', message: parsed.error.message },
         });
-      } else {
-        res.status(500).json({
-          error: {
-            code: 'INTERNAL_ERROR',
-            message: 'Something went wrong.',
-          },
-        });
+        return;
       }
-      if (reservation && !committed) {
-        await reservation.refund().catch(() => undefined);
+
+      const chat = await deps.db.getChat?.(chatId);
+      if (!chat || chat.userId !== user.id) {
+        throw AppError.notFound('Chat not found.');
       }
-    } finally {
-      if (keepAlive) clearInterval(keepAlive);
+
+      const recent = (await deps.db.getLatestRecentMessages?.(chatId, 4)) ?? [];
+      const userMessageId = uuid();
+      const questionText = parsed.data.query ?? parsed.data.content;
+
+      await streamWebSearchExecution(deps, req, res, {
+        user,
+        chatId,
+        questionText,
+        parentMessageId: userMessageId,
+        recentMessages: recent,
+        beforeAnswerSave: async () => {
+          await deps.db.saveUserMessage?.({
+            id: userMessageId,
+            chatId,
+            content: parsed.data.content,
+          });
+          if (chat.title === 'New chat') {
+            const title = questionText.slice(0, 60).trim() || 'New chat';
+            await deps.db.updateChatTitleIfDefault?.(chatId, title);
+          }
+        },
+      });
+    } catch (error) {
+      sendWebSearchFailure(res, error);
     }
   });
 
