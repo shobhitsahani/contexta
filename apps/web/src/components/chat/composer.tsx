@@ -54,12 +54,33 @@ export function Composer({
   const [value, setValue] = React.useState("");
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const wasStreamingRef = React.useRef(streaming);
 
   React.useEffect(() => {
     const focusComposer = () => textareaRef.current?.focus();
     window.addEventListener("contexta:focus-composer", focusComposer);
     return () => window.removeEventListener("contexta:focus-composer", focusComposer);
   }, []);
+
+  React.useEffect(() => {
+    const wasStreaming = wasStreamingRef.current;
+    wasStreamingRef.current = streaming;
+    if (!wasStreaming || streaming || disabled || blockedReason != null) return;
+
+    const active = document.activeElement;
+    const inOtherField =
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active !== textareaRef.current &&
+      (active.tagName === "INPUT" ||
+        active.tagName === "TEXTAREA" ||
+        active.tagName === "SELECT" ||
+        active.isContentEditable ||
+        Boolean(active.closest('[role="dialog"]')));
+    if (!inOtherField) {
+      textareaRef.current?.focus({ preventScroll: true });
+    }
+  }, [streaming, disabled, blockedReason]);
 
   React.useLayoutEffect(() => {
     const el = textareaRef.current;
@@ -76,6 +97,7 @@ export function Composer({
     if (!trimmed || streaming || disabled || !hasReadyDocument) return;
     onSend(trimmed);
     setValue("");
+    textareaRef.current?.focus({ preventScroll: true });
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
