@@ -30,6 +30,7 @@ import { DocumentTextDrawer } from "@/components/documents/document-text-drawer"
 import { PrivacyDialog } from "@/components/privacy-dialog";
 import { ServerBusyBanner } from "@/components/banners";
 import { TopBar } from "@/components/workspace/top-bar";
+import { type CitationSource } from "@/lib/citations";
 import { getMockReply } from "@/lib/mock-replies";
 import {
   answerTag,
@@ -246,13 +247,21 @@ export function Workspace() {
 
   const [textDocument, setTextDocument] = React.useState<ContextaDoc | null>(null);
   const [textValue, setTextValue] = React.useState("");
+  const [textHighlight, setTextHighlight] = React.useState<string | undefined>(undefined);
 
-  const openDocumentText = (doc: ContextaDoc) => {
+  const openDocumentText = (doc: ContextaDoc, highlight?: string) => {
     setTextDocument(doc);
     const text = getLocalDocumentChunks(doc.id)
       .map((chunk) => chunk.content)
       .join("\n\n");
     setTextValue(text);
+    setTextHighlight(highlight);
+  };
+
+  const handleJumpToSource = (source: CitationSource) => {
+    if (!source.documentId) return;
+    const doc = documents.find((candidate) => candidate.id === source.documentId);
+    if (doc) openDocumentText(doc, source.snippet);
   };
 
   const detachDocument = (doc: ContextaDoc) => {
@@ -1111,6 +1120,7 @@ export function Workspace() {
                         : undefined
                     }
                     onRetry={handleRetry}
+                    onJumpToSource={handleJumpToSource}
                   />
                 ))}
               </div>
@@ -1184,7 +1194,11 @@ export function Workspace() {
         document={textDocument}
         text={textValue}
         loading={false}
-        onClose={() => setTextDocument(null)}
+        highlightText={textHighlight}
+        onClose={() => {
+          setTextDocument(null);
+          setTextHighlight(undefined);
+        }}
       />
 
       <PrivacyDialog
