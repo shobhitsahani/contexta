@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { LIMITS } from "@contexta/shared";
 import { validateDocumentFile, formatFileSize, MAX_FILE_SIZE_BYTES } from "./file-validation";
 import { buildBriefFromDocument } from "./brief-helpers";
 import { getMockReply } from "./mock-replies";
@@ -22,12 +23,12 @@ describe("validateDocumentFile", () => {
     expect(err).toContain("is empty");
   });
 
-  it("rejects files over 10 MB", () => {
+  it("rejects files over the shared size limit", () => {
     const err = validateDocumentFile({
       name: "huge.pdf",
       size: MAX_FILE_SIZE_BYTES + 1,
     });
-    expect(err).toContain("exceeds the 10 MB limit");
+    expect(err).toContain(`exceeds the ${LIMITS.MAX_FILE_SIZE_MB} MB limit`);
   });
 });
 

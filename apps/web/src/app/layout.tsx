@@ -1,67 +1,63 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { Toaster } from "sonner";
 import "./globals.css";
 import { ThemeProvider } from "@/lib/theme";
+import { AppToaster } from "@/components/app-toaster";
 
 const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-inter",
+  display: "swap",
 });
+
+const themeScript = `
+(function(){
+  try {
+    var stored = localStorage.getItem('contexta-theme');
+    var theme = stored === 'light' ? 'light' : 'dark';
+    var root = document.documentElement;
+    root.setAttribute('data-theme', theme);
+    root.classList.toggle('dark', theme === 'dark');
+  } catch (error) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.documentElement.classList.add('dark');
+  }
+})();
+`;
 
 export const metadata: Metadata = {
   title: "Contexta — AI that understands your context",
-  description: "An intelligent knowledge assistant that turns your documents into grounded briefs and answers.",
+  description:
+    "Upload your documents. Ask anything. Get answers from them, and know when they come from the web.",
+  applicationName: "Contexta",
+  openGraph: {
+    title: "Contexta — AI that understands your context",
+    description:
+      "Upload your documents. Ask anything. Get answers from them, and know when they come from the web.",
+    type: "website",
+  },
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0b0b0f" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+  ],
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-theme="dark" className="dark" suppressHydrationWarning>
       <head>
-        {/* Theme applied before React hydrates to prevent a flash of wrong theme */}
-        <script
-          id="contexta-theme-init"
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function(){
-                var key='contexta-theme';
-                var stored=null;
-                try{stored=localStorage.getItem(key);}catch(e){}
-                var theme = (stored==='light'||stored==='dark'||stored==='system')?stored:'system';
-                var isDark = theme==='dark' || (theme==='system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-                var root=document.documentElement;
-                root.setAttribute('data-theme', isDark?'dark':'light');
-                if(isDark) root.classList.add('dark'); else root.classList.remove('dark');
-              })();
-            `,
-          }}
-        />
+        <script id="contexta-theme-init" dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body
-        className={`${inter.variable} font-sans antialiased bg-[var(--bg)] text-[var(--text-primary)] selection:bg-[var(--accent-tint)] selection:text-[var(--text-primary)]`}
-      >
+      <body className={`${inter.variable} font-sans antialiased`}>
         <ThemeProvider>
           {children}
-          <Toaster
-            position="top-center"
-            toastOptions={{
-              style: {
-                background: "var(--surface-elevated)",
-                backdropFilter: "blur(20px) saturate(180%)",
-                WebkitBackdropFilter: "blur(20px) saturate(180%)",
-                color: "var(--text-primary)",
-                border: "1px solid var(--border)",
-                borderRadius: "14px",
-                boxShadow: "var(--shadow-soft)",
-                fontSize: "14px",
-              },
-            }}
-          />
+          <AppToaster />
         </ThemeProvider>
       </body>
     </html>

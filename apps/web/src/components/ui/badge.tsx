@@ -11,7 +11,7 @@ export function Badge({ className, variant = "default", ...props }: BadgeProps) 
     accent: "bg-[var(--accent-tint)] text-[var(--accent)] border border-[var(--accent)]/20",
     success: "bg-[var(--success)]/12 text-[var(--success)] border border-[var(--success)]/20",
     warning: "bg-[var(--warning)]/12 text-[var(--warning)] border border-[var(--warning)]/25",
-    danger: "bg-[var(--danger)]/12 text-[var(--danger)] border border-[var(--danger)]/20",
+    danger: "bg-[var(--danger)]/12 text-[var(--danger-text)] border border-[var(--danger)]/20",
     outline: "bg-transparent text-[var(--text-secondary)] border border-[var(--border)]",
   };
 

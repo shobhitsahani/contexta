@@ -1,0 +1,117 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { useApp } from "@/context/app-context";
+
+interface UiContextValue {
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (value: boolean) => void;
+  toggleSidebar: () => void;
+  mobileSidebarOpen: boolean;
+  setMobileSidebarOpen: (value: boolean) => void;
+  shortcutsOpen: boolean;
+  setShortcutsOpen: (value: boolean) => void;
+  apiKeyOpen: boolean;
+  setApiKeyOpen: (value: boolean) => void;
+  outOfQuestionsOpen: boolean;
+  setOutOfQuestionsOpen: (value: boolean) => void;
+  newChat: () => void;
+}
+
+const UiContext = React.createContext<UiContextValue | null>(null);
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable
+  );
+}
+
+export function UiProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const { createChat } = useApp();
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
+  const [apiKeyOpen, setApiKeyOpen] = React.useState(false);
+  const [outOfQuestionsOpen, setOutOfQuestionsOpen] = React.useState(false);
+
+  const toggleSidebar = React.useCallback(() => {
+    if (window.matchMedia("(min-width: 1024px)").matches) {
+      setSidebarCollapsed((value) => !value);
+    } else {
+      setMobileSidebarOpen((value) => !value);
+    }
+  }, []);
+
+  const newChat = React.useCallback(() => {
+    createChat("New chat", []);
+    router.push("/dashboard");
+    setMobileSidebarOpen(false);
+  }, [createChat, router]);
+
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const mod = event.metaKey || event.ctrlKey;
+      const key = event.key.toLowerCase();
+
+      if (mod && key === "k") {
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent("contexta:open-search"));
+        return;
+      }
+      if (mod && event.shiftKey && key === "o") {
+        event.preventDefault();
+        newChat();
+        return;
+      }
+      if (mod && key === "b") {
+        event.preventDefault();
+        toggleSidebar();
+        return;
+      }
+      if (mod && event.shiftKey && key === "d") {
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent("contexta:toggle-documents"));
+        return;
+      }
+      if (key === "/" && !isTypingTarget(event.target)) {
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent("contexta:focus-composer"));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [newChat, toggleSidebar]);
+
+  const value = React.useMemo(
+    () => ({
+      sidebarCollapsed,
+      setSidebarCollapsed,
+      toggleSidebar,
+      mobileSidebarOpen,
+      setMobileSidebarOpen,
+      shortcutsOpen,
+      setShortcutsOpen,
+      apiKeyOpen,
+      setApiKeyOpen,
+      outOfQuestionsOpen,
+      setOutOfQuestionsOpen,
+      newChat,
+    }),
+    [sidebarCollapsed, toggleSidebar, mobileSidebarOpen, shortcutsOpen, apiKeyOpen, outOfQuestionsOpen, newChat],
+  );
+
+  return <UiContext.Provider value={value}>{children}</UiContext.Provider>;
+}
+
+export function useUi(): UiContextValue {
+  const ctx = React.useContext(UiContext);
+  if (!ctx) throw new Error("useUi must be used within UiProvider");
+  return ctx;
+}

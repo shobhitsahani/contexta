@@ -48,18 +48,15 @@ describe("theme", () => {
     expect(resolveTheme("dark")).toBe("dark");
   });
 
-  it("resolveTheme falls back to system for null/system", () => {
-    const matchMedia = vi.fn(() => ({ matches: true } as MediaQueryList));
-    Object.defineProperty(window, "matchMedia", { value: matchMedia, writable: true });
+  it("resolveTheme falls back to the dark default", () => {
     expect(resolveTheme(null)).toBe("dark");
-    expect(resolveTheme("system")).toBe("dark");
   });
 
-  it("getSystemTheme respects prefers-color-scheme", () => {
+  it("getSystemTheme returns dark when the system does not prefer light", () => {
     Object.defineProperty(window, "matchMedia", {
       value: vi.fn(() => ({ matches: false } as MediaQueryList)),
       writable: true,
     });
-    expect(getSystemTheme()).toBe("light");
+    expect(getSystemTheme()).toBe("dark");
   });
 });

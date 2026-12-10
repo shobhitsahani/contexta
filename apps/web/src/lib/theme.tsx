@@ -3,82 +3,85 @@
 import * as React from "react";
 import {
   type Theme,
-  getStoredTheme,
-  getSystemTheme,
-  resolveTheme,
+  DEFAULT_THEME,
   applyTheme,
+  nextTheme,
+  persistTheme,
+  readStoredTheme,
 } from "./theme-core";
 
 export type { Theme };
-export { getStoredTheme, getSystemTheme, resolveTheme, applyTheme };
+export { getStoredTheme, getSystemTheme, resolveTheme, applyTheme } from "./theme-core";
 
-const THEME_STORAGE_KEY = "contexta-theme";
+const listeners = new Set<() => void>();
 
-export function ThemeProvider({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const [theme, setTheme] = React.useState<Theme>("system");
-  const [resolved, setResolved] = React.useState<"light" | "dark">("light");
-  const [mounted, setMounted] = React.useState(false);
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === "contexta-theme") listener();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
 
-  React.useEffect(() => {
-    const stored = getStoredTheme();
-    setTheme(stored ?? "system");
-    const next = resolveTheme(stored);
-    setResolved(next);
-    applyTheme(next);
-    setMounted(true);
+function getSnapshot(): Theme {
+  if (typeof document === "undefined") return DEFAULT_THEME;
+  return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+}
+
+function getServerSnapshot(): Theme {
+  return DEFAULT_THEME;
+}
+
+interface ThemeContextValue {
+  theme: Theme;
+  resolved: Theme;
+  setTheme: (theme: Theme) => void;
+  toggle: (theme?: Theme) => void;
+}
+
+const ThemeContext = React.createContext<ThemeContextValue | null>(null);
+
+/**
+ * Theme state lives on <html data-theme>. The blocking script in the root
+ * layout writes it before paint, so there is never a flash of the wrong
+ * theme; useSyncExternalStore keeps React in sync with that DOM value.
+ */
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const theme = React.useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+
+  const setTheme = React.useCallback((value: Theme) => {
+    applyTheme(value);
+    persistTheme(value);
+    listeners.forEach((listener) => listener());
   }, []);
 
   const toggle = React.useCallback(
-    (next: Theme) => {
-      setTheme(next);
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, next);
-      } catch {
-        // ignore
-      }
-      const resolvedTheme = resolveTheme(next);
-      setResolved(resolvedTheme);
-      applyTheme(resolvedTheme);
-    },
-    []
+    (value?: Theme) => setTheme(value ?? nextTheme(getSnapshot())),
+    [setTheme],
   );
 
   React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const handler = () => {
-      if (theme === "system") {
-        const resolvedTheme = resolveTheme("system");
-        setResolved(resolvedTheme);
-        applyTheme(resolvedTheme);
-      }
-    };
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, [theme]);
+    // Guarantees a theme when this provider is used without the inline script
+    // (for example in a component test). The inline script normally wins.
+    applyTheme(readStoredTheme());
+    // Signals that React has hydrated and event handlers are attached. E2E
+    // tests wait on this so they never type into a not-yet-hydrated form.
+    document.documentElement.setAttribute("data-hydrated", "true");
+  }, []);
 
-  if (!mounted) {
-    return null;
-  }
-
-  return (
-    <ThemeContext.Provider value={{ theme, resolved, toggle }}>
-      {children}
-    </ThemeContext.Provider>
+  const value = React.useMemo(
+    () => ({ theme, resolved: theme, setTheme, toggle }),
+    [theme, setTheme, toggle],
   );
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-const ThemeContext = React.createContext<{
-  theme: Theme;
-  resolved: "light" | "dark";
-  toggle: (next: Theme) => void;
-} | null>(null);
-
-export function useTheme() {
+export function useTheme(): ThemeContextValue {
   const ctx = React.useContext(ThemeContext);
   if (!ctx) throw new Error("useTheme must be used within ThemeProvider");
   return ctx;

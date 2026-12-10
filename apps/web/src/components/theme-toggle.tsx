@@ -1,6 +1,5 @@
 "use client";
 
-import * as React from "react";
 import { Sun, Moon } from "lucide-react";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -11,28 +10,27 @@ interface ThemeToggleProps {
 }
 
 export function ThemeToggle({ className, showLabel = false }: ThemeToggleProps) {
-  const { toggle, resolved } = useTheme();
-  const nextTheme = resolved === "dark" ? "light" : "dark";
+  const { theme, toggle } = useTheme();
+  const next = theme === "dark" ? "light" : "dark";
 
   return (
     <button
       type="button"
-      onClick={() => toggle(nextTheme)}
-      aria-label={`Switch to ${nextTheme} mode`}
-      title={`Switch to ${nextTheme} mode`}
+      onClick={() => toggle(next)}
+      aria-label={`Switch to ${next} mode`}
+      title={`Switch to ${next} mode`}
       className={cn(
-        "inline-flex items-center justify-center gap-2 min-h-[40px] min-w-[40px] px-2.5 rounded-full text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)] transition-[background-color,color,transform] duration-200 ease-apple active:scale-[0.98]",
+        "ring-focus inline-flex min-h-[36px] items-center justify-center gap-2 rounded-full px-2.5 text-[13px] font-medium text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)] active:scale-[0.97]",
+        showLabel && "w-full justify-start px-3",
         className,
       )}
     >
-      {resolved === "dark" ? (
-        <Sun className="h-[18px] w-[18px]" strokeWidth={1.5} />
+      {theme === "dark" ? (
+        <Sun className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
       ) : (
-        <Moon className="h-[18px] w-[18px]" strokeWidth={1.5} />
+        <Moon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
       )}
-      {showLabel && (
-        <span>{resolved === "dark" ? "Light mode" : "Dark mode"}</span>
-      )}
+      {showLabel && <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>}
     </button>
   );
 }
