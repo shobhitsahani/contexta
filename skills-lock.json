@@ -49,10 +49,24 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
+    "better-interface": {
+      "commit": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "computedHash": "42c3d2c444d69a03e6dda656da59e52c6cfafebbf322037b01dd56046e6adf24",
+      "skillPath": "skills/better-interface/SKILL.md",
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
+    },
     "better-layout": {
       "commit": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
       "computedHash": "ba11a709a67bdc92bca09a8e951bf60fdd800b0eb1eb7720584f1d8e977c17fe",
       "skillPath": "skills/better-layout/SKILL.md",
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
+    },
+    "better-motion": {
+      "commit": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "computedHash": "de38d38bc135d7b8a7a6ad3e146152e140a58954e7a1f50a39af63a95a382ce2",
+      "skillPath": "skills/better-motion/SKILL.md",
       "source": "jakubkrehel/skills",
       "sourceType": "github"
     },
