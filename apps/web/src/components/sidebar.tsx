@@ -1,24 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  MessageSquare,
-  FileText,
-  Settings,
-  LogOut,
-  Plus,
-  Pin,
-  Trash2,
-  Edit2,
   Check,
-  X,
+  ChevronUp,
+  Edit3,
+  Keyboard,
+  LogOut,
+  MessageSquarePlus,
+  MoreHorizontal,
+  Pin,
+  PinOff,
+  Plus,
   Search,
+  Settings,
+  Trash2,
+  X,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
-import { authApi } from "@/lib/api";
-import { type AppChat } from "@/lib/types";
+import { useUi } from "@/components/ui-context";
+import { Brand } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,363 +33,661 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { authApi, accountApi } from "@/lib/api";
+import { type AppChat } from "@/lib/types";
+import { chatDateGroup, initialsOf } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-const NAV = [
-  { href: "/dashboard", icon: MessageSquare, label: "Workspace" },
-  { href: "/documents", icon: FileText, label: "Documents" },
-  { href: "/settings", icon: Settings, label: "Settings" },
-];
+const GROUP_ORDER = ["Today", "Yesterday", "Previous 7 days", "Older"] as const;
 
-export function Sidebar() {
-  const router = useRouter();
-  const {
-    chats,
-    currentChatId,
-    setCurrentChatId,
-    createChat,
-    renameChat,
-    togglePinChat,
-    deleteChat,
-    documents,
-  } = useApp();
-  const pathname = usePathname();
-  const [chatToDelete, setChatToDelete] = useState<AppChat | null>(null);
-  const [query, setQuery] = useState("");
-
-  const visibleChats = query.trim()
-    ? chats.filter((c) =>
-        c.title.toLowerCase().includes(query.trim().toLowerCase()),
-      )
-    : chats;
-  const pinned = visibleChats.filter((c) => c.pinned);
-  const recent = visibleChats.filter((c) => !c.pinned);
-
-  const handleSignOut = async () => {
-    try {
-      await authApi.logout();
-    } catch {
-      // ignore offline
-    }
-    router.push("/login");
-  };
-
-  const handleSelectChat = (id: string) => {
-    setCurrentChatId(id);
-    router.push(`/dashboard/${id}`);
-  };
-
-  const handleNewChat = () => {
-    createChat("New conversation", []);
-    router.push("/dashboard");
-  };
-
-  const confirmDelete = () => {
-    if (!chatToDelete) return;
-    deleteChat(chatToDelete.id);
-    toast.success("Conversation deleted");
-    setChatToDelete(null);
-  };
-
-  return (
-    <>
-      <aside
-        aria-label="Workspace navigation"
-        className="hidden md:flex flex-col w-64 lg:w-[272px] h-full border-r border-[var(--border)] bg-[var(--bg-secondary)]/55 shrink-0"
-      >
-        {/* Brand & Theme */}
-        <div className="flex items-center justify-between px-4 py-3.5 border-b border-[var(--border)]">
-          <Link href="/dashboard" className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[var(--accent)] text-white font-semibold text-[13px]">
-              C
-            </div>
-            <span className="font-semibold tracking-tight text-[15px] text-[var(--text-primary)]">
-              Contexta
-            </span>
-          </Link>
-          <ThemeToggle />
-        </div>
-
-        {/* Navigation */}
-        <div className="px-3 py-3 border-b border-[var(--border)]">
-          <nav aria-label="Primary" className="space-y-0.5">
-            {NAV.map((item) => {
-              const Icon = item.icon;
-              const active =
-                item.href === "/dashboard"
-                  ? pathname?.startsWith("/dashboard")
-                  : pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[14px] font-medium transition-colors",
-                    active
-                      ? "bg-[var(--surface)] text-[var(--text-primary)] shadow-apple border border-[var(--border)]"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] border border-transparent",
-                  )}
-                >
-                  <Icon
-                    className={cn("h-4 w-4 shrink-0", active && "text-[var(--accent)]")}
-                    strokeWidth={1.5}
-                  />
-                  <span>{item.label}</span>
-                  {item.href === "/documents" && documents.length > 0 && (
-                    <span className="ml-auto text-[12px] text-[var(--text-tertiary)]">
-                      {documents.length}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Chats List */}
-        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-          <Button
-            type="button"
-            size="sm"
-            onClick={handleNewChat}
-            className="w-full justify-center"
-          >
-            <Plus className="h-4 w-4" strokeWidth={1.75} />
-            <span>New Chat</span>
-          </Button>
-
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-tertiary)]"
-              strokeWidth={1.5}
-            />
-            <Input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search chats"
-              aria-label="Search chats"
-              className="h-9 pl-9 text-[13px]"
-            />
-          </div>
-
-          {pinned.length > 0 && (
-            <div>
-              <p className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
-                Pinned
-              </p>
-              <div className="space-y-0.5">
-                {pinned.map((chat) => (
-                  <ChatRow
-                    key={chat.id}
-                    chat={chat}
-                    active={currentChatId === chat.id}
-                    onSelect={handleSelectChat}
-                    onRename={renameChat}
-                    onTogglePin={togglePinChat}
-                    onRequestDelete={setChatToDelete}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div>
-            <p className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">
-              Recent
-            </p>
-            {recent.length === 0 ? (
-              <p className="px-3 py-3 text-[13px] text-[var(--text-tertiary)] text-center">
-                {query.trim() ? "No chats match your search" : "No conversations yet"}
-              </p>
-            ) : (
-              <div className="space-y-0.5">
-                {recent.map((chat) => (
-                  <ChatRow
-                    key={chat.id}
-                    chat={chat}
-                    active={currentChatId === chat.id}
-                    onSelect={handleSelectChat}
-                    onRename={renameChat}
-                    onTogglePin={togglePinChat}
-                    onRequestDelete={setChatToDelete}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="border-t border-[var(--border)] p-3 shrink-0">
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--danger)]/10 hover:text-[var(--danger)] transition-colors"
-          >
-            <LogOut className="h-4 w-4" strokeWidth={1.5} />
-            <span>Sign out</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Accessible Delete Confirmation Dialog */}
-      <Dialog open={!!chatToDelete} onOpenChange={(open) => !open && setChatToDelete(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete conversation?</DialogTitle>
-            <DialogDescription>
-              &ldquo;{chatToDelete?.title}&rdquo; and its local message history will be removed.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setChatToDelete(null)}>
-              Cancel
-            </Button>
-            <Button type="button" variant="destructive" onClick={confirmDelete}>
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
+interface ChatRowProps {
+  chat: AppChat;
+  active: boolean;
+  renaming: boolean;
+  onSelect: () => void;
+  onStartRename: () => void;
+  onRename: (title: string) => void;
+  onCancelRename: () => void;
+  onTogglePin: () => void;
+  onDelete: () => void;
 }
 
 function ChatRow({
   chat,
   active,
+  renaming,
   onSelect,
+  onStartRename,
   onRename,
+  onCancelRename,
   onTogglePin,
-  onRequestDelete,
-}: {
-  chat: AppChat;
-  active: boolean;
-  onSelect: (id: string) => void;
-  onRename: (id: string, title: string) => void;
-  onTogglePin: (id: string) => void;
-  onRequestDelete: (chat: AppChat) => void;
-}) {
-  const [renaming, setRenaming] = useState(false);
-  const [localTitle, setLocalTitle] = useState(chat.title);
+  onDelete,
+}: ChatRowProps) {
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const [value, setValue] = React.useState(chat.title);
+  const rowRef = React.useRef<HTMLDivElement>(null);
+  const inputRef = React.useRef<HTMLInputElement>(null);
 
-  const saveRename = () => {
-    setRenaming(false);
-    if (localTitle.trim()) {
-      onRename(chat.id, localTitle.trim());
-    } else {
-      setLocalTitle(chat.title);
+  React.useEffect(() => {
+    setValue(chat.title);
+  }, [chat.title]);
+
+  React.useEffect(() => {
+    if (!renaming) return;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [renaming]);
+
+  React.useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rowRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
+
+  const commitRename = () => {
+    const title = value.trim();
+    if (!title) {
+      onCancelRename();
+      return;
     }
+    if (title !== chat.title) onRename(title);
+    else onCancelRename();
   };
 
-  if (renaming) {
-    return (
-      <div className="flex items-center gap-1 rounded-[10px] bg-[var(--surface)] border border-[var(--accent)] px-2 py-1">
-        <input
-          autoFocus
-          aria-label="Conversation title"
-          className="flex-1 bg-transparent text-[13px] text-[var(--text-primary)] focus:outline-none focus-visible:shadow-none min-w-0"
-          value={localTitle}
-          onChange={(e) => setLocalTitle(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") saveRename();
-            if (e.key === "Escape") {
-              setRenaming(false);
-              setLocalTitle(chat.title);
-            }
-          }}
-        />
-        <button
-          type="button"
-          onClick={saveRename}
-          aria-label="Save title"
-          className="p-1 rounded-md text-[var(--success)] hover:bg-[var(--bg-secondary)]"
-        >
-          <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setRenaming(false);
-            setLocalTitle(chat.title);
-          }}
-          aria-label="Cancel rename"
-          className="p-1 rounded-md text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]"
-        >
-          <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-        </button>
-      </div>
-    );
-  }
+  return (
+    <div ref={rowRef} className="group/row relative">
+      {renaming ? (
+        <div className="flex items-center gap-1.5 rounded-[8px] bg-[var(--surface-2)] px-1.5 py-1">
+          <Input
+            ref={inputRef}
+            aria-label={`Rename ${chat.title}`}
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            onBlur={commitRename}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commitRename();
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                onCancelRename();
+              }
+            }}
+            className="h-7 min-h-7 border-0 bg-transparent px-1 text-[13.5px] focus-visible:ring-1"
+          />
+          <button
+            type="button"
+            aria-label="Save name"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={commitRename}
+            className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+          >
+            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={onSelect}
+            data-active={active}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "chat-row ring-focus flex w-full items-center gap-2 py-2 pl-3 pr-9 text-left text-[13.5px] text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
+            )}
+          >
+            {chat.pinned && (
+              <Pin
+                className="h-3 w-3 shrink-0 text-[var(--accent-text)]"
+                strokeWidth={1.75}
+                aria-label="Pinned"
+              />
+            )}
+            <span className="truncate">{chat.title}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label={`Chat options for ${chat.title}`}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={(event) => {
+              event.stopPropagation();
+              setMenuOpen((open) => !open);
+            }}
+            className={cn(
+              "ring-focus absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-[var(--text-muted)] opacity-100 transition-opacity duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)] lg:opacity-0 lg:group-hover/row:opacity-100 lg:group-focus-within/row:opacity-100",
+              menuOpen && "opacity-100",
+            )}
+          >
+            <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+
+          {menuOpen && (
+            <div
+              role="menu"
+              aria-label={`Options for ${chat.title}`}
+              className="absolute right-0 top-[calc(100%+2px)] z-40 w-40 overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)] py-1 shadow-menu animate-fade-in"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onStartRename();
+                }}
+                className="flex w-full items-center gap-2 px-2.5 py-2 text-left text-[13px] text-[var(--text)] hover:bg-[var(--surface-2)]"
+              >
+                <Edit3 className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                Rename
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onTogglePin();
+                }}
+                className="flex w-full items-center gap-2 px-2.5 py-2 text-left text-[13px] text-[var(--text)] hover:bg-[var(--surface-2)]"
+              >
+                {chat.pinned ? (
+                  <PinOff className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                ) : (
+                  <Pin className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                )}
+                {chat.pinned ? "Unpin" : "Pin"}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onDelete();
+                }}
+                className="flex w-full items-center gap-2 px-2.5 py-2 text-left text-[13px] text-[var(--danger-text)] hover:bg-[var(--danger-soft)]"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Delete
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const {
+    chats,
+    currentChatId,
+    setCurrentChatId,
+    renameChat,
+    togglePinChat,
+    deleteChat,
+  } = useApp();
+  const { newChat, setShortcutsOpen, setApiKeyOpen } = useUi();
+
+  const [query, setQuery] = React.useState("");
+  const [renamingId, setRenamingId] = React.useState<string | null>(null);
+  const [chatToDelete, setChatToDelete] = React.useState<AppChat | null>(null);
+  const [userMenuOpen, setUserMenuOpen] = React.useState(false);
+  const [profile, setProfile] = React.useState<{ name: string | null; email: string | null }>({
+    name: null,
+    email: null,
+  });
+  const userMenuRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    accountApi
+      .me()
+      .then((res) => setProfile({ name: res.user.name, email: res.user.email }))
+      .catch(() => {
+        // The sidebar still works signed-out or while the API wakes up.
+      });
+  }, []);
+
+  React.useEffect(() => {
+    if (!userMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!userMenuRef.current?.contains(event.target as Node)) setUserMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setUserMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [userMenuOpen]);
+
+  const activeId = (pathname?.match(/^\/dashboard\/([^/]+)/)?.[1] ?? currentChatId) || null;
+  const normalized = query.trim().toLowerCase();
+  const visible = normalized
+    ? chats.filter((chat) => chat.title.toLowerCase().includes(normalized))
+    : chats;
+  const pinned = visible.filter((chat) => chat.pinned);
+  const grouped = React.useMemo(() => {
+    const buckets: Record<string, AppChat[]> = {
+      Today: [],
+      Yesterday: [],
+      "Previous 7 days": [],
+      Older: [],
+    };
+    for (const chat of visible) {
+      if (chat.pinned) continue;
+      buckets[chatDateGroup(chat.updatedAt ?? chat.createdAt)].push(chat);
+    }
+    return buckets;
+  }, [visible]);
+
+  const selectChat = (id: string) => {
+    setCurrentChatId(id);
+    router.push(`/dashboard/${id}`);
+    onNavigate?.();
+  };
+
+  const handleNewChat = () => {
+    newChat();
+    onNavigate?.();
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // Offline sign-out still clears the local view.
+    }
+    router.push("/login");
+  };
 
   return (
-    <div
-      onClick={() => onSelect(chat.id)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSelect(chat.id);
-        }
-      }}
-      className={cn(
-        "group flex items-center justify-between rounded-[10px] px-2.5 py-2 text-[13px] cursor-pointer transition-colors",
-        active
-          ? "bg-[var(--surface)] text-[var(--text-primary)] font-medium border border-[var(--border)] shadow-apple"
-          : "text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text-primary)] border border-transparent",
-      )}
-    >
-      <div className="flex items-center gap-2 min-w-0">
-        <span
-          className={cn(
-            "h-1.5 w-1.5 rounded-full shrink-0",
-            active ? "bg-[var(--accent)]" : "bg-[var(--text-tertiary)]/50",
-          )}
-        />
-        <span className="truncate">{chat.title}</span>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex items-center justify-between px-3 pb-2 pt-3">
+        <Brand href="/dashboard" glow />
+        <button
+          type="button"
+          onClick={onNavigate}
+          aria-label="Close sidebar"
+          className="ring-focus rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] lg:hidden"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
 
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity ml-1 shrink-0">
+      <div className="px-3">
         <button
           type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setRenaming(true);
-          }}
-          aria-label={`Rename ${chat.title}`}
-          className="p-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]"
+          onClick={handleNewChat}
+          className="ring-focus flex w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--border)] px-3 py-2 text-[13.5px] font-medium text-[var(--text)] transition-colors duration-150 hover:border-[var(--accent)]/50 hover:bg-[var(--accent-soft)] active:scale-[0.99]"
         >
-          <Edit2 className="h-3 w-3" strokeWidth={1.5} />
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onTogglePin(chat.id);
-          }}
-          aria-label={chat.pinned ? `Unpin ${chat.title}` : `Pin ${chat.title}`}
-          className={cn(
-            "p-1 rounded-md hover:bg-[var(--bg-secondary)]",
-            chat.pinned ? "text-[var(--accent)]" : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
-          )}
-        >
-          <Pin className="h-3 w-3" strokeWidth={1.5} />
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onRequestDelete(chat);
-          }}
-          aria-label={`Delete ${chat.title}`}
-          className="p-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--danger)] hover:bg-[var(--bg-secondary)]"
-        >
-          <Trash2 className="h-3 w-3" strokeWidth={1.5} />
+          <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          New chat
         </button>
       </div>
+
+      <div className="px-3 pb-1 pt-3">
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <Input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search chats"
+            aria-label="Search chats"
+            className="h-9 min-h-9 rounded-[8px] border-transparent bg-[var(--surface)] pl-8 pr-12 text-[13px] focus-visible:border-[var(--border)]"
+          />
+          <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-[var(--border)] px-1 py-0.5 text-[10px] text-[var(--text-muted)] lg:block">
+            ⌘K
+          </kbd>
+        </div>
+      </div>
+
+      <nav aria-label="Chats" className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {chats.length === 0 ? (
+          <p className="px-2 py-6 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
+            No chats yet. Your first conversation will show up here.
+          </p>
+        ) : visible.length === 0 ? (
+          <p className="px-2 py-6 text-[12.5px] text-[var(--text-muted)]">No chats match that search.</p>
+        ) : (
+          <>
+            {pinned.length > 0 && (
+              <div className="mb-3">
+                <p className="px-2 pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  Pinned
+                </p>
+                <div className="space-y-0.5">
+                  {pinned.map((chat) => (
+                    <ChatRow
+                      key={chat.id}
+                      chat={chat}
+                      active={chat.id === activeId}
+                      renaming={renamingId === chat.id}
+                      onSelect={() => selectChat(chat.id)}
+                      onStartRename={() => setRenamingId(chat.id)}
+                      onRename={(title) => {
+                        renameChat(chat.id, title);
+                        setRenamingId(null);
+                      }}
+                      onCancelRename={() => setRenamingId(null)}
+                      onTogglePin={() => togglePinChat(chat.id)}
+                      onDelete={() => setChatToDelete(chat)}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {GROUP_ORDER.map((group) => {
+              const rows = grouped[group] ?? [];
+              if (rows.length === 0) return null;
+              return (
+                <div key={group} className="mb-3">
+                  <p className="px-2 pb-1 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                    {group}
+                  </p>
+                  <div className="space-y-0.5">
+                    {rows.map((chat) => (
+                      <ChatRow
+                        key={chat.id}
+                        chat={chat}
+                        active={chat.id === activeId}
+                        renaming={renamingId === chat.id}
+                        onSelect={() => selectChat(chat.id)}
+                        onStartRename={() => setRenamingId(chat.id)}
+                        onRename={(title) => {
+                          renameChat(chat.id, title);
+                          setRenamingId(null);
+                        }}
+                        onCancelRename={() => setRenamingId(null)}
+                        onTogglePin={() => togglePinChat(chat.id)}
+                        onDelete={() => setChatToDelete(chat)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </>
+        )}
+      </nav>
+
+      <div ref={userMenuRef} className="relative border-t border-[var(--border)] p-2">
+        {userMenuOpen && (
+          <div
+            role="menu"
+            aria-label="Account menu"
+            className="absolute bottom-[calc(100%+4px)] left-2 right-2 z-40 overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-menu animate-fade-in"
+          >
+            <div className="px-2 py-2 lg:hidden">
+              <ThemeToggle showLabel />
+            </div>
+            <div className="hidden lg:block">
+              <ThemeToggle showLabel />
+            </div>
+            <div className="my-1 h-px bg-[var(--border)]" />
+            <Link
+              href="/settings"
+              role="menuitem"
+              onClick={() => {
+                setUserMenuOpen(false);
+                onNavigate?.();
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-[13px] text-[var(--text)] hover:bg-[var(--surface-2)]"
+            >
+              <Settings className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              Settings
+            </Link>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setUserMenuOpen(false);
+                setApiKeyOpen(true);
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-[13px] text-[var(--text)] hover:bg-[var(--surface-2)]"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              Add your own key
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setUserMenuOpen(false);
+                setShortcutsOpen(true);
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-[13px] text-[var(--text)] hover:bg-[var(--surface-2)]"
+            >
+              <Keyboard className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              Keyboard shortcuts
+            </button>
+            <div className="my-1 h-px bg-[var(--border)]" />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleSignOut}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-[13px] text-[var(--text)] hover:bg-[var(--surface-2)]"
+            >
+              <LogOut className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              Sign out
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={userMenuOpen}
+          aria-label="Open account menu"
+          onClick={() => setUserMenuOpen((open) => !open)}
+          className="ring-focus flex w-full items-center gap-2.5 rounded-[8px] px-2 py-2 text-left transition-colors duration-150 hover:bg-[var(--surface-2)]"
+        >
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-[11px] font-semibold text-white">
+            {initialsOf(profile.name, profile.email)}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium text-[var(--text)]">
+              {profile.name || profile.email || "Your account"}
+            </span>
+            {profile.name && profile.email && (
+              <span className="block truncate text-[11px] text-[var(--text-muted)]">
+                {profile.email}
+              </span>
+            )}
+          </span>
+          <ChevronUp
+            className={cn(
+              "h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-150",
+              !userMenuOpen && "rotate-180",
+            )}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+
+      <Dialog open={Boolean(chatToDelete)} onOpenChange={(open) => !open && setChatToDelete(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete chat?</DialogTitle>
+            <DialogDescription>
+              “{chatToDelete?.title}” and its messages will be permanently removed.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setChatToDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (!chatToDelete) return;
+                deleteChat(chatToDelete.id);
+                if (chatToDelete.id === activeId) router.push("/dashboard");
+                toast.success("Chat deleted");
+                setChatToDelete(null);
+              }}
+            >
+              Delete chat
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+function CommandPalette() {
+  const router = useRouter();
+  const { chats, setCurrentChatId } = useApp();
+  const { setMobileSidebarOpen } = useUi();
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  const inputRef = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    const openPalette = () => {
+      setQuery("");
+      setOpen(true);
+    };
+    window.addEventListener("contexta:open-search", openPalette);
+    return () => window.removeEventListener("contexta:open-search", openPalette);
+  }, []);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => inputRef.current?.focus(), 20);
+    return () => clearTimeout(timer);
+  }, [open]);
+
+  const results = query.trim()
+    ? chats.filter((chat) => chat.title.toLowerCase().includes(query.trim().toLowerCase()))
+    : chats.slice(0, 8);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="max-w-md p-0" hideClose>
+        <DialogTitle className="sr-only">Search chats</DialogTitle>
+        <DialogDescription className="sr-only">
+          Type to filter your conversations by title.
+        </DialogDescription>
+        <div className="flex items-center gap-2 border-b border-[var(--border)] px-3.5">
+          <Search className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search chats…"
+            aria-label="Search chats"
+            className="h-12 w-full bg-transparent text-[14px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                const first = results[0];
+                if (first) {
+                  setCurrentChatId(first.id);
+                  router.push(`/dashboard/${first.id}`);
+                  setMobileSidebarOpen(false);
+                  setOpen(false);
+                }
+              }
+            }}
+          />
+        </div>
+        <div className="max-h-72 overflow-y-auto p-1.5">
+          {results.length === 0 ? (
+            <p className="px-2.5 py-6 text-center text-[13px] text-[var(--text-muted)]">
+              No chats match that search.
+            </p>
+          ) : (
+            results.map((chat) => (
+              <button
+                key={chat.id}
+                type="button"
+                onClick={() => {
+                  setCurrentChatId(chat.id);
+                  router.push(`/dashboard/${chat.id}`);
+                  setMobileSidebarOpen(false);
+                  setOpen(false);
+                }}
+                className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-left text-[13.5px] text-[var(--text)] hover:bg-[var(--surface-2)]"
+              >
+                {chat.pinned && (
+                  <Pin className="h-3 w-3 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+                )}
+                <span className="truncate">{chat.title}</span>
+              </button>
+            ))
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function Sidebar() {
+  const { sidebarCollapsed, mobileSidebarOpen, setMobileSidebarOpen } = useUi();
+
+  // Close the mobile drawer with Escape.
+  React.useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileSidebarOpen, setMobileSidebarOpen]);
+
+  return (
+    <>
+      <aside
+        aria-label="Chats and account"
+        className={cn(
+          "hidden h-dvh w-[260px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg)] lg:flex",
+          sidebarCollapsed && "lg:hidden",
+        )}
+      >
+        <SidebarBody />
+      </aside>
+
+      {mobileSidebarOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="absolute inset-0 bg-[var(--overlay)] backdrop-blur-[2px] animate-fade-in"
+            onClick={() => setMobileSidebarOpen(false)}
+            aria-hidden="true"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chats and account"
+            className="panel-enter relative z-10 flex h-full w-[280px] max-w-[85vw] flex-col border-r border-[var(--border)] bg-[var(--bg)]"
+          >
+            <SidebarBody onNavigate={() => setMobileSidebarOpen(false)} />
+          </aside>
+        </div>
+      )}
+
+      <CommandPalette />
+    </>
   );
 }
