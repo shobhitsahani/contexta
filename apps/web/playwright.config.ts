@@ -44,7 +44,8 @@ export default defineConfig({
         DATABASE_URL:
           process.env.DATABASE_URL ?? "postgresql://contexta:contexta@localhost:5432/contexta",
         BETTER_AUTH_SECRET: "e2e-better-auth-secret-that-is-long-enough",
-        KEY_ENCRYPTION_SECRET: "e2e-key-encryption-secret-32-bytes!",
+        KEY_ENCRYPTION_SECRET:
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         FREE_CHAT_API_KEY: "test-key",
         EMBEDDING_API_KEY: "test-key",
       },

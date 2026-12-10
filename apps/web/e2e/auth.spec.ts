@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
+import { gotoHydrated, waitForHydration } from "./helpers";
 
 const API_URL = process.env.PLAYWRIGHT_API_URL ?? "http://localhost:3001";
 
@@ -17,11 +18,11 @@ test("signup, email verification, login, and the first-upload privacy gate", asy
   const email = `e2e-${Date.now()}@example.com`;
   const password = "correct-horse-battery";
 
-  await page.goto("/signup");
-  await page.getByLabel("Full name").fill("E2E User");
-  await page.getByLabel("Work email").fill(email);
-  await page.getByLabel("Password (min. 8 characters)").fill(password);
-  await page.getByRole("button", { name: /create account|sign up/i }).click();
+  await gotoHydrated(page, "/signup");
+  await page.getByLabel(/^Name/i).fill("E2E User");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: /create account/i }).click();
 
   await expect(page.getByText("Check your email")).toBeVisible();
 
@@ -33,16 +34,16 @@ test("signup, email verification, login, and the first-upload privacy gate", asy
   const verifyResponse = await page.goto(link!);
   expect(verifyResponse?.status()).toBeLessThan(500);
 
-  await page.goto("/login");
+  await gotoHydrated(page, "/login");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: /sign in|log in/i }).click();
+  await page.getByRole("button", { name: /^sign in$/i }).click();
   await expect(page).toHaveURL(/\/dashboard/);
+  await waitForHydration(page);
 
   // The first upload for a free-tier account must show the privacy notice.
   await page
-    .locator('input[type="file"]')
-    .first()
+    .getByLabel("Add documents to this chat")
     .setInputFiles({
       name: "privacy-check.txt",
       mimeType: "text/plain",
@@ -50,9 +51,7 @@ test("signup, email verification, login, and the first-upload privacy gate", asy
     });
 
   await expect(page.getByText("Before your first upload")).toBeVisible();
-  await page
-    .getByLabel(/I understand and agree to this processing/i)
-    .check();
-  await page.getByRole("button", { name: "Agree and continue" }).click();
+  await page.getByLabel(/I understand and agree to this processing/i).check();
+  await page.getByRole("button", { name: "I understand" }).click();
   await expect(page.getByText("Before your first upload")).toBeHidden();
 });

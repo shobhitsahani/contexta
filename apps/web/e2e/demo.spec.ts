@@ -1,9 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { gotoHydrated } from "./helpers";
 
-test("the demo streams a grounded answer with the mock model", async ({ page }) => {
-  await page.goto("/demo");
+test("the demo answers from the sample handbook", async ({ page }) => {
+  await gotoHydrated(page, "/demo");
 
-  const composer = page.locator("textarea").first();
+  const composer = page.getByRole("textbox", { name: /ask about your documents/i });
   await expect(composer).toBeVisible({ timeout: 30_000 });
 
   await composer.fill("What are the vacation rules?");
@@ -14,8 +15,10 @@ test("the demo streams a grounded answer with the mock model", async ({ page }) 
   });
 });
 
-test("the demo limit is visible and the signup call to action exists", async ({ page }) => {
-  await page.goto("/demo");
-  await expect(page.getByText(/Sign up to chat with your own files/i).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: /sign up/i }).first()).toBeVisible();
+test("the demo banner links to signup", async ({ page }) => {
+  await gotoHydrated(page, "/demo");
+  await expect(page.getByText("You are in the demo.")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /sign up to upload your own documents/i }).first(),
+  ).toBeVisible();
 });
