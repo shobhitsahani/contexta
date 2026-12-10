@@ -52,9 +52,11 @@ export function cleanSources(results: TavilyResult[]): WebSource[] {
     const key = url.toString();
     if (seen.has(key)) continue;
     seen.add(key);
+    const snippet = result.content.replace(/\s+/g, ' ').trim();
     sources.push({
       title: (result.title || url.hostname).slice(0, 200),
       url: key,
+      ...(snippet ? { snippet: snippet.length > 240 ? `${snippet.slice(0, 237)}...` : snippet } : {}),
     });
     if (sources.length >= 5) break;
   }
