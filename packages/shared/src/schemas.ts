@@ -161,6 +161,8 @@ export type PrivacyAckRequest = z.infer<typeof PrivacyAckRequestSchema>;
 /* ------------------------------------------------------------------ */
 
 export const DocumentStatusSchema = z.enum([
+  "uploaded",
+  "processing",
   "queued",
   "parsing",
   "embedding",
@@ -186,7 +188,7 @@ export type Document = z.infer<typeof DocumentSchema>;
 
 export const UploadResponseSchema = z.object({
   id: uuidSchema,
-  status: z.literal("queued"),
+  status: z.enum(["uploaded", "queued"]),
 });
 export type UploadResponse = z.infer<typeof UploadResponseSchema>;
 

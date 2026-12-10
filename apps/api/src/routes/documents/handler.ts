@@ -1,11 +1,12 @@
 import { ContextaError } from "@contexta/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import multer from "multer";
 import { v4 as uuid } from "uuid";
 import { db as defaultDb } from "../../db/client.js";
 import {
   chunks as chunksTable,
+  documentPages,
   documents as documentsTable,
   documentSummaries,
   jobs as jobsTable,
@@ -20,10 +21,12 @@ import {
   validateUpload,
 } from "../../services/ingestion/validation.js";
 import {
+  buildExtractiveSummary,
   generateAndStoreSummary,
   getStoredSummary,
+  resolveSummaryCredentials,
 } from "../../services/ingestion/summary.js";
-import { parseDocument } from "../../services/ingestion/parse.js";
+import { parseDocument, type ParsedDocument } from "../../services/ingestion/parse.js";
 import { getStorageService, type StorageService } from "../../services/storage.js";
 import type { JobQueue } from "../../queue/queue.js";
 import { PgQueue } from "../../queue/pgQueue.js";
@@ -70,6 +73,7 @@ export interface DocumentsDeps {
   queue?: JobQueue;
   embedder?: Embedder;
   llm?: LLMProvider;
+  masterKey?: Buffer;
 }
 
 export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
@@ -535,21 +539,68 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
         }
       }
 
-      // Generate lazily using storage file
-      const fileBuffer = await storage.download(doc.storageKey);
-      const parsedDoc = await parseDocument(fileBuffer, doc.mime as any);
-      const summary = await generateAndStoreSummary(docId, parsedDoc, db, deps.llm);
-
-      if (!summary) {
-        return res.status(500).json({
-          error: {
-            code: "INGESTION_FAILED",
-            message: "Failed to generate document summary",
-          },
-        });
+      // Prefer already-extracted pages from `document_pages` (supports Vision/OCR docs too)
+      let parsedDoc: ParsedDocument | null = null;
+      try {
+        const pageRows = await db
+          .select({
+            pageNumber: documentPages.pageNumber,
+            text: documentPages.text,
+          })
+          .from(documentPages)
+          .where(eq(documentPages.documentId, docId))
+          .orderBy(asc(documentPages.pageNumber));
+        if (Array.isArray(pageRows) && pageRows.length > 0) {
+          const pages = pageRows.map((p: { pageNumber: number; text: string }) => ({
+            pageNumber: p.pageNumber,
+            text: p.text,
+          }));
+          parsedDoc = {
+            pages,
+            pageCount: doc.pageCount ?? pages.length,
+            totalText: pages.map((p) => p.text).join("\n\n").trim(),
+          };
+        }
+      } catch {
+        // Mock DB in unit tests may not implement orderBy; fall back to storage
       }
 
-      return res.json(summary);
+      if (!parsedDoc) {
+        const fileBuffer = await storage.download(doc.storageKey);
+        parsedDoc = await parseDocument(fileBuffer, doc.mime as any);
+      }
+
+      const creds = deps.llm
+        ? null
+        : await resolveSummaryCredentials({
+            db,
+            masterKey: deps.masterKey,
+            userId: doc.userId ?? userId,
+          });
+
+      if (deps.llm || creds) {
+        const summary = await generateAndStoreSummary(
+          docId,
+          parsedDoc,
+          db,
+          deps.llm,
+          creds ?? undefined,
+        );
+        if (summary) {
+          return res.json(summary);
+        }
+      }
+
+      if (parsedDoc.pages.length > 0) {
+        return res.json(buildExtractiveSummary(parsedDoc.pages));
+      }
+
+      return res.status(500).json({
+        error: {
+          code: "INGESTION_FAILED",
+          message: "Failed to generate document summary",
+        },
+      });
     } catch (err: any) {
       if (err instanceof ContextaError) {
         return res.status(err.status).json({

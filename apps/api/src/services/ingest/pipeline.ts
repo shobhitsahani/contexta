@@ -18,6 +18,11 @@ import {
   type Chunk,
 } from '../ingestion/chunk.js';
 import { MAX_EMBEDDING_BATCH_SIZE } from '../ingestion/embed.js';
+import {
+  generateAndStoreSummary,
+  resolveSummaryCredentials,
+} from '../ingestion/summary.js';
+import type { LLMProvider } from '../llm/index.js';
 import { getStorageService, type StorageService } from '../storage.js';
 import { parseDocx } from './docx.js';
 import { parsePdfText, mergeTextPages } from './pdf.js';
@@ -41,6 +46,9 @@ export interface IngestDependencies extends IngestOptions {
    * Pass `null` in tests that only exercise parsing and page storage.
    */
   embedder?: Embedder | null;
+  masterKey?: Buffer;
+  llm?: LLMProvider;
+  generateSummary?: boolean;
 }
 
 export interface IngestResult {
@@ -179,6 +187,28 @@ export async function runIngest(
         })
         .where(eq(documents.id, documentId));
     });
+
+    if (deps.generateSummary !== false) {
+      const creds = deps.llm
+        ? undefined
+        : await resolveSummaryCredentials({
+            db,
+            masterKey: deps.masterKey,
+            userId: document.userId,
+          });
+      if (deps.llm || creds) {
+        const totalText = pages
+          .map((page) => `[Page ${page.pageNumber}]\n${page.text}`)
+          .join('\n\n');
+        await generateAndStoreSummary(
+          documentId,
+          { pages, pageCount: pages.length, totalText },
+          db,
+          deps.llm,
+          creds ?? undefined,
+        ).catch(() => undefined);
+      }
+    }
 
     return {
       documentId,

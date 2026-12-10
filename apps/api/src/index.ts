@@ -4,7 +4,8 @@ import { createAuth } from './auth/auth.js';
 import { createEmailSender } from './auth/email.js';
 import { createApp } from './app.js';
 import { getEnv } from './config/env.js';
-import { createDatabase } from './db/client.js';
+import { createDatabase, type Db } from './db/client.js';
+import { createDevPgliteDatabase } from './db/pgliteDev.js';
 import { createLogger } from './lib/logger.js';
 import {
   createBetterAuthSessionResolver,
@@ -27,7 +28,23 @@ async function main(): Promise<void> {
     level: env.NODE_ENV === 'production' ? 'info' : 'debug',
   });
 
-  const { db, pool } = createDatabase(env.DATABASE_URL);
+  const initialDb = createDatabase(env.DATABASE_URL);
+  let db: Db = initialDb.db;
+  let closeDb: () => Promise<void> = () => initialDb.pool.end();
+
+  if (env.NODE_ENV === 'development') {
+    try {
+      await initialDb.pool.query('SELECT 1');
+    } catch {
+      await initialDb.pool.end().catch(() => {});
+      const pglite = await createDevPgliteDatabase();
+      db = pglite.db;
+      closeDb = pglite.close;
+      logger.warn('postgres_unavailable_using_pglite_dev', {
+        dataDir: '.pglite-data',
+      });
+    }
+  }
   const emailSender = createEmailSender({
     apiKey: env.RESEND_API_KEY,
     from: env.EMAIL_FROM,
@@ -108,7 +125,7 @@ async function main(): Promise<void> {
 
   let ingestionWorker: IngestionWorkerHandle | undefined;
   try {
-    ingestionWorker = await startIngestionWorkers({ db, logger });
+    ingestionWorker = await startIngestionWorkers({ db, logger, masterKey });
   } catch (error) {
     // The API still serves uploads and chat history if the worker cannot
     // start; the next boot retries the stuck documents.
@@ -131,7 +148,7 @@ async function main(): Promise<void> {
     await quotaStore.close?.();
     await demoHistory.close?.();
     await rateLimitStore.close?.();
-    await pool.end();
+    await closeDb();
     process.exit(0);
   };
 

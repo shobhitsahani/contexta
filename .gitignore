@@ -12,6 +12,7 @@ coverage/
 .vitest/
 .turbo/
 .opencode/
+.pglite-data/
 eval/private/
 *.tsbuildinfo
 

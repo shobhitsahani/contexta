@@ -17,6 +17,7 @@ export interface IngestionWorkerOptions {
   ocr?: OcrEngine | null;
   /** Pass `null` to store pages without building the search index (tests). */
   embedder?: Embedder | null;
+  masterKey?: Buffer;
 }
 
 export interface IngestionWorkerHandle {
@@ -66,6 +67,7 @@ export async function startIngestionWorkers(
       vision,
       ocr,
       embedder,
+      masterKey: options.masterKey,
       forceOcr: env.OCR_ENGINE === 'off' ? false : undefined,
     });
   };

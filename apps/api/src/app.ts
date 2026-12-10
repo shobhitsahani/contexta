@@ -366,7 +366,7 @@ export function createApp(dependencies: CreateAppDependencies): Express {
     auth,
     requireVerified(),
     documentsLimiter,
-    createDocumentsRouter({ db }),
+    createDocumentsRouter({ db, masterKey }),
   );
 
   app.use(

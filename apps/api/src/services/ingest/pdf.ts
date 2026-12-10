@@ -16,6 +16,27 @@ interface PdfParsePage {
 }
 
 /**
+ * Detects pages whose extracted text is unmapped-font / encoding corruption
+ * (replacement glyphs, Private Use Area glyphs, or extreme symbol noise) so the
+ * pipeline treats them as empty and routes to Vision / OCR.
+ */
+export function isCorruptedPdfText(text: string): boolean {
+  const sample = text.trim().slice(0, 4000);
+  if (!sample) return false;
+
+  const nonWs = sample.replace(/\s+/g, '');
+  if (!nonWs) return false;
+
+  const replacementCount = (sample.match(/\uFFFD/g) || []).length;
+  const puaCount = (sample.match(/[\uE000-\uF8FF]/g) || []).length;
+  if ((replacementCount + puaCount) / nonWs.length > 0.15) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Extracts text page by page. A page with fewer than the configured number of
  * characters counts as empty; if enough pages are empty the whole document is
  * treated as a scan and sent down the vision/OCR path.
@@ -28,13 +49,20 @@ export async function parsePdfText(buffer: Buffer): Promise<PdfTextResult> {
     const rawPages = (result.pages ?? []) as PdfParsePage[];
     const total = Math.max(result.total ?? 0, rawPages.length);
 
-    const pages: ParsedPage[] = rawPages.map((page, index) => ({
-      pageNumber: page.num ?? index + 1,
-      text: cleanText(page.text ?? ''),
-    }));
+    const pages: ParsedPage[] = rawPages.map((page, index) => {
+      const cleaned = cleanText(page.text ?? '');
+      return {
+        pageNumber: page.num ?? index + 1,
+        text: isCorruptedPdfText(cleaned) ? '' : cleaned,
+      };
+    });
 
     if (pages.length === 0 && result.text) {
-      pages.push({ pageNumber: 1, text: cleanText(result.text) });
+      const cleaned = cleanText(result.text);
+      pages.push({
+        pageNumber: 1,
+        text: isCorruptedPdfText(cleaned) ? '' : cleaned,
+      });
     }
 
     const pageCount = Math.max(total, pages.length);
