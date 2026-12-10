@@ -56,6 +56,18 @@ export const messagesApi = {
     void streamMessage(API_ROUTES.messages.webSearch(messageId), undefined, opts);
     return Promise.resolve();
   },
+  /**
+   * Direct chat web search triggered when the user explicitly writes "use the web"
+   * rather than waiting on a NOT_IN_DOC button click.
+   */
+  chatWebSearch: (
+    chatId: string,
+    body: { content: string; query?: string },
+    opts: MessageSendOptions,
+  ): Promise<void> => {
+    void streamMessage(API_ROUTES.chats.webSearch(chatId), body, opts);
+    return Promise.resolve();
+  },
   history: (chatId: string): Promise<{ messages: unknown[] }> =>
     apiRequest(API_ROUTES.chats.messages(chatId), { method: "GET" }),
 };
