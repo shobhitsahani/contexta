@@ -35,7 +35,10 @@ import {
 } from './routes/messages/index.js';
 import { createSettingsRouter } from './routes/settings/index.js';
 import { createUsageRouter } from './routes/usage.js';
-import { createWebSearchRouter } from './routes/webSearch/handler.js';
+import {
+  createChatWebSearchRouter,
+  createWebSearchRouter,
+} from './routes/webSearch/handler.js';
 import { createDrizzleWebSearchDB } from './routes/webSearch/drizzleWebSearch.js';
 import type { EmailSender } from './auth/email.js';
 import { GeminiEmbedder } from './services/ingestion/embed.js';
@@ -334,14 +337,14 @@ export function createApp(dependencies: CreateAppDependencies): Express {
     });
   });
 
-  // Phase 7: an explicit, user-clicked web search for a not-in-document answer.
+  // Phase 7+: an explicit, user-clicked or explicitly requested web search.
   if (quota && env.WEB_SEARCH_ENABLED) {
-    const webSearchRouter = createWebSearchRouter({
+    const webSearchDeps = {
       db: createDrizzleWebSearchDB(db),
       quota,
       resolveCredentials: createCredentialResolver({ db, env, masterKey }),
       getProvider,
-      createStrategy: ({ providerId, provider }) =>
+      createStrategy: ({ providerId, provider }: { providerId: string; provider: ReturnType<typeof getProvider> }) =>
         createWebSearchStrategy({
           provider,
           providerId,
@@ -349,14 +352,48 @@ export function createApp(dependencies: CreateAppDependencies): Express {
           tavilyMaxResults: env.TAVILY_MAX_RESULTS,
           searchTimeoutMs: env.SEARCH_TIMEOUT_MS,
         }),
-    });
+    };
     app.use(
       '/api/messages',
       auth,
       requireVerified(),
       llmIpLimiter,
       messagesLimiter,
-      webSearchRouter,
+      createWebSearchRouter(webSearchDeps),
+    );
+    app.use(
+      '/api/chats',
+      (req, res, next) => {
+        if (req.method !== 'POST' || !/\/web-search\/?$/.test(req.path)) {
+          next();
+          return;
+        }
+        auth(req, res, (authError?: unknown) => {
+          if (authError) {
+            next(authError);
+            return;
+          }
+          messagesVerified(req, res, (verifiedError?: unknown) => {
+            if (verifiedError) {
+              next(verifiedError);
+              return;
+            }
+            llmIpLimiter(req, res, (ipError?: unknown) => {
+              if (ipError) {
+                next(ipError);
+                return;
+              }
+              messagesLimiter(req, res, (limitError?: unknown) => {
+                if (limitError) {
+                  next(limitError);
+                  return;
+                }
+                createChatWebSearchRouter(webSearchDeps)(req, res, next);
+              });
+            });
+          });
+        });
+      },
     );
   }
 
