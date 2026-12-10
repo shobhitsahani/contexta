@@ -335,3 +335,20 @@ user-visible gain. The deviations above are product-level choices already record
 - Not verified: the skill's slowed-replay browser check (0.1x playback, mid-flight
   reversal) was not run; exit behaviour of Radix Presence waiting on the CSS
   animation is asserted from the Radix API, not observed in a browser.
+
+## Post-phase: AI chat citation chips (2026-12-10)
+
+- Request: Perplexity-style citation chips (reference video) — inline
+  icon + domain/file chips in the answer, hover popover with the exact
+  quote and a `< n / N >` pager, cited sentence lit while the rest dims,
+  and a collapsible "N sources" footer with numbered rows.
+- Decision overriding the locked "no citations by default" rule (user
+  request is the override): document-answer prompt rule 3 now requires
+  inline `[n]` citations right after each claim. Page numbers and file
+  names stay out of the answer body unless the user asks. The Phase 7
+  citations QA test expectation was updated to the new wording.
+- Frontend renders pending loading chips (`[spinner] + shimmer`) while streaming before `sources` resolves, then swaps to resolved icon + domain/file chips (and keeps stray `[n]` markers without matching sources as literal text after streaming ends).
+- Full-context chat (`FULL_CONTEXT_CHAT=1`) no longer suppresses `sources` by default; `messages/handler.ts` filters emitted/saved `sources` to the cited `[n]` markers when matched, and falls back to all retrieved hits otherwise.
+- Web search (`WebSource`) includes optional `snippet` (`packages/shared`, `TavilyStrategy`, `MockSearchStrategy`) and `WEB_SEARCH_PROMPT` instructs inline `[n]` markers so web popovers show "Exact quote" + "Read post" when snippets are returned (Gemini grounding has URL/title only, so its popovers omit the quote badge).
+- No remote favicons (ui-spec section 6 kept): document icon or a local one-letter monogram stands in for the site glyph.
+- "Jump to passage" opens the document drawer with the snippet marked (matching exact, `...`/`…`-truncated, or whitespace-wrapped text) and scrolled into view; `/api/demo/session` returns the active demo document text so `/demo` highlights passages identically.
