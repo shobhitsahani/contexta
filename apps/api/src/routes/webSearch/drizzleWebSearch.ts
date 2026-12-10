@@ -56,6 +56,10 @@ export interface WebSearchDB {
   ): Promise<WebSearchMessageRow[]>;
   getDocumentTexts(chatId: string): Promise<string[]>;
   saveWebAnswer(input: SaveWebAnswerInput): Promise<void>;
+  getChat?(chatId: string): Promise<WebSearchChatRow | null>;
+  getLatestRecentMessages?(chatId: string, limit: number): Promise<WebSearchMessageRow[]>;
+  saveUserMessage?(input: { id: string; chatId: string; content: string }): Promise<void>;
+  updateChatTitleIfDefault?(chatId: string, title: string): Promise<void>;
 }
 
 function toRow(row: typeof messages.$inferSelect): WebSearchMessageRow {
@@ -199,6 +203,51 @@ export function createDrizzleWebSearchDB(db: Db): WebSearchDB {
         tokensOut: input.tokensOut,
         usedFreeBudget: input.keySource === 'server',
       });
+    },
+
+    async getChat(chatId) {
+      const rows = await db
+        .select({
+          id: chats.id,
+          userId: chats.userId,
+          title: chats.title,
+        })
+        .from(chats)
+        .where(eq(chats.id, chatId))
+        .limit(1);
+      return rows[0] ?? null;
+    },
+
+    async getLatestRecentMessages(chatId, limit) {
+      const rows = await db
+        .select()
+        .from(messages)
+        .where(eq(messages.chatId, chatId))
+        .orderBy(desc(messages.createdAt), desc(messages.id))
+        .limit(limit);
+      return rows.reverse().map(toRow);
+    },
+
+    async saveUserMessage(input) {
+      await db.insert(messages).values({
+        id: input.id,
+        chatId: input.chatId,
+        role: 'user',
+        kind: 'question',
+        content: input.content,
+        sources: null,
+        countedAsQuestion: false,
+        tokensIn: Math.ceil(input.content.length / 4),
+        tokensOut: 0,
+        usedFreeBudget: false,
+      });
+    },
+
+    async updateChatTitleIfDefault(chatId, title) {
+      await db
+        .update(chats)
+        .set({ title, updatedAt: new Date() })
+        .where(and(eq(chats.id, chatId), eq(chats.title, 'New chat')));
     },
   };
 }
