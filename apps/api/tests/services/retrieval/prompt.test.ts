@@ -40,7 +40,7 @@ describe("buildMessages", () => {
 
   it("builds system prompt with sources block and appends question", () => {
     const { system, messages } = buildMessages([hit()], history, "current question?");
-    expect(system).toContain("Do not mention page numbers or give citations unless the user asks.");
+    expect(system).toContain("Cite supporting claims inline with source numbers like [1]");
     expect(system).toContain("manual.pdf");
     expect(messages[messages.length - 1]).toEqual({
       role: "user",
