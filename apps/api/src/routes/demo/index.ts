@@ -6,7 +6,7 @@ import {
   sendMessageBodySchema,
   type MessageSource,
 } from '@contexta/shared';
-import type { Env } from '../../config/env.js';
+import { hasUsableFreeChatKey, type Env } from '../../config/env.js';
 import type { Db } from '../../db/client.js';
 import { AppError } from '../../lib/errors.js';
 import { getProvider, type LLMProvider } from '../../services/llm/index.js';
@@ -279,6 +279,11 @@ export function createDemoRouter(deps: DemoRouterDependencies): Router {
       const body = sendMessageBodySchema.parse(req.body ?? {});
       const document = await getDemoDocument(deps.db);
       const ip = req.ip ?? 'unknown';
+
+      // Demo runs only on the server key; fail before reserving a question.
+      if (!hasUsableFreeChatKey(deps.env)) {
+        throw AppError.serverBusy();
+      }
 
       reservation = await deps.quota.reserve({
         anonId: session.anonId,

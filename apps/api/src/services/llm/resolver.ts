@@ -7,7 +7,7 @@
  * caller reports no questions left, so the client gets the BYOK-required code.
  */
 
-import type { Env } from '../../config/env.js';
+import { hasUsableFreeChatKey, type Env } from '../../config/env.js';
 import type { Db } from '../../db/client.js';
 import { AppError } from '../../lib/errors.js';
 import { getActiveLlmKey, getLegacyProviderKey, type StoredLlmKey } from './keyStore.js';
@@ -84,8 +84,8 @@ export async function resolveChatCredentials(
   if (options.serverAvailable === false) {
     throw AppError.serverBusy();
   }
-  if (!env.FREE_CHAT_API_KEY) {
-    throw AppError.quotaExhausted();
+  if (!hasUsableFreeChatKey(env)) {
+    throw AppError.serverBusy();
   }
 
   return {

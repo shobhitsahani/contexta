@@ -14,7 +14,7 @@ import {
   type Citation,
 } from '@contexta/shared';
 
-import { getEnv } from '../../config/env.js';
+import { getEnv, hasUsableFreeChatKey } from '../../config/env.js';
 import { type Embedder } from '../../services/embedding/index.js';
 import {
   search,
@@ -258,6 +258,18 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
       if (used >= env.FREE_TOKEN_CAP) {
         res.status(402).json({
           error: { code: ErrorCode.KEY_REQUIRED, message: 'Free budget exhausted. Add your own API key.' },
+        });
+        return;
+      }
+      // Fail fast on a missing server key instead of sending an empty key to
+      // the provider, which surfaces as a misleading "your API key" error.
+      if (!hasUsableFreeChatKey(env)) {
+        res.status(503).json({
+          error: {
+            code: ErrorCode.SERVER_BUSY_TRY_BYOK,
+            message:
+              'The free service is not configured (missing server API key). Add your own API key in Settings or try again later.',
+          },
         });
         return;
       }
@@ -664,7 +676,17 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
         if (deps.quota && mapped.code === 'LLM_RATE_LIMITED') {
           await deps.quota.recordProviderRateLimit().catch(() => undefined);
         }
-        sendError(res, mapped.code, redactLlmError(mapped.message));
+        // A rejected server key is an operator problem, not the user's key:
+        // never report it as LLM_KEY_INVALID ("check your key in Settings").
+        if (keySource === 'server' && mapped.code === 'LLM_KEY_INVALID') {
+          sendError(
+            res,
+            'PROVIDER_UNAVAILABLE',
+            'The free service could not authenticate with its provider. Try again later or add your own API key in Settings.',
+          );
+        } else {
+          sendError(res, mapped.code, redactLlmError(mapped.message));
+        }
       }
     } finally {
       clearInterval(keepAliveTimer);

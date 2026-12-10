@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
+import express from "express";
 import { createMessagesRouter } from "../../src/routes/messages/index.js";
+import { setEnv } from "../../src/config/env.js";
 import { FakeEmbedder, FakeRetrievalDB, FakeLLMProviderForTest } from "../helpers.js";
 
 function deps(overrides: any = {}): any {
@@ -62,4 +64,42 @@ describe("messages router", () => {
     }
     expect(threw).toBeNull();
   });
+
+  it("POST /messages with no usable server key fails fast instead of calling the provider", async () => {
+    setEnv({ NODE_ENV: "development", LLM_MOCK: "0", FREE_CHAT_API_KEY: "" });
+    let providerCalled = false;
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      (req as any).userId = "u1";
+      next();
+    });
+    const router = createMessagesRouter(
+      deps({
+        getProviderFn: () => {
+          providerCalled = true;
+          return new FakeLLMProviderForTest(["should not be used"]);
+        },
+      }),
+    );
+    app.use("/chats/:id/messages", router);
+    const server = app.listen(0);
+    try {
+      const port = (server.address() as any).port;
+      const res = await fetch(`http://127.0.0.1:${port}/chats/c1/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: "summarise" }),
+      });
+      expect(res.status).toBe(503);
+      const body: any = await res.json();
+      expect(body.error.code).toBe("SERVER_BUSY_TRY_BYOK");
+      expect(providerCalled).toBe(false);
+    } finally {
+      server.closeAllConnections?.();
+      server.close();
+      (setEnv as any)(undefined);
+    }
+  });
+
 });
