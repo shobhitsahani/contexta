@@ -11,7 +11,7 @@ export interface DemoHistoryMessage {
 
 export interface DemoSession {
   anonId: string;
-  document?: { id: string; name: string };
+  document?: { id: string; name: string; pageCount?: number; text?: string };
   messages: DemoHistoryMessage[];
   demoQuestionsRemaining: number;
   demoQuestionsCap: number;
