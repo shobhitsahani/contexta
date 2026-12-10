@@ -34,6 +34,7 @@ import { type CitationSource } from "@/lib/citations";
 import { getMockReply } from "@/lib/mock-replies";
 import {
   answerTag,
+  extractWebSearchQuery,
   isWebAnswer,
   isWebSearchRequest,
 } from "@/lib/message-content";
@@ -759,47 +760,7 @@ export function Workspace() {
     [],
   );
 
-  const handleSendMessage = async (content: string) => {
-    if (streamingMessageId) return;
-
-    // Explicit typed web-search request ("search it on the web"): run the
-    // same search the NOT_IN_DOC button runs, against the latest answer that
-    // was not in the documents. Anything else keeps the normal chat flow.
-    if (isWebSearchRequest(content)) {
-      const list = messagesByChat[activeChatId] ?? [];
-      const target = [...list].reverse().find(
-        (entry) =>
-          entry.role === "assistant" &&
-          isPersistedUuid(entry.id) &&
-          !isWebAnswer(entry) &&
-          (answerTag(entry) === "NOT_IN_DOC" || answerTag(entry) === "PARTIAL") &&
-          !list.some(
-            (other) =>
-              other.kind === "web_answer" && other.parentMessageId === entry.id,
-          ),
-      );
-      if (target) {
-        const userMessage: Message = {
-          id: `msg-${Date.now()}-user`,
-          chatId: activeChatId,
-          role: "user",
-          content,
-          sources: [],
-          webSources: [],
-          tokensIn: Math.ceil(content.length / 4),
-          tokensOut: 0,
-          usedFreeBudget: false,
-          createdAt: new Date().toISOString(),
-        };
-        setMessagesByChat((prev) => ({
-          ...prev,
-          [activeChatId]: [...(prev[activeChatId] ?? []), userMessage],
-        }));
-        void handleWebSearch(target);
-        return;
-      }
-    }
-
+  const ensurePersistedChat = async (): Promise<string> => {
     let chatId = activeChatId;
     if (!activeChat) {
       chatId = createChat("New chat", attachedDocIds);
@@ -823,6 +784,64 @@ export function Workspace() {
         if (!chatId) chatId = createChat("New chat", attachedDocIds);
       }
     }
+    return chatId;
+  };
+
+  const handleSendMessage = async (content: string) => {
+    if (streamingMessageId) return;
+
+    // Explicit web-search request ("use the web", "search the web", ...):
+    // run web search immediately without waiting on the globe button click.
+    // Normal questions still never search the web automatically.
+    if (isWebSearchRequest(content)) {
+      const list = messagesByChat[activeChatId] ?? [];
+      const explicitQuery = extractWebSearchQuery(content);
+      if (!explicitQuery) {
+        const target = [...list].reverse().find(
+          (entry) =>
+            entry.role === "assistant" &&
+            isPersistedUuid(entry.id) &&
+            !isWebAnswer(entry) &&
+            (answerTag(entry) === "NOT_IN_DOC" || answerTag(entry) === "PARTIAL") &&
+            !list.some(
+              (other) =>
+                other.kind === "web_answer" && other.parentMessageId === entry.id,
+            ),
+        );
+        if (target) {
+          const userMessage: Message = {
+            id: `msg-${Date.now()}-user`,
+            chatId: activeChatId,
+            role: "user",
+            content,
+            sources: [],
+            webSources: [],
+            tokensIn: Math.ceil(content.length / 4),
+            tokensOut: 0,
+            usedFreeBudget: false,
+            createdAt: new Date().toISOString(),
+          };
+          setMessagesByChat((prev) => ({
+            ...prev,
+            [activeChatId]: [...(prev[activeChatId] ?? []), userMessage],
+          }));
+          void handleWebSearch(target);
+          return;
+        }
+        const prevUser = [...list].reverse().find((entry) => entry.role === "user");
+        if (!prevUser) {
+          toast.info('Ask a question to look up — e.g. "use the web to find..."');
+          return;
+        }
+        await handleDirectWebSearch(content, prevUser.content);
+        return;
+      }
+
+      await handleDirectWebSearch(content, explicitQuery);
+      return;
+    }
+
+    const chatId = await ensurePersistedChat();
 
     const userMessage: Message = {
       id: `msg-${Date.now()}-user`,
@@ -892,16 +911,20 @@ export function Workspace() {
   };
 
   // Web search --------------------------------------------------------
-  const handleWebSearch = async (message: Message) => {
-    if (!isPersistedUuid(message.id) || webSearchingId || streamingMessageId) return;
-    const chatId = activeChatId;
+  const streamWebCard = async (input: {
+    chatId: string;
+    parentMessageId: string;
+    insertAfterId?: string;
+    searchingId: string;
+    startStream: (opts: MessageSendOptions) => Promise<void>;
+  }) => {
     const assistantId = `msg-${Date.now()}-web`;
     const webMessage: Message = {
       id: assistantId,
-      chatId,
+      chatId: input.chatId,
       role: "assistant",
       kind: "web_answer",
-      parentMessageId: message.id,
+      parentMessageId: input.parentMessageId,
       content: "",
       sources: [],
       webSources: [],
@@ -912,33 +935,35 @@ export function Workspace() {
     };
 
     setMessagesByChat((prev) => {
-      const list = prev[chatId] ?? [];
-      const index = list.findIndex((entry) => entry.id === message.id);
+      const list = prev[input.chatId] ?? [];
+      const index = input.insertAfterId
+        ? list.findIndex((entry) => entry.id === input.insertAfterId)
+        : -1;
       const next = [...list];
       next.splice(index >= 0 ? index + 1 : next.length, 0, webMessage);
-      return { ...prev, [chatId]: next };
+      return { ...prev, [input.chatId]: next };
     });
 
-    setWebSearchingId(message.id);
+    setWebSearchingId(input.searchingId);
     setStreamingMessageId(assistantId);
     const controller = new AbortController();
     abortRef.current = controller;
 
-    await messagesApi.webSearch(message.id, {
+    await input.startStream({
       signal: controller.signal,
       onEvent: (event) => {
         if (event.type === "delta") {
-          patchMessage(chatId, assistantId, (entry) => ({
+          patchMessage(input.chatId, assistantId, (entry) => ({
             ...entry,
             content: entry.content + event.delta,
           }));
         } else if (event.type === "web_sources") {
-          patchMessage(chatId, assistantId, (entry) => ({
+          patchMessage(input.chatId, assistantId, (entry) => ({
             ...entry,
             webSources: event.items,
           }));
         } else if (event.type === "usage") {
-          patchMessage(chatId, assistantId, (entry) => ({
+          patchMessage(input.chatId, assistantId, (entry) => ({
             ...entry,
             tokensIn: event.tokensIn,
             tokensOut: event.tokensOut,
@@ -946,7 +971,7 @@ export function Workspace() {
           refreshUsage();
         } else if (event.type === "done") {
           if (event.messageId) {
-            patchMessage(chatId, assistantId, (entry) => ({
+            patchMessage(input.chatId, assistantId, (entry) => ({
               ...entry,
               id: event.messageId as string,
             }));
@@ -958,7 +983,7 @@ export function Workspace() {
           const text = messageForCode(event.code, event.message);
           setMessagesByChat((prev) => ({
             ...prev,
-            [chatId]: (prev[chatId] ?? []).filter(
+            [input.chatId]: (prev[input.chatId] ?? []).filter(
               (entry) => !(entry.id === assistantId && !entry.content),
             ),
           }));
@@ -976,7 +1001,7 @@ export function Workspace() {
         if (controller.signal.aborted) return;
         setMessagesByChat((prev) => ({
           ...prev,
-          [chatId]: (prev[chatId] ?? []).filter(
+          [input.chatId]: (prev[input.chatId] ?? []).filter(
             (entry) => !(entry.id === assistantId && !entry.content),
           ),
         }));
@@ -990,6 +1015,52 @@ export function Workspace() {
         }
         finishStream();
       },
+    });
+  };
+
+  const handleWebSearch = async (message: Message) => {
+    if (!isPersistedUuid(message.id) || webSearchingId || streamingMessageId) return;
+    await streamWebCard({
+      chatId: activeChatId,
+      parentMessageId: message.id,
+      insertAfterId: message.id,
+      searchingId: message.id,
+      startStream: (opts) => messagesApi.webSearch(message.id, opts),
+    });
+  };
+
+  const handleDirectWebSearch = async (content: string, query: string) => {
+    if (webSearchingId || streamingMessageId) return;
+    const chatId = await ensurePersistedChat();
+    const userMsgId = `msg-${Date.now()}-user`;
+    const userMessage: Message = {
+      id: userMsgId,
+      chatId,
+      role: "user",
+      content,
+      sources: [],
+      webSources: [],
+      tokensIn: Math.ceil(content.length / 4),
+      tokensOut: 0,
+      usedFreeBudget: false,
+      createdAt: new Date().toISOString(),
+    };
+    setMessagesByChat((prev) => ({
+      ...prev,
+      [chatId]: [...(prev[chatId] ?? []), userMessage],
+    }));
+
+    if (!isPersistedUuid(chatId)) {
+      toast.error("Sign in with an active workspace to search the web.");
+      return;
+    }
+
+    await streamWebCard({
+      chatId,
+      parentMessageId: userMsgId,
+      searchingId: userMsgId,
+      startStream: (opts) =>
+        messagesApi.chatWebSearch(chatId, { content, query }, opts),
     });
   };
 
@@ -1159,7 +1230,7 @@ export function Workspace() {
             onRemoveFile={handleRemovePending}
             files={pendingFiles}
             streaming={Boolean(streamingMessageId)}
-            disabled={Boolean(streamingMessageId) || keyBlocked}
+            disabled={keyBlocked}
             blockedReason={blockedReason}
             hasReadyDocument={hasReadyDocument}
             canAttach={attachedDocs.length < documentsLimit && !keyBlocked}
