@@ -14,7 +14,7 @@ function VerifyEmailRedirect() {
   }, [params]);
   return (
     <p className="text-[14px] text-[var(--text-secondary)]">
-      Taking you to email verification…
+      Taking you to email verification...
     </p>
   );
 }

@@ -44,7 +44,7 @@ export function QuotaChip({ hasOwnKey, remaining, onAddKey }: QuotaChipProps) {
       )}
     >
       {low && <AlertCircle className="h-3 w-3" aria-hidden="true" />}
-      <span className="tabular-nums">
+      <span>
         {remaining == null
           ? "Free questions apply"
           : `${remaining} free ${remaining === 1 ? "question" : "questions"} left`}

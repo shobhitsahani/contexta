@@ -34,7 +34,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          "inline-flex items-center justify-center whitespace-nowrap transition-[background-color,color,border-color,transform,opacity] duration-150 ease-smooth active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45",
+          "inline-flex select-none items-center justify-center whitespace-nowrap transition-[background-color,color,border-color,transform,opacity] duration-150 ease-smooth active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45",
           variants[variant],
           sizes[size],
           className,

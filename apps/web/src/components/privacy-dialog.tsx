@@ -81,7 +81,7 @@ export function PrivacyDialog({ open, onOpenChange, onAccepted }: PrivacyDialogP
 
         <div className="mt-4 space-y-4">
           <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-secondary)]/50 p-4 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
-            {text || "Loading the privacy notice…"}
+            {text || "Loading the privacy notice..."}
           </div>
 
           <label className="flex cursor-pointer items-start gap-2.5 text-[13.5px] text-[var(--text-primary)]">
@@ -108,7 +108,7 @@ export function PrivacyDialog({ open, onOpenChange, onAccepted }: PrivacyDialogP
               Cancel
             </Button>
             <Button onClick={handleAccept} disabled={!checked || saving}>
-              {saving ? "Saving…" : "I understand"}
+              {saving ? "Saving..." : "I understand"}
             </Button>
           </div>
         </div>

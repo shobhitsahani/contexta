@@ -167,13 +167,13 @@
     background-color: var(--bg);
     color: var(--text);
     font-feature-settings: "rlig" 1, "calt" 1;
-    font-size: 0.9375rem;
+    font-size: 15px;
     line-height: 1.65;
   }
 
   @media (max-width: 639px) {
     body {
-      font-size: 1rem;
+      font-size: 16px;
     }
   }
 
@@ -281,13 +281,13 @@
 
   /* ------ Markdown ------------------------------------------------ */
   .message-markdown {
-    font-size: 0.9375rem;
+    font-size: 15px;
     line-height: 1.65;
     overflow-wrap: anywhere;
   }
   @media (max-width: 639px) {
     .message-markdown {
-      font-size: 1rem;
+      font-size: 16px;
     }
   }
   .message-markdown > * + * {
@@ -304,18 +304,17 @@
     margin-top: 1.4em;
   }
   .message-markdown h1 {
-    font-size: 1.25rem;
+    font-size: 20px;
   }
   .message-markdown h2 {
-    font-size: 1.125rem;
+    font-size: 18px;
   }
   .message-markdown h3,
   .message-markdown h4 {
-    font-size: 1rem;
+    font-size: 16px;
   }
   .message-markdown p {
     margin: 0;
-    text-wrap: pretty;
   }
   .message-markdown strong {
     font-weight: 600;
@@ -340,7 +339,6 @@
   .message-markdown a {
     color: var(--accent-text);
     text-decoration: underline;
-    text-underline-position: from-font;
     text-underline-offset: 2px;
     text-decoration-thickness: 1px;
   }
@@ -372,7 +370,7 @@
     border-collapse: collapse;
     display: block;
     overflow-x: auto;
-    font-size: 0.875rem;
+    font-size: 14px;
   }
   .message-markdown th,
   .message-markdown td {

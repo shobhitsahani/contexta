@@ -87,7 +87,7 @@ export function TopBar({
                 setValue(title);
               }
             }}
-            className="w-full max-w-[420px] rounded-[8px] border border-[var(--accent)] bg-[var(--surface)] px-2 py-1 text-base font-semibold text-[var(--text)] outline-none sm:text-sm"
+            className="w-full max-w-[420px] rounded-[8px] border border-[var(--accent)] bg-[var(--surface)] px-2 py-1 text-[14px] font-semibold text-[var(--text)] outline-none"
           />
         ) : (
           <button

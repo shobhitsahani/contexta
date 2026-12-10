@@ -192,7 +192,7 @@ export function Composer({
             onPaste={handlePaste}
             placeholder={blockedReason ? "Add your own key to keep going" : placeholder}
             disabled={disabled || blockedReason != null}
-            className="max-h-[192px] min-h-[36px] flex-1 resize-none bg-transparent px-1 py-2 text-base leading-6 sm:text-[15px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed"
+            className="max-h-[192px] min-h-[36px] flex-1 resize-none bg-transparent px-1 py-2 text-[15px] leading-6 text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed"
           />
 
           {streaming ? (
