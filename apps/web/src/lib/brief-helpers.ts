@@ -1,7 +1,23 @@
 import { type Document } from "@contexta/shared";
-import { type BriefData } from "@/components/brief-panel";
 import { type DocumentSummary } from "@/lib/types";
 import { getLocalDocumentChunks, isReadableText } from "@/lib/local-doc-index";
+
+/** Brief shape built from a document + optional server summary. */
+export interface BriefData {
+  title: string;
+  summary: string;
+  keyPoints: string[];
+  keyEntities: string[];
+  sections?: Array<{
+    title: string;
+    pageStart?: number | null;
+    pageEnd?: number | null;
+    summary: string;
+  }>;
+  fileName: string;
+  sizeBytes?: number | null;
+  pageCount?: number | null;
+}
 
 export function buildBriefFromDocument(
   doc: Document,

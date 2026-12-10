@@ -1,8 +1,8 @@
 import { type Document, type DocumentStatus } from "@contexta/shared";
-import { type AnalyzingStep } from "@/components/analyzing-card";
-import { type BriefData } from "@/components/brief-panel";
 import { documentsApi } from "@/lib/api";
-import { buildBriefFromDocument } from "@/lib/brief-helpers";
+import { buildBriefFromDocument, type BriefData } from "@/lib/brief-helpers";
+
+export type AnalyzingStep = "uploading" | "reading" | "analyzing";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

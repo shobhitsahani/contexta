@@ -15,6 +15,7 @@ coverage/
 .pglite-data/
 eval/private/
 *.tsbuildinfo
+apps/api/uploads/
 
 # Local tooling / generated artifacts
 .codegraph/
