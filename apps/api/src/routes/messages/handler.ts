@@ -404,7 +404,6 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
     try {
       let hits: SearchHit[] = [];
       let summaryContext: string | undefined;
-      let sourcesSuppressed = false;
       const sources: Citation[] = [];
 
       // Full-text hits from stored pages; also the fallback when embedding
@@ -513,11 +512,6 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
           if (complete && pageHits.length > 0) {
             usedFullContext = true;
             hits = pageHits;
-            // Full-context answers cite only when the user asks for it.
-            if (!/\b(cite|citation|sources?|references?|pages?)\b/i.test(content)) {
-              sources.length = 0;
-              sourcesSuppressed = true;
-            }
           }
         }
 
@@ -531,8 +525,8 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
         }
       }
 
-      // If chunk retrieval returned hits, populate sources
-      if (hits.length > 0 && !sourcesSuppressed) {
+      // Populate sources matching the 1-based [n] indices in buildSourcesBlock(hits)
+      if (hits.length > 0) {
         for (let i = 0; i < hits.length; i++) {
           const hit = hits[i];
           sources.push({
@@ -558,37 +552,43 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
       let fullResponse = '';
       let tokensIn = 0;
       let tokensOut = 0;
-      let statusBuffer = '';
-      let statusResolved = false;
-      let statusTag: 'ANSWERED' | 'PARTIAL' | 'NOT_IN_DOC' = 'ANSWERED';
+      const statusState: {
+        buffer: string;
+        resolved: boolean;
+        tag: 'ANSWERED' | 'PARTIAL' | 'NOT_IN_DOC';
+      } = {
+        buffer: '',
+        resolved: false,
+        tag: 'ANSWERED',
+      };
 
       const consumeText = (text: string): void => {
         fullResponse += text;
-        if (statusResolved) {
+        if (statusState.resolved) {
           sendDelta(res, text);
           return;
         }
-        statusBuffer += text;
-        const newline = statusBuffer.indexOf('\n');
+        statusState.buffer += text;
+        const newline = statusState.buffer.indexOf('\n');
         // Wait for the line, but do not buffer forever if the model ignored it.
-        if (newline === -1 && statusBuffer.length < 200) return;
+        if (newline === -1 && statusState.buffer.length < 200) return;
         const firstLine =
-          newline === -1 ? statusBuffer : statusBuffer.slice(0, newline);
+          newline === -1 ? statusState.buffer : statusState.buffer.slice(0, newline);
         const parsed = parseStatusLine(firstLine);
-        statusTag = parsed.tag;
-        statusResolved = true;
-        sendStatus(res, statusTag);
+        statusState.tag = parsed.tag;
+        statusState.resolved = true;
+        sendStatus(res, statusState.tag);
         if (newline === -1) {
-          sendDelta(res, statusBuffer);
+          sendDelta(res, statusState.buffer);
         } else {
-          const rest = statusBuffer.slice(newline + 1).replace(/^\r?\n/, '');
+          const rest = statusState.buffer.slice(newline + 1).replace(/^\r?\n/, '');
           if (!parsed.valid) {
             sendDelta(res, `${firstLine}\n${rest}`);
           } else if (rest) {
             sendDelta(res, rest);
           }
         }
-        statusBuffer = '';
+        statusState.buffer = '';
       };
 
       for await (const chunk of provider.stream({
@@ -608,33 +608,47 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
         }
       }
 
-      if (!statusResolved) {
+      if (!statusState.resolved) {
         // Stream ended without a newline (or without any text).
         sendStatus(res, 'ANSWERED');
-        if (statusBuffer) {
-          sendDelta(res, statusBuffer);
-          statusBuffer = '';
+        if (statusState.buffer) {
+          sendDelta(res, statusState.buffer);
+          statusState.buffer = '';
         }
       }
 
+      // Keep only cited sources when the response contains valid [n] markers;
+      // drop sources completely on NOT_IN_DOC.
+      const citedNs = new Set(
+        [...fullResponse.matchAll(/\[(\d+)\]/g)].map((m) => Number.parseInt(m[1]!, 10)),
+      );
+      const matchedSources =
+        citedNs.size > 0 ? sources.filter((source) => citedNs.has(source.n)) : [];
+      const emittedSources =
+        statusState.tag === 'NOT_IN_DOC'
+          ? []
+          : matchedSources.length > 0
+            ? matchedSources
+            : sources;
+
       // Send events
-      if (sources.length > 0) {
-        sendSources(res, sources);
+      if (emittedSources.length > 0) {
+        sendSources(res, emittedSources);
       }
       sendUsage(res, tokensIn, tokensOut);
 
       // 13. Save assistant message
       const assistantMsgId = uuid();
-      const kind = statusTag === 'ANSWERED' ? 'doc_answer' : 'not_in_doc';
+      const kind = statusState.tag === 'ANSWERED' ? 'doc_answer' : 'not_in_doc';
       await deps.messagesDB.saveMessage({
         id: assistantMsgId,
         chatId,
         role: 'assistant',
         kind,
-        statusTag,
+        statusTag: statusState.tag,
         parentMessageId: userMsgId,
         content: fullResponse,
-        sources: sources.length > 0 ? sources : null,
+        sources: emittedSources.length > 0 ? emittedSources : null,
         provider: providerId,
         model,
         keySource,
@@ -669,7 +683,7 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
       sendDone(res, {
         messageId: assistantMsgId,
         freeQuestionsRemaining: quotaStatus?.freeQuestionsRemaining,
-        offerWebSearch: statusTag !== 'ANSWERED',
+        offerWebSearch: statusState.tag !== 'ANSWERED',
       });
 
       if (deps.onAnswerComplete) {
