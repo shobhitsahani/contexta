@@ -13,6 +13,7 @@ import { ChatMessage } from "@/components/chat/chat-message";
 import { Composer } from "@/components/chat/composer";
 import { DocumentTextDrawer } from "@/components/documents/document-text-drawer";
 import { type CitationSource } from "@/lib/citations";
+import { isWebSearchRequest } from "@/lib/message-content";
 
 const WELCOME_TEXT =
   "Welcome to the Contexta demo. I have a sample employee handbook attached. Ask about vacation carryover, expenses or benefits to see a grounded answer.";
@@ -259,6 +260,24 @@ export default function DemoPage() {
     setMessages((prev) =>
       options.appendUser === false ? [...prev, assistant] : [...prev, userMessage, assistant],
     );
+
+    if (isWebSearchRequest(content)) {
+      setMessages((prev) =>
+        prev.map((message) =>
+          message.id === assistantId
+            ? {
+                ...message,
+                statusTag: "NOT_IN_DOC",
+                kind: "not_in_doc",
+                content:
+                  "STATUS: NOT_IN_DOC\n\nWeb search isn’t enabled in the demo. Sign up to upload your own documents and search the web.",
+              }
+            : message,
+        ),
+      );
+      return;
+    }
+
     setStreamingMessageId(assistantId);
 
     if (!serverMode) {
@@ -419,7 +438,7 @@ export default function DemoPage() {
           onRemoveFile={() => {}}
           files={[]}
           streaming={Boolean(streamingMessageId)}
-          disabled={Boolean(streamingMessageId) || (serverMode === true && limitReached)}
+          disabled={serverMode === true && limitReached}
           blockedReason={
             serverMode === true && limitReached
               ? "Demo limit reached. Sign up to keep going."
