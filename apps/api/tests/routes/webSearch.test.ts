@@ -9,7 +9,10 @@ import type {
   WebSearchMessageRow,
   SaveWebAnswerInput,
 } from '../../src/routes/webSearch/drizzleWebSearch.js';
-import { createWebSearchRouter } from '../../src/routes/webSearch/handler.js';
+import {
+  createChatWebSearchRouter,
+  createWebSearchRouter,
+} from '../../src/routes/webSearch/handler.js';
 import type { WebSearchStrategy } from '../../src/services/search/index.js';
 
 const USER_ID = 'user-1';
@@ -39,12 +42,16 @@ function makeDb() {
   const state: {
     message: WebSearchMessageRow;
     chatUserId: string;
+    chatTitle: string;
     saved: SaveWebAnswerInput | null;
+    savedUsers: Array<{ id: string; chatId: string; content: string }>;
     question: WebSearchMessageRow;
   } = {
     message: message(),
     chatUserId: USER_ID,
+    chatTitle: 'New chat',
     saved: null,
+    savedUsers: [],
     question: message({
       id: QUESTION_ID,
       role: 'user',
@@ -60,7 +67,7 @@ function makeDb() {
       if (messageId !== state.message.id) return null;
       return {
         message: state.message,
-        chat: { id: CHAT_ID, userId: state.chatUserId, title: 'Test' },
+        chat: { id: CHAT_ID, userId: state.chatUserId, title: state.chatTitle },
       };
     },
     async getMessage(messageId) {
@@ -88,6 +95,19 @@ function makeDb() {
     },
     async saveWebAnswer(input) {
       state.saved = input;
+    },
+    async getChat(chatId) {
+      if (chatId !== CHAT_ID) return null;
+      return { id: CHAT_ID, userId: state.chatUserId, title: state.chatTitle };
+    },
+    async getLatestRecentMessages() {
+      return [];
+    },
+    async saveUserMessage(input) {
+      state.savedUsers.push(input);
+    },
+    async updateChatTitleIfDefault(_chatId, title) {
+      if (state.chatTitle === 'New chat') state.chatTitle = title;
     },
   };
 
@@ -160,21 +180,20 @@ function createApp(options: {
     };
     next();
   });
-  app.use(
-    '/api/messages',
-    createWebSearchRouter({
-      db: options.db,
-      quota: options.quota,
-      resolveCredentials: async () => ({
-        provider: 'gemini',
-        model: 'gemini-2.5-flash',
-        apiKey: 'server-key',
-        keySource: 'server',
-      }),
-      getProvider: () => ({}) as LLMProvider,
-      createStrategy: () => options.strategy,
+  const deps = {
+    db: options.db,
+    quota: options.quota,
+    resolveCredentials: async () => ({
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      apiKey: 'server-key',
+      keySource: 'server' as const,
     }),
-  );
+    getProvider: () => ({}) as LLMProvider,
+    createStrategy: () => options.strategy,
+  };
+  app.use('/api/messages', createWebSearchRouter(deps));
+  app.use('/api/chats', createChatWebSearchRouter(deps));
   return app;
 }
 
@@ -320,5 +339,59 @@ describe('POST /messages/:id/web-search', () => {
       .send({});
     expect(res.status).toBe(402);
     expect(res.body.error.code).toBe('QUOTA_EXHAUSTED_BYOK_REQUIRED');
+  });
+});
+
+describe('POST /chats/:id/web-search', () => {
+  let dbState: ReturnType<typeof makeDb>;
+
+  beforeEach(() => {
+    dbState = makeDb();
+  });
+
+  it('runs web search directly without waiting on a not_in_doc button click', async () => {
+    const { quota, reserve, commit, refund } = makeQuota();
+    const strategy = makeStrategy([
+      { text: 'Direct answer from web [1].' },
+      { usage: { in: 80, out: 15 } },
+      { sources: [{ title: 'Source', url: 'https://example.com/direct' }] },
+    ]);
+    const app = createApp({ db: dbState.db, quota, strategy });
+
+    const res = await request(app)
+      .post(`/api/chats/${CHAT_ID}/web-search`)
+      .send({ content: 'what is React 19? use the web', query: 'what is React 19?' });
+
+    expect(res.status).toBe(200);
+    const events = parseEvents(res.text);
+    expect(events.find((e) => e.event === 'delta')?.data.delta).toContain('Direct answer');
+    expect(events.find((e) => e.event === 'web_sources')?.data.items).toEqual([
+      { title: 'Source', url: 'https://example.com/direct' },
+    ]);
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(refund).not.toHaveBeenCalled();
+    expect(dbState.state.savedUsers).toHaveLength(1);
+    expect(dbState.state.savedUsers[0]?.content).toBe('what is React 19? use the web');
+    expect(dbState.state.saved?.parentMessageId).toBe(dbState.state.savedUsers[0]?.id);
+    expect(dbState.state.chatTitle).toBe('what is React 19?');
+  });
+
+  it('hides another user chat behind 404 and does not charge quota', async () => {
+    dbState.state.chatUserId = 'someone-else';
+    const { quota, reserve } = makeQuota();
+    const app = createApp({
+      db: dbState.db,
+      quota,
+      strategy: makeStrategy([{ text: 'nope' }]),
+    });
+
+    const res = await request(app)
+      .post(`/api/chats/${CHAT_ID}/web-search`)
+      .send({ content: 'use the web' });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+    expect(reserve).not.toHaveBeenCalled();
   });
 });
