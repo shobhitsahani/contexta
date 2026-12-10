@@ -38,3 +38,22 @@ export function answerText(content: string): string {
 export function isWebAnswer(message: { kind?: string | null }): boolean {
   return message.kind === "web_answer";
 }
+
+/**
+ * True when the user explicitly asks for a web search in their own words
+ * ("search it on the web", "google this online", ...). Typing the request is
+ * the click-equivalent: the workspace runs the same web search the
+ * NOT_IN_DOC "Search the web?" button runs, and nothing else changes.
+ */
+export function isWebSearchRequest(content: string): boolean {
+  const text = content.trim().toLowerCase();
+  if (!text) return false;
+  return (
+    /\bweb search\b/.test(text) ||
+    /\bsearch\b[^?.!]{0,40}\b(web|online|internet|google)\b/.test(text) ||
+    /\bgoogle\s+(it|this|that)\b/.test(text) ||
+    /\b(google|look|check)\b[^?.!]{0,30}\b(it|this|that)\b[^?.!]{0,24}\b(online|internet|web)\b/.test(
+      text,
+    )
+  );
+}

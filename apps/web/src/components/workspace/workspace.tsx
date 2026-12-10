@@ -32,6 +32,11 @@ import { ServerBusyBanner } from "@/components/banners";
 import { TopBar } from "@/components/workspace/top-bar";
 import { getMockReply } from "@/lib/mock-replies";
 import {
+  answerTag,
+  isWebAnswer,
+  isWebSearchRequest,
+} from "@/lib/message-content";
+import {
   classifyUploadError,
   isPersistedUuid,
   pollDocumentUntilDone,
@@ -748,6 +753,44 @@ export function Workspace() {
   const handleSendMessage = async (content: string) => {
     if (streamingMessageId) return;
 
+    // Explicit typed web-search request ("search it on the web"): run the
+    // same search the NOT_IN_DOC button runs, against the latest answer that
+    // was not in the documents. Anything else keeps the normal chat flow.
+    if (isWebSearchRequest(content)) {
+      const list = messagesByChat[activeChatId] ?? [];
+      const target = [...list].reverse().find(
+        (entry) =>
+          entry.role === "assistant" &&
+          isPersistedUuid(entry.id) &&
+          !isWebAnswer(entry) &&
+          (answerTag(entry) === "NOT_IN_DOC" || answerTag(entry) === "PARTIAL") &&
+          !list.some(
+            (other) =>
+              other.kind === "web_answer" && other.parentMessageId === entry.id,
+          ),
+      );
+      if (target) {
+        const userMessage: Message = {
+          id: `msg-${Date.now()}-user`,
+          chatId: activeChatId,
+          role: "user",
+          content,
+          sources: [],
+          webSources: [],
+          tokensIn: Math.ceil(content.length / 4),
+          tokensOut: 0,
+          usedFreeBudget: false,
+          createdAt: new Date().toISOString(),
+        };
+        setMessagesByChat((prev) => ({
+          ...prev,
+          [activeChatId]: [...(prev[activeChatId] ?? []), userMessage],
+        }));
+        void handleWebSearch(target);
+        return;
+      }
+    }
+
     let chatId = activeChatId;
     if (!activeChat) {
       chatId = createChat("New chat", attachedDocIds);
@@ -950,7 +993,8 @@ export function Workspace() {
   const scrollToBottom = React.useCallback((smooth: boolean) => {
     const el = scrollRef.current;
     if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth && !reduceMotion ? "smooth" : "auto" });
     stickToBottomRef.current = true;
     setShowScrollButton(false);
   }, []);
@@ -1025,9 +1069,7 @@ export function Workspace() {
         onToggleDocuments={() => setDocumentsPanelOpen((value) => !value)}
       />
 
-      {serverBusy && (
-        <ServerBusyBanner onAddKey={() => setOutOfQuestionsOpen(true)} />
-      )}
+      <ServerBusyBanner active={serverBusy} onAddKey={() => setOutOfQuestionsOpen(true)} />
 
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
@@ -1037,7 +1079,8 @@ export function Workspace() {
         >
           <div className="mx-auto flex min-h-full w-full max-w-message flex-col px-4 py-6 sm:px-0">
             {historyLoading && messages.length === 0 ? (
-              <div className="space-y-7 py-2" aria-label="Loading conversation">
+              <div className="space-y-7 py-2" role="status">
+                <span className="sr-only">Loading conversation</span>
                 <MessageSkeleton />
                 <MessageSkeleton />
                 <MessageSkeleton />
@@ -1090,14 +1133,14 @@ export function Workspace() {
         )}
 
         <div className="shrink-0 pb-[max(14px,env(safe-area-inset-bottom))]">
-          {waking && (
-            <p
-              role="status"
-              className="mb-2 text-center text-[12px] text-[var(--text-muted)]"
-            >
-              Waking things up…
-            </p>
-          )}
+          <p
+            role="status"
+            className={
+              waking ? "mb-2 text-center text-[12px] text-[var(--text-muted)]" : "sr-only"
+            }
+          >
+            {waking ? "Waking things up…" : ""}
+          </p>
           <Composer
             onSend={(content) => void handleSendMessage(content)}
             onStop={handleStop}
@@ -1154,6 +1197,7 @@ export function Workspace() {
 
       <input
         ref={uploadInputRef}
+        tabIndex={-1}
         type="file"
         accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
         multiple
