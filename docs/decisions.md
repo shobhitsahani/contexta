@@ -283,4 +283,15 @@ user-visible gain. The deviations above are product-level choices already record
 - Settings has four tabs: Account, Appearance, API key, Data. API-key dialog keeps the
   existing `ApiKeyForm` (Test + Save) inside the new shell.
 - Old unused components were left in place rather than deleted; every routed page renders
-  the new UI.
+  the new UI. **Follow-up (same day):** the legacy components only reachable from the
+  unlinked `/prototype` route (`message-list`, `message-bubble`, `markdown-renderer`,
+  `chat-input`, `analyzing-card`, `source-panel`, `brief-panel`, `drop-zone`), the dead
+  `settings-dialog`/`byok-key-form`, and unused `ui/{card,form,separator,segmented-control}`
+  were deleted along with `/prototype`. The two types live code borrowed from them moved:
+  `BriefData` → `lib/brief-helpers.ts`, `AnalyzingStep` → `lib/document-flow.ts`.
+- API test flake fix: `createTestDatabase` booted a fresh PGlite (~2.2s WASM startup) per
+  test; under 68 parallel fork workers this blew the 30s hook timeout sporadically. It now
+  keeps one migrated PGlite per test process and truncates all tables between tests
+  (returned `client` is a proxy whose `close()` resets instead of closing). Full API suite:
+  524/524 in ~53s (was ~138s with timeouts).
+- `apps/api/uploads/` (local-storage runtime files) is gitignored.
