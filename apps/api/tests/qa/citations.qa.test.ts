@@ -105,7 +105,8 @@ describe("QA: Citation Correctness and Source Attribution (Plan 2, 7, 14.5)", ()
 
     it("verifies citation formatting rules in system prompt", () => {
       const { system } = buildMessages([makeSearchHit(0)], [], "What is Contexta?");
-      expect(system).toContain("Do not mention page numbers or give citations unless the user asks.");
+      expect(system).toContain("placed right after the claim");
+      expect(system).toContain("Do not write page numbers or file names in the answer unless the user asks.");
     });
   });
 });
