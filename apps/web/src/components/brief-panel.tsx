@@ -273,7 +273,7 @@ export function BriefPanel({
                   variant="ghost"
                   size="sm"
                   onClick={onRemoveFile}
-                  className="text-[var(--danger)] hover:bg-[var(--danger)]/10"
+                  className="text-[var(--danger-text)] hover:bg-[var(--danger)]/10"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                   <span>Remove</span>

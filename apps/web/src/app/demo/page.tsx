@@ -2,61 +2,43 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { type Message, type Source } from "@contexta/shared";
-import { MessageList } from "@/components/message-list";
-import { ChatInput } from "@/components/chat-input";
-import { SourcePanel } from "@/components/source-panel";
-import { BriefPanel, type BriefData } from "@/components/brief-panel";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { SegmentedControl } from "@/components/ui/segmented-control";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, FileText, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { demoApi, type DemoHistoryMessage } from "@/lib/api";
+import { type Message, type MessageSource } from "@contexta/shared";
+import { demoApi, type DemoSession } from "@/lib/api";
+import { Brand } from "@/components/brand";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { DemoBanner } from "@/components/banners";
+import { ChatMessage } from "@/components/chat/chat-message";
+import { Composer } from "@/components/chat/composer";
 
 const WELCOME_TEXT =
-  "Welcome to the **Contexta Live Demo**. I've prepared a brief for the sample employee handbook—ask any policy question below to see grounded answers with clickable citations.";
+  "Welcome to the Contexta demo. I have a sample employee handbook attached. Ask about vacation carryover, expenses or benefits to see a grounded answer.";
 
-const DEMO_BRIEF: BriefData = {
-  title: "Sample Employee Handbook",
-  summary:
-    "Company policy guide detailing annual PTO accrual, vacation carryover limits, and business expense reimbursement procedures.",
-  keyPoints: [
-    "Eligible full-time employees may carry over up to 5 unused vacation days into the next year.",
-    "Carryover requests must be submitted at least two weeks prior to December 31.",
-    "Business expenses require itemized receipts above $25 and submission within 30 days.",
-  ],
-  keyEntities: ["5-Day Cap", "December 15", "HR Portal", "30-Day Window"],
-  fileName: "Sample employee handbook.pdf",
-  sizeBytes: 412_000,
-  pageCount: 12,
-};
-
-const DEMO_SOURCES: Source[] = [
+const DEMO_SOURCES: MessageSource[] = [
   {
     n: 1,
-    documentId: "demo-doc-1",
+    documentId: "00000000-0000-4000-8000-000000000001",
     fileName: "Sample employee handbook.pdf",
     page: 4,
     snippet:
-      "Section 4.2: Eligible employees may carry over up to 5 unused vacation days into the next calendar year. Any unused vacation days above this limit are forfeited without payout.",
+      "Section 3.2: Employees may carry over up to five unused vacation days into the next calendar year.",
   },
   {
     n: 2,
-    documentId: "demo-doc-1",
+    documentId: "00000000-0000-4000-8000-000000000001",
     fileName: "Sample employee handbook.pdf",
     page: 5,
     snippet:
-      "Section 4.3: Carryover requests must be submitted through the HR portal at least two weeks before the calendar year-end (December 15 deadline).",
+      "Section 3.4: Carryover requests must be submitted in the HR portal by December 15.",
   },
   {
     n: 3,
-    documentId: "demo-doc-1",
+    documentId: "00000000-0000-4000-8000-000000000001",
     fileName: "Sample employee handbook.pdf",
     page: 8,
     snippet:
-      "Section 6.1: Travel and business expenses must be submitted within 30 days accompanied by itemized receipts for reimbursement.",
+      "Section 6.1: Expense claims must be submitted within 30 days with itemized receipts.",
   },
 ];
 
@@ -65,26 +47,35 @@ const SAMPLE_PROMPTS = [
   "What is the policy on expense reimbursements?",
 ];
 
-function getDemoReply(text: string): { content: string; sources: Source[] } {
+function getDemoReply(text: string): { content: string; sources: MessageSource[] } {
   const lower = text.toLowerCase();
-  if (lower.includes("vacation") || lower.includes("carryover") || lower.includes("pto") || lower.includes("leave")) {
+  if (
+    lower.includes("vacation") ||
+    lower.includes("carryover") ||
+    lower.includes("pto") ||
+    lower.includes("leave")
+  ) {
     return {
       content:
-        "### Vacation Carryover Policy\n\nEligible employees may carry over a maximum of **5 unused vacation days** into the following calendar year [1].\n\n- Unused days beyond the 5-day cap are forfeited without payout [1].\n- Requests must be submitted via the HR portal at least **two weeks before year-end** (December 15) [2].",
-      sources: [DEMO_SOURCES[0], DEMO_SOURCES[1]],
+        "Eligible employees may carry over a maximum of **5 unused vacation days** into the following calendar year.\n\n- Unused days beyond the 5-day cap are forfeited without payout.\n- Requests must be submitted through the HR portal by **December 15**.",
+      sources: [DEMO_SOURCES[0]!, DEMO_SOURCES[1]!],
     };
   }
-  if (lower.includes("expense") || lower.includes("travel") || lower.includes("reimburse")) {
+  if (
+    lower.includes("expense") ||
+    lower.includes("travel") ||
+    lower.includes("reimburse")
+  ) {
     return {
       content:
-        "### Expense Reimbursement Rules\n\nAll business-related expenses must comply with Section 6:\n- Claims must be submitted within **30 days** [3].\n- Itemized receipts are required for transactions above $25 [3].",
-      sources: [DEMO_SOURCES[2]],
+        "All business expenses must follow Section 6 of the handbook:\n\n- Claims must be submitted within **30 days**.\n- Itemized receipts are required for transactions above $25.",
+      sources: [DEMO_SOURCES[2]!],
     };
   }
   return {
     content:
-      "Based on the **Sample Employee Handbook**, full-time team members receive standard benefits, health coverage, and paid time off [1].\n\nClick **[1]** to inspect the exact passage in the source panel.",
-    sources: [DEMO_SOURCES[0]],
+      "The sample handbook covers vacation, expenses and standard benefits for full-time team members. Ask about one of those topics and I will answer from the document.",
+    sources: [DEMO_SOURCES[0]!],
   };
 }
 
@@ -96,6 +87,7 @@ function welcomeMessage(): Message {
     kind: "doc_answer",
     content: WELCOME_TEXT,
     sources: [],
+    webSources: [],
     tokensIn: 0,
     tokensOut: 0,
     usedFreeBudget: false,
@@ -103,7 +95,7 @@ function welcomeMessage(): Message {
   };
 }
 
-function toMessage(item: DemoHistoryMessage): Message {
+function toMessage(item: DemoSession["messages"][number]): Message {
   return {
     id: item.id,
     chatId: "demo",
@@ -111,6 +103,7 @@ function toMessage(item: DemoHistoryMessage): Message {
     kind: item.role === "user" ? "question" : "doc_answer",
     content: item.content,
     sources: item.sources ?? [],
+    webSources: [],
     tokensIn: 0,
     tokensOut: 0,
     usedFreeBudget: false,
@@ -120,21 +113,19 @@ function toMessage(item: DemoHistoryMessage): Message {
 
 export default function DemoPage() {
   const [messages, setMessages] = React.useState<Message[]>([welcomeMessage()]);
-  const [streamingMessageId, setStreamingMessageId] = React.useState<string | null>(null);
-  const [sourcesOpen, setSourcesOpen] = React.useState(false);
-  const [selectedSource, setSelectedSource] = React.useState<Source | null>(null);
-  const [mobileTab, setMobileTab] = React.useState<"brief" | "chat">("chat");
+  const [streamingMessageId, setStreamingMessageId] = React.useState<string | null>(
+    null,
+  );
   const [serverMode, setServerMode] = React.useState<boolean | null>(null);
-  const [questionsRemaining, setQuestionsRemaining] = React.useState<number | null>(null);
+  const [questionsRemaining, setQuestionsRemaining] = React.useState<number | null>(
+    null,
+  );
   const [questionsCap, setQuestionsCap] = React.useState<number | null>(null);
   const [limitReached, setLimitReached] = React.useState(false);
   const abortRef = React.useRef(false);
   const abortControllerRef = React.useRef<AbortController | null>(null);
-  const scrollContainerRef = React.useRef<HTMLDivElement>(null);
+  const bottomRef = React.useRef<HTMLDivElement>(null);
 
-  // Phase 8: use the real demo endpoint (Redis/memory history + per-IP cap)
-  // when the API is reachable; otherwise the page keeps working as a
-  // self-contained sample.
   React.useEffect(() => {
     let cancelled = false;
     demoApi
@@ -147,9 +138,7 @@ export default function DemoPage() {
         setLimitReached(session.demoQuestionsRemaining <= 0);
         if (session.messages.length > 0) {
           setMessages((prev) =>
-            prev.length > 1
-              ? prev
-              : [welcomeMessage(), ...session.messages.map(toMessage)],
+            prev.length > 1 ? prev : [welcomeMessage(), ...session.messages.map(toMessage)],
           );
         }
       })
@@ -161,10 +150,9 @@ export default function DemoPage() {
     };
   }, []);
 
-  const handleToggleSource = (source: Source) => {
-    setSelectedSource(source);
-    setSourcesOpen(true);
-  };
+  React.useEffect(() => {
+    bottomRef.current?.scrollIntoView({ block: "end" });
+  }, [messages, streamingMessageId]);
 
   const handleStop = () => {
     abortRef.current = true;
@@ -174,58 +162,67 @@ export default function DemoPage() {
   };
 
   const simulateLocalReply = async (assistantId: string, content: string) => {
+    abortRef.current = false;
     const reply = getDemoReply(content);
     let acc = "";
-    for (const w of reply.content.split(/(\s+)/)) {
+    for (const word of reply.content.split(/(\s+)/)) {
       if (abortRef.current) break;
-      await new Promise((r) => setTimeout(r, 18));
-      acc += w;
+      await new Promise((resolve) => setTimeout(resolve, 14));
+      acc += word;
       setMessages((prev) =>
-        prev.map((m) => (m.id === assistantId ? { ...m, content: acc } : m)),
+        prev.map((message) =>
+          message.id === assistantId ? { ...message, content: acc } : message,
+        ),
       );
     }
     if (abortRef.current) return;
     setMessages((prev) =>
-      prev.map((m) => (m.id === assistantId ? { ...m, sources: reply.sources } : m)),
+      prev.map((message) =>
+        message.id === assistantId ? { ...message, sources: reply.sources } : message,
+      ),
     );
     setStreamingMessageId(null);
   };
 
-  const handleSend = async (content: string) => {
+  const handleSend = async (content: string, options: { appendUser?: boolean } = {}) => {
     if (streamingMessageId) return;
     if (serverMode && limitReached) {
       toast.error("Demo limit reached. Sign up to chat with your own files.");
       return;
     }
+
     abortRef.current = false;
-    const userMsg: Message = {
+    const userMessage: Message = {
       id: `msg-${Date.now()}-user`,
       chatId: "demo",
       role: "user",
       kind: "question",
       content,
       sources: [],
+      webSources: [],
       tokensIn: 0,
       tokensOut: 0,
       usedFreeBudget: false,
       createdAt: new Date().toISOString(),
     };
-
     const assistantId = `msg-${Date.now()}-assistant`;
-    const initialAssistant: Message = {
+    const assistant: Message = {
       id: assistantId,
       chatId: "demo",
       role: "assistant",
       kind: "doc_answer",
       content: "",
       sources: [],
-      tokensIn: 240,
-      tokensOut: 110,
+      webSources: [],
+      tokensIn: 0,
+      tokensOut: 0,
       usedFreeBudget: false,
       createdAt: new Date().toISOString(),
     };
 
-    setMessages((prev) => [...prev, userMsg, initialAssistant]);
+    setMessages((prev) =>
+      options.appendUser === false ? [...prev, assistant] : [...prev, userMessage, assistant],
+    );
     setStreamingMessageId(assistantId);
 
     if (!serverMode) {
@@ -235,9 +232,9 @@ export default function DemoPage() {
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
-    const patch = (updater: (m: Message) => Message) =>
+    const patch = (updater: (message: Message) => Message) =>
       setMessages((prev) =>
-        prev.map((m) => (m.id === assistantId ? updater(m) : m)),
+        prev.map((message) => (message.id === assistantId ? updater(message) : message)),
       );
     const finish = () => {
       setStreamingMessageId(null);
@@ -245,18 +242,18 @@ export default function DemoPage() {
     };
     const removeEmpty = () =>
       setMessages((prev) =>
-        prev.filter((m) => !(m.id === assistantId && !m.content)),
+        prev.filter((message) => !(message.id === assistantId && !message.content)),
       );
 
     await demoApi.send(content, {
       signal: controller.signal,
       onEvent: (event) => {
         if (event.type === "delta") {
-          patch((m) => ({ ...m, content: m.content + event.delta }));
+          patch((message) => ({ ...message, content: message.content + event.delta }));
         } else if (event.type === "sources") {
-          patch((m) => ({ ...m, sources: event.sources }));
+          patch((message) => ({ ...message, sources: event.sources }));
         } else if (event.type === "status") {
-          patch((m) => ({ ...m, statusTag: event.tag }));
+          patch((message) => ({ ...message, statusTag: event.tag }));
         } else if (event.type === "done") {
           if (typeof event.freeQuestionsRemaining === "number") {
             setQuestionsRemaining(event.freeQuestionsRemaining);
@@ -274,10 +271,10 @@ export default function DemoPage() {
         }
       },
       onDone: finish,
-      onError: (err: unknown) => {
+      onError: (error: unknown) => {
         if (controller.signal.aborted) return;
-        const appErr = err as { code?: string; status?: number; message?: string };
-        if (appErr?.code === "DEMO_LIMIT_REACHED") {
+        const appError = error as { code?: string; status?: number; message?: string } | null;
+        if (appError?.code === "DEMO_LIMIT_REACHED") {
           setQuestionsRemaining(0);
           setLimitReached(true);
           removeEmpty();
@@ -285,110 +282,133 @@ export default function DemoPage() {
           finish();
           return;
         }
-        // Keep the demo usable if the API sleeps or is unreachable.
-        if (!appErr?.status || appErr.status >= 500) {
+        if (!appError?.status || appError.status >= 500) {
           void simulateLocalReply(assistantId, content);
           return;
         }
         removeEmpty();
-        toast.error(appErr?.message || "The demo could not answer. Try again.");
+        toast.error(appError?.message || "The demo could not answer. Try again.");
         finish();
       },
     });
   };
 
-  return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg)] text-[var(--text-primary)]">
-      {/* Top Glass Bar */}
-      <header className="glass z-20 flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3 sm:px-6 shrink-0">
-        <div className="flex items-center gap-3">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[var(--accent)] text-white font-semibold text-[13px]">
-              C
-            </div>
-            <span className="font-semibold tracking-tight text-[15px]">Contexta</span>
-          </Link>
-          <Badge variant="accent">Live Demo</Badge>
-          {questionsRemaining !== null && (
-            <Badge variant={limitReached ? "danger" : "outline"} className="hidden sm:inline-flex">
-              {limitReached
-                ? "Demo limit reached"
-                : `${questionsRemaining} of ${questionsCap ?? 5} free`}
-            </Badge>
-          )}
-        </div>
+  const handleRetry = () => {
+    if (streamingMessageId) return;
+    const lastUser = lastQuestion(messages);
+    if (!lastUser) return;
+    setMessages((prev) => {
+      const next = [...prev];
+      while (next.length > 0 && next[next.length - 1]?.role === "assistant") next.pop();
+      return next;
+    });
+    void handleSend(lastUser, { appendUser: false });
+  };
 
-        <div className="flex items-center gap-2">
+  const showPrompts = messages.length <= 1 && !streamingMessageId;
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-3 sm:px-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <Brand />
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--accent-text)]">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            Demo
+          </span>
+          <span className="hidden min-w-0 items-center gap-1.5 truncate text-[12px] text-[var(--text-muted)] sm:inline-flex">
+            <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
+            Sample employee handbook.pdf
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
           <ThemeToggle />
-          <Link href="/signup">
-            <Button size="sm">
-              <span>{limitReached ? "Sign up to continue" : "Sign up"}</span>
-              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-            </Button>
+          <Link
+            href="/signup"
+            className="ring-focus inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] bg-[var(--accent-strong)] px-3 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-[#6d28d9]"
+          >
+            Sign up
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
       </header>
 
-      {/* Mobile Tab Switcher */}
-      <div className="lg:hidden border-b border-[var(--border)] bg-[var(--bg-secondary)]/40 px-4 py-2 shrink-0">
-        <SegmentedControl
-          ariaLabel="Demo view"
-          size="sm"
-          value={mobileTab}
-          onChange={setMobileTab}
-          options={[
-            { value: "brief", label: "Brief" },
-            { value: "chat", label: "Chat" },
-          ]}
-        />
+      <DemoBanner />
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-message px-4 py-6 sm:px-0">
+          <div className="space-y-7">
+            {messages.map((message) => (
+              <ChatMessage
+                key={message.id}
+                message={message}
+                streaming={streamingMessageId === message.id}
+                webSearching={false}
+                webAnswered={false}
+                onRetry={handleRetry}
+              />
+            ))}
+            <div ref={bottomRef} aria-hidden="true" />
+          </div>
+        </div>
       </div>
 
-      {/* Split Workspace */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <aside
-          className={`border-r border-[var(--border)] bg-[var(--bg-secondary)]/30 p-5 overflow-y-auto shrink-0 ${
-            mobileTab === "brief" ? "flex-1 lg:flex-none" : "hidden lg:block"
-          } lg:w-[390px] xl:w-[420px]`}
-        >
-          <BriefPanel brief={DEMO_BRIEF} />
-        </aside>
-
-        <div
-          className={`flex-1 flex flex-col min-w-0 overflow-hidden ${
-            mobileTab === "brief" ? "hidden lg:flex" : "flex"
-          }`}
-        >
-          <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
-            <div className="mx-auto max-w-[720px]">
-              <MessageList
-                messages={messages}
-                streamingMessageId={streamingMessageId}
-                onToggleSource={handleToggleSource}
-                scrollContainerRef={scrollContainerRef}
-              />
-            </div>
+      <div className="shrink-0 pb-[max(14px,env(safe-area-inset-bottom))]">
+        {showPrompts && (
+          <div className="mx-auto mb-2 flex w-full max-w-message flex-wrap gap-1.5 px-4 sm:px-0">
+            {SAMPLE_PROMPTS.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                onClick={() => void handleSend(prompt)}
+                className="ring-focus rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[12.5px] text-[var(--text)] transition-colors duration-150 hover:border-[var(--accent)]/50 hover:bg-[var(--surface-2)]"
+              >
+                {prompt}
+              </button>
+            ))}
           </div>
-
-          <ChatInput
-            onSend={handleSend}
-            onStop={handleStop}
-            streaming={streamingMessageId !== null}
-            disabled={serverMode === true && limitReached}
-            suggestions={messages.length <= 1 ? SAMPLE_PROMPTS : []}
-            placeholder={
-              limitReached
-                ? "Demo limit reached — sign up to keep going"
-                : "Ask about vacation carryover or expenses..."
-            }
-          />
-        </div>
-
-        <SourcePanel
-          open={sourcesOpen}
-          source={selectedSource}
-          onClose={() => setSourcesOpen(false)}
+        )}
+        <Composer
+          onSend={(content) => void handleSend(content)}
+          onStop={handleStop}
+          onFilesSelected={() => toast.info("Sign up to upload your own documents.")}
+          onRetryFile={() => {}}
+          onRemoveFile={() => {}}
+          files={[]}
+          streaming={Boolean(streamingMessageId)}
+          disabled={Boolean(streamingMessageId) || (serverMode === true && limitReached)}
+          blockedReason={
+            serverMode === true && limitReached
+              ? "Demo limit reached. Sign up to keep going."
+              : null
+          }
+          hasReadyDocument
+          canAttach={false}
+          placeholder="Ask about vacation carryover or expenses"
         />
+        <div className="mx-auto mt-2 w-full max-w-message px-4 sm:px-0">
+          <p className="text-[11.5px] text-[var(--text-muted)]">
+            {serverMode === false ? (
+              "Self-contained demo. Answers are deterministic samples."
+            ) : limitReached ? (
+              <span>
+                Demo limit reached.{" "}
+                <Link href="/signup" className="font-medium text-[var(--accent-text)] hover:underline">
+                  Sign up to keep going
+                </Link>
+              </span>
+            ) : (
+              `${questionsRemaining ?? "A few"} of ${
+                questionsCap ?? 5
+              } demo questions left today`
+            )}
+          </p>
+        </div>
       </div>
     </div>
   );
+}
+
+function lastQuestion(messages: Message[]): string {
+  return [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
 }

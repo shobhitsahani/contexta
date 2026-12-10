@@ -158,7 +158,7 @@ export function DropZone({
       {activeError && (
         <div
           role="alert"
-          className="mt-3 flex items-start justify-between gap-3 rounded-[14px] border border-[var(--danger)]/25 bg-[var(--danger)]/8 px-4 py-3 text-[13px] text-[var(--danger)] animate-fade-up"
+          className="mt-3 flex items-start justify-between gap-3 rounded-[14px] border border-[var(--danger)]/25 bg-[var(--danger)]/8 px-4 py-3 text-[13px] text-[var(--danger-text)] animate-fade-up"
         >
           <div className="flex items-start gap-2.5">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.5} />

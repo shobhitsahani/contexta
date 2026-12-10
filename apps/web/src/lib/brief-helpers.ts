@@ -1,7 +1,7 @@
 import { type Document } from "@contexta/shared";
 import { type BriefData } from "@/components/brief-panel";
 import { type DocumentSummary } from "@/lib/types";
-import { getLocalDocumentChunks } from "@/lib/local-doc-index";
+import { getLocalDocumentChunks, isReadableText } from "@/lib/local-doc-index";
 
 export function buildBriefFromDocument(
   doc: Document,
@@ -36,7 +36,7 @@ export function buildBriefFromDocument(
   }
 
   const localChunks = getLocalDocumentChunks(doc.id);
-  if (localChunks.length > 0) {
+  if (localChunks.length > 0 && isReadableText(localChunks.map((c) => c.content).join(" "))) {
     const firstChunk = localChunks[0].content;
     const sentences = firstChunk
       .split(/(?<=[.!?])\s+/)

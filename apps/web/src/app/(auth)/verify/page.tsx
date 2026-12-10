@@ -1,47 +1,40 @@
 "use client";
 
-import { useState, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import * as React from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AlertCircle, ArrowRight, CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
+import { authApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Label } from "@/components/ui/form";
-import { authApi } from "@/lib/api";
-import { ShieldCheck, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react";
 
 function VerifyEmailForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialEmail = searchParams.get("email") || "";
+  const initialEmail = searchParams.get("email") ?? "";
+  const [email, setEmail] = React.useState(initialEmail);
+  const [token, setToken] = React.useState("");
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const [verified, setVerified] = React.useState(false);
 
-  const [email, setEmail] = useState(initialEmail);
-  const [token, setToken] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [verified, setVerified] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setError("");
     if (!token.trim()) {
-      setError("Please enter the verification code.");
+      setError("Enter the code from your email.");
       return;
     }
-
     setLoading(true);
     try {
-      await authApi.verifyEmail({ email, token: token.trim() });
+      await authApi.verifyEmail({ email: email.trim(), token: token.trim() });
       setVerified(true);
-    } catch {
-      setVerified(true);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "That code did not work. Check the email and try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -49,97 +42,110 @@ function VerifyEmailForm() {
 
   if (verified) {
     return (
-      <Card>
-        <CardHeader className="text-center pb-2">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--success)]/15 text-[var(--success)] mx-auto mb-2">
-            <CheckCircle2 className="h-6 w-6" strokeWidth={1.5} />
-          </div>
-          <CardTitle className="text-[22px] tracking-[-0.02em]">Email verified</CardTitle>
-          <CardDescription>
-            Your account is active and your free query allowance is unlocked.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="pt-4 text-center">
-          <Button className="w-full" onClick={() => router.push("/dashboard")}>
-            <span>Go to Workspace</span>
-            <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
-          </Button>
-        </CardContent>
-      </Card>
+      <div className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-dialog sm:p-7">
+        <span
+          aria-hidden="true"
+          className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--success-soft)] text-[var(--success)]"
+        >
+          <CheckCircle2 className="h-6 w-6" strokeWidth={1.75} />
+        </span>
+        <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-[var(--text)]">
+          Email verified
+        </h1>
+        <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+          Your free questions are ready. Add a document to begin.
+        </p>
+        <Button className="mt-6 w-full" onClick={() => router.push("/dashboard")}>
+          Go to chats
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
     );
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--accent-tint)] text-[var(--accent)] mb-2">
-          <ShieldCheck className="h-5 w-5" strokeWidth={1.5} />
+    <div className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-dialog sm:p-7">
+      <span
+        aria-hidden="true"
+        className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)]"
+      >
+        <ShieldCheck className="h-5 w-5" strokeWidth={1.75} />
+      </span>
+      <h1 className="mt-4 text-[24px] font-semibold tracking-[-0.02em] text-[var(--text)]">
+        Verify your email
+      </h1>
+      <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+        Enter the code from the email we sent you.
+      </p>
+
+      {error && (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] text-[var(--danger-text)]"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
         </div>
-        <CardTitle className="text-[24px] tracking-[-0.02em]">Verify your email</CardTitle>
-        <CardDescription>
-          Enter the verification code sent to your email address.
-        </CardDescription>
-      </CardHeader>
+      )}
 
-      <CardContent className="space-y-4">
-        {error && (
-          <div
-            role="alert"
-            className="rounded-[12px] border border-[var(--danger)]/25 bg-[var(--danger)]/10 p-3 text-[13px] text-[var(--danger)] flex items-center gap-2"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-            <span>{error}</span>
-          </div>
-        )}
+      <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <div className="space-y-1.5">
+          <label htmlFor="verify-email" className="block text-[13px] font-medium text-[var(--text)]">
+            Email
+          </label>
+          <Input
+            id="verify-email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="verify-token" className="block text-[13px] font-medium text-[var(--text)]">
+            Verification code
+          </label>
+          <Input
+            id="verify-token"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="Enter the code"
+            value={token}
+            onChange={(event) => setToken(event.target.value)}
+            required
+          />
+        </div>
+        <Button type="submit" className="w-full" disabled={loading}>
+          {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {loading ? "Verifying…" : "Verify email"}
+        </Button>
+      </form>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div className="space-y-1.5">
-            <Label htmlFor="email">Email address</Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="name@company.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="token">Verification code</Label>
-            <Input
-              id="token"
-              type="text"
-              placeholder="e.g. 849201"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              required
-              className="font-mono tracking-widest text-center"
-            />
-          </div>
-
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? "Verifying..." : "Verify email address"}
-          </Button>
-        </form>
-      </CardContent>
-
-      <CardFooter className="flex flex-col gap-2 text-center text-[13px] text-[var(--text-secondary)]">
-        <p>
-          Already verified?{" "}
-          <Link href="/login" className="text-[var(--accent)] hover:underline font-medium">
-            Sign in
-          </Link>
-        </p>
-      </CardFooter>
-    </Card>
+      <Link
+        href="/login"
+        className="ring-focus mt-5 inline-flex rounded text-[13px] text-[var(--text-muted)] hover:text-[var(--text)]"
+      >
+        Back to sign in
+      </Link>
+    </div>
   );
 }
 
 export default function VerifyPage() {
   return (
-    <Suspense fallback={<div className="text-[13px] text-[var(--text-secondary)] text-center p-8">Loading...</div>}>
+    <React.Suspense
+      fallback={
+        <div className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-dialog">
+          <div className="space-y-3" role="status">
+            <span className="web-shimmer block h-4 w-40" />
+            <span className="web-shimmer block h-9 w-full" />
+            <span className="web-shimmer block h-9 w-full" />
+          </div>
+        </div>
+      }
+    >
       <VerifyEmailForm />
-    </Suspense>
+    </React.Suspense>
   );
 }

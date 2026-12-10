@@ -1,180 +1,109 @@
-"use client";
-
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { ArrowRight, FileText, MessageSquare, Sparkles } from "lucide-react";
+import { Brand } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
-import {
-  UploadCloud,
-  Sparkles,
-  MessageCircle,
-  BookOpen,
-  ShieldCheck,
-  FileText,
-  ArrowRight,
-} from "lucide-react";
 
-const FEATURES = [
+const STEPS = [
   {
-    icon: UploadCloud,
-    title: "Drop & analyze",
-    desc: "Drop any PDF, DOCX, or TXT file. Watch real-time progress from upload to semantic indexing.",
-  },
-  {
+    title: "Upload",
+    body: "Add a PDF, DOCX or TXT file to a chat. We read the whole document.",
     icon: FileText,
-    title: "Instant brief",
-    desc: "Get a structured summary, key points, and extracted entities before you ask a single question.",
   },
   {
-    icon: MessageCircle,
-    title: "Grounded chat",
-    desc: "Stream answers directly from your documents with stop-generation and smart auto-scroll.",
+    title: "Ask",
+    body: "Ask in your own words. Contexta keeps the full document in view.",
+    icon: MessageSquare,
   },
   {
-    icon: BookOpen,
-    title: "Verifiable citations",
-    desc: "Click any [n] citation pill to inspect the exact source file, page number, and passage.",
-  },
-  {
+    title: "Get answers",
+    body: "See what is in your documents, and search the web only when you ask.",
     icon: Sparkles,
-    title: "Free allowance",
-    desc: "Start immediately with a free token budget, then bring your own Gemini, OpenAI, or Anthropic key.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "AES-256-GCM BYOK",
-    desc: "Personal API keys are encrypted at rest, verified once, and never logged or exposed.",
   },
 ];
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text-primary)]">
-      {/* Glass Top Navigation */}
-      <header className="glass sticky top-0 z-30 border-b border-[var(--border)]">
-        <div className="mx-auto flex max-w-[1080px] items-center justify-between px-6 py-3.5">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--accent)] text-white font-semibold text-[14px]">
-              C
-            </div>
-            <span className="font-semibold tracking-tight text-[17px]">Contexta</span>
+    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-[-220px] h-[520px] w-[820px] max-w-[140vw] -translate-x-1/2 rounded-full bg-[var(--accent)]/20 blur-[130px]"
+      />
+
+      <header className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-5 sm:px-8">
+        <Brand />
+        <div className="flex items-center gap-2">
+          <Link
+            href="/login"
+            className="ring-focus hidden min-h-[40px] items-center rounded-[8px] px-3 text-[13.5px] font-medium text-[var(--text-muted)] transition-colors duration-150 hover:text-[var(--text)] sm:inline-flex"
+          >
+            Sign in
           </Link>
-
-          <nav aria-label="Landing navigation" className="hidden md:flex items-center gap-7 text-[14px] font-medium text-[var(--text-secondary)]">
-            <a href="#features" className="hover:text-[var(--text-primary)] transition-colors">
-              Features
-            </a>
-            <Link href="/demo" className="hover:text-[var(--text-primary)] transition-colors">
-              Live Demo
-            </Link>
-            <Link href="/prototype" className="hover:text-[var(--text-primary)] transition-colors">
-              Prototypes
-            </Link>
-          </nav>
-
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Link href="/login">
-              <Button variant="ghost" size="sm">
-                Sign in
-              </Button>
-            </Link>
-            <Link href="/dashboard">
-              <Button size="sm">Open App</Button>
-            </Link>
-          </div>
+          <ThemeToggle />
         </div>
       </header>
 
-      {/* Hero */}
-      <main className="flex-1">
-        <section className="mx-auto max-w-[1080px] px-6 py-20 sm:py-28 text-center">
-          <p className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-secondary)] px-3.5 py-1 text-[13px] font-medium text-[var(--text-secondary)]">
-            <span>Drop a file</span>
-            <span aria-hidden="true">&rarr;</span>
-            <span>Read the brief</span>
-            <span aria-hidden="true">&rarr;</span>
-            <span>Chat with citations</span>
-          </p>
+      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 py-12 text-center sm:px-8">
+        <p className="animate-fade-in text-[12px] font-medium uppercase tracking-[0.16em] text-[var(--accent-text)]">
+          Full-context answers
+        </p>
+        <h1 className="mt-4 max-w-[820px] animate-fade-in text-balance text-[40px] font-semibold leading-[1.06] tracking-[-0.03em] sm:text-[64px]">
+          AI that understands your context
+        </h1>
+        <p className="mt-5 max-w-[620px] text-pretty text-[16px] leading-relaxed text-[var(--text-muted)] sm:text-[17px]">
+          Upload your documents. Ask anything. Get answers from them, and know when they
+          come from the web.
+        </p>
 
-          <h1 className="mx-auto mt-6 max-w-3xl text-[40px] sm:text-[48px] font-semibold leading-[1.08] tracking-[-0.02em] text-[var(--text-primary)]">
-            AI that understands your documents.
-          </h1>
+        <div className="mt-8 flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center">
+          <Link
+            href="/demo"
+            className="ring-focus inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] bg-[var(--accent-strong)] px-6 text-[15px] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#6d28d9] active:scale-[0.98]"
+          >
+            Try the demo
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <Link
+            href="/signup"
+            className="ring-focus inline-flex min-h-[48px] items-center justify-center rounded-[12px] border border-[var(--border)] px-6 text-[15px] font-medium text-[var(--text)] transition-colors duration-150 hover:bg-[var(--surface)]"
+          >
+            Sign up
+          </Link>
+        </div>
 
-          <p className="mx-auto mt-5 max-w-xl text-[17px] leading-[1.5] text-[var(--text-secondary)]">
-            Turn PDFs, Word documents, and notes into structured briefs and grounded conversations with clickable page citations.
-          </p>
-
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <Link href="/dashboard" className="w-full sm:w-auto">
-              <Button size="lg" className="w-full sm:w-auto">
-                <span>Start with a document</span>
-                <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
-              </Button>
-            </Link>
-            <Link href="/demo" className="w-full sm:w-auto">
-              <Button variant="secondary" size="lg" className="w-full sm:w-auto">
-                Try live demo
-              </Button>
-            </Link>
-          </div>
-        </section>
-
-        {/* Features Grid */}
-        <section id="features" className="border-t border-[var(--border)] bg-[var(--bg-secondary)]/50 py-20 px-6">
-          <div className="mx-auto max-w-[1080px]">
-            <div className="max-w-xl mb-12">
-              <h2 className="text-[28px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-                Designed for clarity and speed
-              </h2>
-              <p className="mt-2 text-[15px] text-[var(--text-secondary)]">
-                No clutter. Every screen focuses on your document, its brief, and the conversation.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {FEATURES.map((f) => {
-                const Icon = f.icon;
-                return (
-                  <div
-                    key={f.title}
-                    className="rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-apple"
+        <div className="mt-16 grid w-full max-w-3xl grid-cols-1 gap-3 text-left sm:grid-cols-3">
+          {STEPS.map((step, index) => {
+            const Icon = step.icon;
+            return (
+              <div
+                key={step.title}
+                className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)]/70 p-4 backdrop-blur-sm"
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)]"
                   >
-                    <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--accent-tint)] text-[var(--accent)]">
-                      <Icon className="h-5 w-5" strokeWidth={1.5} />
-                    </div>
-                    <h3 className="text-[17px] font-semibold text-[var(--text-primary)]">
-                      {f.title}
-                    </h3>
-                    <p className="mt-1.5 text-[14px] leading-[1.5] text-[var(--text-secondary)]">
-                      {f.desc}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+                    <Icon className="h-4 w-4" strokeWidth={1.75} />
+                  </span>
+                  <span className="text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
+                    0{index + 1}
+                  </span>
+                </div>
+                <h2 className="mt-3 text-[14px] font-semibold text-[var(--text)]">
+                  {step.title}
+                </h2>
+                <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
+                  {step.body}
+                </p>
+              </div>
+            );
+          })}
+        </div>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-[var(--border)] px-6 py-8">
-        <div className="mx-auto flex max-w-[1080px] flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-[var(--text-secondary)]">
-          <span>Contexta &mdash; Grounded Document Intelligence</span>
-          <div className="flex items-center gap-5">
-            <Link href="/demo" className="hover:text-[var(--text-primary)]">
-              Demo
-            </Link>
-            <Link href="/privacy" className="hover:text-[var(--text-primary)]">
-              Privacy
-            </Link>
-            <Link href="/terms" className="hover:text-[var(--text-primary)]">
-              Terms
-            </Link>
-            <Link href="/login" className="hover:text-[var(--text-primary)]">
-              Sign in
-            </Link>
-          </div>
-        </div>
+      <footer className="relative z-10 mx-auto w-full max-w-5xl px-5 pb-6 text-center text-[12px] text-[var(--text-muted)] sm:px-8 sm:text-left">
+        Free plan, no card. Your documents are only used to answer your questions, and you
+        can delete your account and data at any time.
       </footer>
     </div>
   );

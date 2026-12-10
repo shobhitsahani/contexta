@@ -1,35 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import * as React from "react";
 import Link from "next/link";
+import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Mail } from "lucide-react";
+import { authApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Label } from "@/components/ui/form";
-import { authApi } from "@/lib/api";
-import { Mail, CheckCircle2, AlertCircle, ArrowLeft } from "lucide-react";
 
 export default function ForgotPasswordPage() {
-  const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [sent, setSent] = useState(false);
+  const [email, setEmail] = React.useState("");
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const [sent, setSent] = React.useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setError("");
     setLoading(true);
     try {
-      await authApi.forgotPassword({ email });
+      await authApi.forgotPassword({ email: email.trim() });
       setSent(true);
     } catch {
+      // Do not reveal whether an account exists.
       setSent(true);
     } finally {
       setLoading(false);
@@ -38,82 +30,87 @@ export default function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <Card>
-        <CardHeader className="text-center pb-2">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-tint)] text-[var(--accent)] mx-auto mb-2">
-            <CheckCircle2 className="h-6 w-6" strokeWidth={1.5} />
-          </div>
-          <CardTitle className="text-[22px] tracking-[-0.02em]">Check your inbox</CardTitle>
-          <CardDescription>
-            We sent a password reset link to <strong>{email}</strong>.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4 pt-4 text-center">
-          <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-            Follow the instructions in the email to choose a new password.
-          </p>
-          <Link href="/login">
-            <Button variant="outline" className="w-full">
-              <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-              <span>Back to sign in</span>
-            </Button>
-          </Link>
-        </CardContent>
-      </Card>
+      <div className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-dialog sm:p-7">
+        <span
+          aria-hidden="true"
+          className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)]"
+        >
+          <CheckCircle2 className="h-6 w-6" strokeWidth={1.75} />
+        </span>
+        <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em] text-[var(--text)]">
+          Check your inbox
+        </h1>
+        <p className="mt-2 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+          If an account exists for{" "}
+          <strong className="font-medium text-[var(--text)]">{email}</strong>, a password
+          reset link is on its way.
+        </p>
+        <Link
+          href="/login"
+          className="ring-focus mt-6 inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--border)] px-4 text-[14px] font-medium text-[var(--text)] transition-colors duration-150 hover:bg-[var(--surface-2)]"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to sign in
+        </Link>
+      </div>
     );
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-[24px] tracking-[-0.02em]">Reset password</CardTitle>
-        <CardDescription>
-          Enter your email and we&apos;ll send you a recovery link.
-        </CardDescription>
-      </CardHeader>
+    <div className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-dialog sm:p-7">
+      <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[var(--text)]">
+        Reset your password
+      </h1>
+      <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+        Enter your email and we&apos;ll send a recovery link.
+      </p>
 
-      <CardContent className="space-y-4">
-        {error && (
-          <div
-            role="alert"
-            className="rounded-[12px] border border-[var(--danger)]/25 bg-[var(--danger)]/10 p-3 text-[13px] text-[var(--danger)] flex items-center gap-2"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-            <span>{error}</span>
+      {error && (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-2 rounded-[10px] border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3 text-[13px] text-[var(--danger-text)]"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <div className="space-y-1.5">
+          <label htmlFor="email" className="block text-[13px] font-medium text-[var(--text)]">
+            Email
+          </label>
+          <div className="relative">
+            <Mail
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              className="pl-10"
+            />
           </div>
-        )}
+        </div>
+        <Button type="submit" className="w-full" disabled={loading}>
+          {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {loading ? "Sending…" : "Send reset link"}
+        </Button>
+      </form>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div className="space-y-1.5">
-            <Label htmlFor="email">Email address</Label>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-tertiary)]" strokeWidth={1.5} />
-              <Input
-                id="email"
-                type="email"
-                placeholder="name@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="pl-10"
-              />
-            </div>
-          </div>
-
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? "Sending reset link..." : "Send reset instructions"}
-          </Button>
-        </form>
-      </CardContent>
-
-      <CardFooter className="flex flex-col gap-2 text-center text-[13px] text-[var(--text-secondary)]">
-        <p>
-          Remembered your password?{" "}
-          <Link href="/login" className="text-[var(--accent)] hover:underline font-medium">
-            Sign in
-          </Link>
-        </p>
-      </CardFooter>
-    </Card>
+      <Link
+        href="/login"
+        className="ring-focus mt-5 inline-flex items-center gap-1.5 rounded text-[13px] text-[var(--text-muted)] hover:text-[var(--text)]"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        Back to sign in
+      </Link>
+    </div>
   );
 }
