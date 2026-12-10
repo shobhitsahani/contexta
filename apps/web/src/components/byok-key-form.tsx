@@ -1,12 +1,14 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { type LlmKey, type LlmKeyRequest, type LlmProvider } from "@contexta/shared";
 import { settingsApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
+  AlertCircle,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -77,10 +79,22 @@ export function ByokKeyForm({ onUpdated, className }: ByokKeyFormProps) {
   const [saving, setSaving] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
   const [confirmRemove, setConfirmRemove] = React.useState(false);
+  const [authRequired, setAuthRequired] = React.useState(false);
+
+  const isAuthError = (error: unknown): boolean => {
+    const err = error as { status?: number; code?: string; message?: string } | null;
+    return (
+      err?.status === 401 ||
+      err?.code === "UNAUTHORIZED" ||
+      (typeof err?.message === "string" &&
+        err.message.toLowerCase().includes("authentication required"))
+    );
+  };
 
   const load = React.useCallback(async () => {
     try {
       const res = await settingsApi.getLlmKey();
+      setAuthRequired(false);
       setKeys(res.keys);
       setSuggestions(res.suggestions ?? {});
       const active = res.keys[0];
@@ -89,7 +103,10 @@ export function ByokKeyForm({ onUpdated, className }: ByokKeyFormProps) {
         setModel(active.model);
         setBaseUrl(active.baseUrl ?? "");
       }
-    } catch {
+    } catch (error) {
+      if (isAuthError(error)) {
+        setAuthRequired(true);
+      }
       // Settings stay usable while the API is waking up.
     }
   }, []);
@@ -123,7 +140,12 @@ export function ByokKeyForm({ onUpdated, className }: ByokKeyFormProps) {
       await settingsApi.testLlmKey(body);
       toast.success("Key works. Nothing was saved.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "The key did not work.");
+      if (isAuthError(error)) {
+        setAuthRequired(true);
+        toast.error("Please sign in first to test your API key.");
+      } else {
+        toast.error(error instanceof Error ? error.message : "The key did not work.");
+      }
     } finally {
       setTesting(false);
     }
@@ -144,7 +166,12 @@ export function ByokKeyForm({ onUpdated, className }: ByokKeyFormProps) {
       await load();
       onUpdated?.();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save the key.");
+      if (isAuthError(error)) {
+        setAuthRequired(true);
+        toast.error("Please sign in first to save your API key.");
+      } else {
+        toast.error(error instanceof Error ? error.message : "Could not save the key.");
+      }
     } finally {
       setSaving(false);
     }
@@ -165,6 +192,37 @@ export function ByokKeyForm({ onUpdated, className }: ByokKeyFormProps) {
 
   return (
     <div className={cn("space-y-5", className)}>
+      {authRequired && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-[14px] border border-[var(--warning)]/35 bg-[var(--warning)]/10 p-4 text-[13px]"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" strokeWidth={1.5} />
+            <div className="space-y-1">
+              <p className="font-semibold text-[var(--text-primary)]">
+                Sign in required to save API keys
+              </p>
+              <p className="text-[var(--text-secondary)]">
+                Keys are encrypted per user account on the server. Sign in or create an account to test and activate your personal key.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pl-6">
+            <Link href="/login">
+              <Button type="button" size="sm">
+                Sign in
+              </Button>
+            </Link>
+            <Link href="/signup">
+              <Button type="button" size="sm" variant="outline">
+                Create account
+              </Button>
+            </Link>
+          </div>
+        </div>
+      )}
+
       {keys.length > 0 && (
         <div className="space-y-2">
           <p className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">

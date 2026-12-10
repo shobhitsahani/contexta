@@ -1,173 +1,429 @@
 "use client";
 
 import * as React from "react";
-import { usageApi } from "@/lib/api";
-import { ByokKeyForm } from "@/components/byok-key-form";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Key, AlertCircle, Info } from "lucide-react";
+  ArrowLeft,
+  Check,
+  Download,
+  KeyRound,
+  LogOut,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Trash2,
+  User,
+} from "lucide-react";
+import { toast } from "sonner";
+import { accountApi, authApi, usageApi } from "@/lib/api";
+import { ApiKeyForm } from "@/components/api-key-form";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
+type Tab = "account" | "appearance" | "api-key" | "data";
+
+const TABS: Array<{ id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: "account", label: "Account", icon: User },
+  { id: "appearance", label: "Appearance", icon: Moon },
+  { id: "api-key", label: "API key", icon: KeyRound },
+  { id: "data", label: "Data", icon: ShieldCheck },
+];
+
+interface MeState {
+  email: string;
+  name: string | null;
+  emailVerified: boolean;
+  privacyConsentAt: string | null;
+}
+
 export default function SettingsPage() {
-  const [usage, setUsage] = React.useState<{
-    freeTokensUsed: number;
-    freeTokensCap: number;
-    freeTokensRemaining: number;
-    freeQuestionsUsed?: number;
-    freeQuestionsCap?: number;
-    freeQuestionsRemaining?: number;
-    hasOwnKey: boolean;
-    keyRequired: boolean;
-  } | null>(null);
+  const router = useRouter();
+  const { theme, setTheme } = useTheme();
+  const [tab, setTab] = React.useState<Tab>("account");
+  const [me, setMe] = React.useState<MeState | null>(null);
+  const [meError, setMeError] = React.useState<string | null>(null);
+  const [hasOwnKey, setHasOwnKey] = React.useState(false);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [deleteConfirm, setDeleteConfirm] = React.useState("");
+  const [deleting, setDeleting] = React.useState(false);
+  const [exporting, setExporting] = React.useState(false);
 
-  const [loading, setLoading] = React.useState(true);
-
-  const fetchUsage = React.useCallback(async () => {
-    try {
-      const u = await usageApi.get();
-      setUsage(u);
-    } catch {
-      // Keep the loading skeleton rather than inventing numbers.
-    } finally {
-      setLoading(false);
-    }
+  const refreshUsage = React.useCallback(() => {
+    usageApi
+      .get()
+      .then((res) => setHasOwnKey(res.hasOwnKey))
+      .catch(() => {});
   }, []);
 
   React.useEffect(() => {
-    fetchUsage();
-  }, [fetchUsage]);
+    accountApi
+      .me()
+      .then((res) =>
+        setMe({
+          email: res.user.email,
+          name: res.user.name,
+          emailVerified: res.user.emailVerified,
+          privacyConsentAt: res.user.privacyConsentAt,
+        }),
+      )
+      .catch((error: unknown) => {
+        setMeError(
+          error instanceof Error
+            ? error.message
+            : "Could not load your account details.",
+        );
+      });
+    refreshUsage();
+  }, [refreshUsage]);
 
-  const hasOwnKey = usage?.hasOwnKey ?? false;
-  const questionsCap = usage?.freeQuestionsCap ?? 10;
-  const questionsUsed =
-    usage?.freeQuestionsUsed ??
-    Math.max(0, questionsCap - (usage?.freeQuestionsRemaining ?? questionsCap));
-  const questionsLeft =
-    usage?.freeQuestionsRemaining ?? Math.max(0, questionsCap - questionsUsed);
-  const pct =
-    questionsCap > 0 ? Math.min(100, Math.round((questionsUsed / questionsCap) * 100)) : 0;
+  const handleSignOut = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // The local session may already be gone.
+    }
+    router.push("/login");
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const blob = await accountApi.exportData();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "contexta-account-export.json";
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success("Your data export is downloading.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not export your data.",
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!me) return;
+    if (deleteConfirm.trim().toLowerCase() !== me.email.toLowerCase()) return;
+    setDeleting(true);
+    try {
+      await accountApi.deleteAccount({ confirm: deleteConfirm.trim() });
+      toast.success("Your account has been deleted.");
+      router.push("/");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not delete your account.",
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const tabLabel = TABS.find((item) => item.id === tab)?.label ?? "Account";
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
-      <div className="mx-auto max-w-[800px] space-y-6">
-        <div>
-          <h1 className="text-[28px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-            Settings &amp; Usage
-          </h1>
-          <p className="mt-1 text-[15px] text-[var(--text-secondary)]">
-            Manage your LLM provider key and review your free questions.
-          </p>
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/dashboard"
+            aria-label="Back to chats"
+            className="ring-focus inline-flex h-9 w-9 items-center justify-center rounded-[8px] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <div>
+            <h1 className="text-[22px] font-semibold tracking-tight text-[var(--text)]">
+              Settings
+            </h1>
+            <p className="text-[13px] text-[var(--text-muted)]">
+              Account, appearance, API key and data.
+            </p>
+          </div>
         </div>
 
-        {/* Free question allowance */}
-        <Card>
-          <CardHeader className="flex flex-row items-start justify-between gap-4">
-            <div>
-              <CardTitle>Free Questions</CardTitle>
-              <CardDescription>
-                Every account includes a small number of free questions before a personal key is
-                required.
-              </CardDescription>
-            </div>
-            <Badge variant={hasOwnKey ? "success" : "accent"}>
-              {hasOwnKey ? "BYOK Active" : "Free Tier"}
-            </Badge>
-          </CardHeader>
+        <div
+          role="tablist"
+          aria-label="Settings sections"
+          className="mt-7 flex flex-wrap gap-1 border-b border-[var(--border)] pb-2"
+        >
+          {TABS.map((item) => {
+            const Icon = item.icon;
+            const selected = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                role="tab"
+                type="button"
+                id={`settings-tab-${item.id}`}
+                aria-selected={selected}
+                aria-controls={`settings-panel-${item.id}`}
+                onClick={() => setTab(item.id)}
+                className={cn(
+                  "ring-focus inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] px-3 text-[13px] font-medium transition-colors duration-150",
+                  selected
+                    ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                    : "text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
 
-          <CardContent>
-            {loading ? (
-              <div className="space-y-3">
-                <Skeleton className="h-7 w-48" />
-                <Skeleton className="h-2 w-full" />
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-[32px] font-semibold tracking-tight text-[var(--text-primary)]">
-                      {questionsLeft.toLocaleString()}
-                    </span>
-                    <span className="text-[13px] text-[var(--text-secondary)]">
-                      questions left of {questionsCap.toLocaleString()}
-                    </span>
+        <section
+          role="tabpanel"
+          id={`settings-panel-${tab}`}
+          aria-labelledby={`settings-tab-${tab}`}
+          className="mt-6"
+        >
+          <h2 className="sr-only">{tabLabel}</h2>
+
+          {tab === "account" && (
+            <div className="space-y-4">
+              <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-5">
+                <h3 className="text-[15px] font-semibold text-[var(--text)]">
+                  Your account
+                </h3>
+                {meError ? (
+                  <p role="alert" className="mt-3 text-[13px] text-[var(--danger)]">
+                    {meError}
+                  </p>
+                ) : !me ? (
+                  <div className="mt-3 space-y-2" role="status">
+                    <span className="web-shimmer block h-3 w-40" />
+                    <span className="web-shimmer block h-3 w-56" />
                   </div>
-                  <span className="text-[13px] font-medium text-[var(--text-secondary)]">
-                    {pct}% used
-                  </span>
-                </div>
-
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-secondary)]">
-                  <div
-                    className={cn(
-                      "h-full rounded-full transition-[width] duration-300 ease-apple",
-                      pct > 90
-                        ? "bg-[var(--danger)]"
-                        : pct > 75
-                        ? "bg-[var(--warning)]"
-                        : "bg-[var(--accent)]",
-                    )}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-
-                {!hasOwnKey && questionsLeft <= 0 && (
-                  <div className="rounded-[14px] border border-[var(--warning)]/30 bg-[var(--warning)]/10 p-3.5 text-[13px] text-[var(--text-primary)] flex items-start gap-2.5">
-                    <AlertCircle className="h-4 w-4 text-[var(--warning)] shrink-0 mt-0.5" strokeWidth={1.5} />
-                    <span>
-                      Free questions used up. Add your own LLM API key below to keep asking.
-                    </span>
-                  </div>
+                ) : (
+                  <dl className="mt-4 space-y-3 text-[13.5px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <dt className="text-[var(--text-muted)]">Name</dt>
+                      <dd className="font-medium text-[var(--text)]">
+                        {me.name || "Not set"}
+                      </dd>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <dt className="text-[var(--text-muted)]">Email</dt>
+                      <dd className="break-all font-medium text-[var(--text)]">
+                        {me.email}
+                      </dd>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <dt className="text-[var(--text-muted)]">Email status</dt>
+                      <dd
+                        className={cn(
+                          "inline-flex items-center gap-1.5 font-medium",
+                          me.emailVerified
+                            ? "text-[var(--success)]"
+                            : "text-[var(--warning)]",
+                        )}
+                      >
+                        {me.emailVerified && (
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {me.emailVerified ? "Verified" : "Not verified"}
+                      </dd>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <dt className="text-[var(--text-muted)]">Privacy notice</dt>
+                      <dd className="font-medium text-[var(--text)]">
+                        {me.privacyConsentAt ? "Accepted" : "Not accepted yet"}
+                      </dd>
+                    </div>
+                  </dl>
                 )}
               </div>
-            )}
-          </CardContent>
-        </Card>
 
-        {/* BYOK */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Key className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.5} />
-              <CardTitle>Bring Your Own Key</CardTitle>
+              <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-5">
+                <h3 className="text-[15px] font-semibold text-[var(--text)]">
+                  Session
+                </h3>
+                <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                  Sign out on this device. Your chats and documents stay in your account.
+                </p>
+                <Button variant="outline" className="mt-4" onClick={() => void handleSignOut()}>
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  Sign out
+                </Button>
+              </div>
             </div>
-            <CardDescription>
-              Gemini, OpenAI, Anthropic, or any OpenAI-compatible endpoint. Your key stays encrypted
-              and is never sent back to the browser.
-            </CardDescription>
-          </CardHeader>
+          )}
 
-          <CardContent>
-            <ByokKeyForm onUpdated={fetchUsage} />
-          </CardContent>
-        </Card>
-
-        {/* Privacy */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Info className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.5} />
-              <CardTitle>Privacy &amp; Data Disclosure</CardTitle>
+          {tab === "appearance" && (
+            <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-5">
+              <h3 className="text-[15px] font-semibold text-[var(--text)]">Theme</h3>
+              <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                Dark is the default. Your choice is saved in this browser.
+              </p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {(
+                  [
+                    { value: "dark", label: "Dark", icon: Moon },
+                    { value: "light", label: "Light", icon: Sun },
+                  ] as const
+                ).map((option) => {
+                  const Icon = option.icon;
+                  const selected = theme === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setTheme(option.value)}
+                      className={cn(
+                        "ring-focus flex items-center gap-3 rounded-[10px] border p-4 text-left transition-colors duration-150",
+                        selected
+                          ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                          : "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--accent)]/40",
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "flex h-9 w-9 items-center justify-center rounded-full",
+                          selected
+                            ? "bg-[var(--accent)] text-white"
+                            : "bg-[var(--surface-2)] text-[var(--text-muted)]",
+                        )}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14px] font-medium text-[var(--text)]">
+                          {option.label}
+                        </span>
+                        <span className="block text-[12px] text-[var(--text-muted)]">
+                          {option.value === "dark"
+                            ? "Black and purple, easier at night"
+                            : "White and purple, easier in daylight"}
+                        </span>
+                      </span>
+                      {selected && (
+                        <Check
+                          className="h-4 w-4 shrink-0 text-[var(--accent-text)]"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </CardHeader>
-          <CardContent className="space-y-2 text-[14px] leading-relaxed text-[var(--text-secondary)]">
-            <p>
-              On the free tier, document passages and queries are processed using Google&apos;s
-              Gemini API free tier, and Google may use that content to improve its products.
-            </p>
-            <p>
-              Add your own key for private or confidential documents. Your content is then sent to
-              the provider you chose under their terms.
-            </p>
-          </CardContent>
-        </Card>
+          )}
+
+          {tab === "api-key" && (
+            <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-5">
+              <h3 className="text-[15px] font-semibold text-[var(--text)]">
+                Your API key
+              </h3>
+              <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                {hasOwnKey
+                  ? "A key is saved. You are not using the free daily questions."
+                  : "Add your own key to keep going after the free questions run out."}
+              </p>
+              <div className="mt-5">
+                <ApiKeyForm onUpdated={refreshUsage} />
+              </div>
+            </div>
+          )}
+
+          {tab === "data" && (
+            <div className="space-y-4">
+              <div className="rounded-[12px] border border-[var(--border)] bg-[var(--surface)] p-5">
+                <h3 className="text-[15px] font-semibold text-[var(--text)]">
+                  Export your data
+                </h3>
+                <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                  Download your account details, chats, documents and settings as JSON.
+                </p>
+                <Button
+                  variant="outline"
+                  className="mt-4"
+                  onClick={() => void handleExport()}
+                  disabled={exporting}
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  {exporting ? "Preparing…" : "Export data"}
+                </Button>
+              </div>
+
+              <div className="rounded-[12px] border border-[var(--danger)]/35 bg-[var(--danger-soft)] p-5">
+                <h3 className="text-[15px] font-semibold text-[var(--text)]">
+                  Delete your account
+                </h3>
+                <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+                  This removes your account, chats and documents. It cannot be undone.
+                </p>
+                <Button
+                  variant="destructive"
+                  className="mt-4"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Delete account
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
       </div>
+
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete your account?</DialogTitle>
+            <DialogDescription>
+              This removes your account, chats, documents and saved keys. It cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 space-y-3">
+            <label
+              htmlFor="delete-confirm"
+              className="block text-[13px] text-[var(--text-muted)]"
+            >
+              Type your email address to confirm
+            </label>
+            <Input
+              id="delete-confirm"
+              value={deleteConfirm}
+              autoComplete="off"
+              onChange={(event) => setDeleteConfirm(event.target.value)}
+              placeholder={me?.email ?? "you@example.com"}
+            />
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variant="ghost" onClick={() => setDeleteOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => void handleDelete()}
+                disabled={
+                  deleting ||
+                  !me ||
+                  deleteConfirm.trim().toLowerCase() !== me.email.toLowerCase()
+                }
+              >
+                {deleting ? "Deleting…" : "Delete account"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
