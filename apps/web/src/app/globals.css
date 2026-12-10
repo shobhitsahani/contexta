@@ -417,6 +417,86 @@
     border-top: 1px solid var(--border);
   }
 
+  /* ------ Citation chips: sentence focus, phrase highlight, popover -- */
+  /* Hovering a chip, link or source row lights its sentence and dims
+     the rest of the answer (see components/chat/citations.tsx). */
+  .cite-sentence {
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+  [data-cite-active="true"] .cite-sentence {
+    opacity: 0.4;
+  }
+  [data-cite-active="true"] .cite-sentence-on {
+    opacity: 1;
+  }
+  .cite-phrase-match {
+    border-radius: 4px;
+    padding: 0 3px;
+    margin: 0 -2px;
+    background: var(--accent-soft);
+    color: var(--text);
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  .cite-phrase-match[data-web-tone="true"] {
+    background: color-mix(in srgb, var(--web-label) 18%, transparent);
+  }
+  .citation-chip-enter {
+    animation: citation-chip-in 180ms var(--ease-out) both;
+  }
+  @keyframes citation-chip-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .citation-popover {
+    animation: citation-pop-in 160ms var(--ease-out) both;
+    transform-origin: var(--origin-x, 50%) top;
+  }
+  .citation-popover[data-placement="top"] {
+    transform-origin: var(--origin-x, 50%) bottom;
+    animation-name: citation-pop-in-top;
+  }
+  .citation-popover[data-instant="true"] {
+    animation: none;
+  }
+  .citation-popover[data-closing="true"] {
+    animation: citation-pop-out 120ms var(--ease-out) both;
+  }
+  @keyframes citation-pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  @keyframes citation-pop-in-top {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  @keyframes citation-pop-out {
+    from {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(2px) scale(0.98);
+    }
+  }
+
   /* ------ Streaming caret and dots -------------------------------- */
   .stream-caret {
     display: inline-block;
