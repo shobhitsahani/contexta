@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+/** Empty dotenv values (`KEY=`) count as unset, not as a usable empty key. */
+const emptyStringToUndefined = (value: unknown): unknown =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(3001),
@@ -29,7 +33,7 @@ const envSchema = z.object({
   PROVIDER_TIMEOUT_MS: z.coerce.number().int().positive().default(8000),
   OPENAI_DEFAULT_MODEL: z.string().default('gpt-4.1-mini'),
   ANTHROPIC_DEFAULT_MODEL: z.string().default('claude-sonnet-4-5'),
-  GEMINI_DEFAULT_MODEL: z.string().default('gemini-2.5-flash'),
+  GEMINI_DEFAULT_MODEL: z.string().default('gemini-3.5-flash-lite'),
 
   // Rate limit defaults
   AUTH_IP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
@@ -60,8 +64,11 @@ const envSchema = z.object({
   EMBEDDING_DIMENSIONS: z.coerce.number().default(768),
 
   // Free-tier chat
-  FREE_CHAT_API_KEY: z.string().default('test-key'),
-  FREE_CHAT_MODEL: z.string().default('gemini-2.0-flash'),
+  FREE_CHAT_API_KEY: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().default('test-key'),
+  ),
+  FREE_CHAT_MODEL: z.string().default('gemini-3.5-flash-lite'),
   FREE_CHAT_PROVIDER: z.enum(['gemini', 'openai', 'anthropic']).default('gemini'),
 
   // Token budget
@@ -70,8 +77,11 @@ const envSchema = z.object({
   // Plan v2: full-context chat, vision ingestion, BYOK
   /** 1 = send all pages of the chat's documents; 0 = vector retrieval. */
   FULL_CONTEXT_CHAT: z.enum(['0', '1']).default('1'),
-  SERVER_GEMINI_API_KEY: z.string().optional(),
-  SERVER_GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  SERVER_GEMINI_API_KEY: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().optional(),
+  ),
+  SERVER_GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   TAVILY_API_KEY: z.string().optional(),
   /** Set by the owner after checking AI Studio. Never guessed in code. */
   /** 1 = deterministic mock LLM; tests and CI never touch the network. */
@@ -105,6 +115,19 @@ const envSchema = z.object({
 });
 
 export type Env = z.infer<typeof envSchema>;
+
+/**
+ * Whether the server free-tier chat key can actually authenticate.
+ * Mock mode needs no key; the placeholder default only counts in tests,
+ * where fake providers ignore it. Sending an empty/placeholder key to a
+ * real provider surfaces as a misleading "your API key is invalid" error.
+ */
+export function hasUsableFreeChatKey(env: Env): boolean {
+  if (env.LLM_MOCK === '1') return true;
+  const key = env.FREE_CHAT_API_KEY?.trim() ?? '';
+  if (!key) return false;
+  return key !== 'test-key' || env.NODE_ENV === 'test';
+}
 
 let _env: Env | undefined;
 

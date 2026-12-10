@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { getEnv, setEnv, type Env } from "../../src/config/env.js";
+import { getEnv, setEnv, hasUsableFreeChatKey, type Env } from "../../src/config/env.js";
 
 describe("config/env", () => {
   const original = process.env;
@@ -37,5 +37,15 @@ describe("config/env", () => {
     process.env.DEFAULT_SCORE_THRESHOLD = "0.7";
     const env = getEnv();
     expect(env.DEFAULT_SCORE_THRESHOLD).toBe(0.7);
+  });
+
+  it("treats an empty FREE_CHAT_API_KEY as unset, not a usable key", () => {
+    setEnv({ NODE_ENV: "development", LLM_MOCK: "0", FREE_CHAT_API_KEY: "" });
+    // Normalized to the placeholder default, and unusable outside tests.
+    expect(getEnv().FREE_CHAT_API_KEY).toBe("test-key");
+    expect(hasUsableFreeChatKey(getEnv())).toBe(false);
+
+    setEnv({ FREE_CHAT_API_KEY: "real-server-key" });
+    expect(hasUsableFreeChatKey(getEnv())).toBe(true);
   });
 });
