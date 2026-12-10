@@ -1,11 +1,18 @@
-import { API_ROUTES, type Document, type UploadResponse } from "@contexta/shared";
+import {
+  API_ROUTES,
+  type Document,
+  type DocumentSummary,
+  type UploadResponse,
+} from "@contexta/shared";
 import { apiRequest } from "./client";
 
 export const documentsApi = {
   list: (): Promise<Document[]> =>
     apiRequest(API_ROUTES.documents.list, { method: "GET" }),
+  // Polling endpoint: never serve from HTTP cache / ETag (304s would look
+  // like errors and stale statuses would hide ingestion progress).
   get: (id: string): Promise<Document> =>
-    apiRequest(API_ROUTES.documents.byId(id), { method: "GET" }),
+    apiRequest(API_ROUTES.documents.byId(id), { method: "GET", cache: "no-store" }),
   remove: (id: string): Promise<void> =>
     apiRequest(API_ROUTES.documents.byId(id), { method: "DELETE" }),
   upload: (file: File): Promise<UploadResponse> => {
@@ -16,6 +23,8 @@ export const documentsApi = {
       body: form,
     }) as Promise<UploadResponse>;
   },
-  summary: (id: string): Promise<{ summary: unknown }> =>
+  summary: (id: string): Promise<DocumentSummary> =>
     apiRequest(API_ROUTES.documents.summary(id), { method: "GET" }),
+  generateSummary: (id: string): Promise<DocumentSummary> =>
+    apiRequest(API_ROUTES.documents.summary(id), { method: "POST" }),
 };

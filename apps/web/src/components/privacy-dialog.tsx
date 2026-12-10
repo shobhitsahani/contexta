@@ -108,7 +108,7 @@ export function PrivacyDialog({ open, onOpenChange, onAccepted }: PrivacyDialogP
               Cancel
             </Button>
             <Button onClick={handleAccept} disabled={!checked || saving}>
-              {saving ? "Saving..." : "Agree and continue"}
+              {saving ? "Saving..." : "I understand"}
             </Button>
           </div>
         </div>

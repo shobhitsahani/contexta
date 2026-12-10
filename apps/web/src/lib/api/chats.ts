@@ -1,6 +1,6 @@
 import { API_ROUTES } from "@contexta/shared";
 import { apiRequest } from "./client";
-import type { AppChat, CreateChatBody, CreateChatInput, UpdateChatInput } from "@/lib/types";
+import type { AppChat, CreateChatInput, UpdateChatInput } from "@/lib/types";
 
 interface ChatListResponse {
   chats: AppChat[];
@@ -19,7 +19,7 @@ export const chatsApi = {
   },
   get: (id: string): Promise<AppChat> =>
     apiRequest(API_ROUTES.chats.byId(id), { method: "GET" }),
-  create: (data: CreateChatInput): Promise<CreateChatBody> =>
+  create: (data: CreateChatInput): Promise<AppChat> =>
     apiRequest(API_ROUTES.chats.list, {
       method: "POST",
       body: JSON.stringify(data),

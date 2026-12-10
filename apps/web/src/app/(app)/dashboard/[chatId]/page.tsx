@@ -1,7 +1,5 @@
-"use client";
-
-import DashboardPage from "../page";
+import { Workspace } from "@/components/workspace/workspace";
 
 export default function ChatDetailPage() {
-  return <DashboardPage />;
+  return <Workspace />;
 }
