@@ -599,7 +599,7 @@ function CommandPalette() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search chats…"
             aria-label="Search chats"
-            className="h-12 w-full bg-transparent text-[14px] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
+            className="h-12 w-full bg-transparent text-base text-[var(--text)] sm:text-sm outline-none placeholder:text-[var(--text-muted)]"
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 const first = results[0];

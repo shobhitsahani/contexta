@@ -295,3 +295,27 @@ user-visible gain. The deviations above are product-level choices already record
   (returned `client` is a proxy whose `close()` resets instead of closing). Full API suite:
   524/524 in ~53s (was ~138s with timeouts).
 - `apps/api/uploads/` (local-storage runtime files) is gitignored.
+
+## Post-Phase 10 — Typography pass (better-typography skill) (2026-12-10)
+
+- Skill installed under `.agents/skills/better-typography/` (`npx skills add jakubkrehel/skills --skill better-typography`), committed separately.
+- JetBrains Mono now actually loaded via `next/font/google` in `layout.tsx` (weights 400/600,
+  `--font-mono`); before it was only named in CSS fallback stacks.
+- Body, markdown and markdown-table font sizes converted px → rem (15px→0.9375rem, 16px→1rem,
+  20px→1.25rem, 18px→1.125rem, 14px→0.875rem) so the reader's browser font size applies;
+  ui-spec sizes are unchanged at the default root size.
+- iOS Safari zoom fix: shared `Input`, composer textarea, sidebar chat search and chat-title
+  rename input render at 16px (`text-base`) below `sm` and their intended size at `sm` up.
+  Known exception: API-key inputs pass `text-[13px]` via className and tailwind-merge keeps the
+  caller size; that file held unrelated uncommitted work and was not touched.
+- `tabular-nums` added to the quota-chip count and the demo counter (landing step numbers and
+  the documents badge already had it).
+- Markdown paragraphs get `text-wrap: pretty`; markdown links get
+  `text-underline-position: from-font` (hand-tuned 1px/2px thickness and 2px offset kept).
+- Landing hero tracking −0.03em → −0.02em (skill range for headings ≥24px is −0.01…−0.02em);
+  the 0.16em eyebrow tracking is left as a deliberate brand exception.
+- Rendered `...` replaced with `…` (verify-email page, privacy dialog ×2); `select-none`
+  removed from `Button` (skill reserves `user-select: none` for drag/gesture surfaces).
+- Kept per ui-spec (docs win over generic skill heuristics): 15px/1.65 chat text, 720px message
+  measure, and the existing arbitrary px text sizes across pages (no type-scale token migration;
+  it would touch ~100 class sites with no rendering change).

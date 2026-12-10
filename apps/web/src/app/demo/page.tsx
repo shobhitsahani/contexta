@@ -387,7 +387,7 @@ export default function DemoPage() {
           placeholder="Ask about vacation carryover or expenses"
         />
         <div className="mx-auto mt-2 w-full max-w-message px-4 sm:px-0">
-          <p className="text-[11.5px] text-[var(--text-muted)]">
+          <p className="text-[11.5px] tabular-nums text-[var(--text-muted)]">
             {serverMode === false ? (
               "Self-contained demo. Answers are deterministic samples."
             ) : limitReached ? (

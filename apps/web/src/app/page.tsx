@@ -46,7 +46,7 @@ export default function LandingPage() {
         <p className="animate-fade-in text-[12px] font-medium uppercase tracking-[0.16em] text-[var(--accent-text)]">
           Full-context answers
         </p>
-        <h1 className="mt-4 max-w-[820px] animate-fade-in text-balance text-[40px] font-semibold leading-[1.06] tracking-[-0.03em] sm:text-[64px]">
+        <h1 className="mt-4 max-w-[820px] animate-fade-in text-balance text-[40px] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[64px]">
           AI that understands your context
         </h1>
         <p className="mt-5 max-w-[620px] text-pretty text-[16px] leading-relaxed text-[var(--text-muted)] sm:text-[17px]">
