@@ -3,6 +3,7 @@ import type { LLMMessage } from '../llm/provider.js';
 export interface WebSource {
   title: string;
   url: string;
+  snippet?: string;
 }
 
 export interface SearchHistoryMessage {
@@ -50,7 +51,8 @@ Rules:
 2. If sources disagree or look weak, say that briefly.
 3. Keep the answer as short as the question allows. Plain language.
 4. Do not claim anything comes from the user's documents.
-5. Do not invent links. Source links are added separately.`;
+5. Do not invent links. Source links are added separately.
+6. When numbered search results like [1] or [2] are provided, cite supporting claims inline with [1] or [1][2] right after the claim.`;
 
 export const QUERY_WRITER_PROMPT = `Write one short standalone web search query for the user's question.
 
