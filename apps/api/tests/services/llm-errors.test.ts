@@ -22,6 +22,19 @@ describe('LLM error mapping', () => {
     expect(mapLlmError(error)).toBe(error);
   });
 
+  it('parses the status embedded in REST adapter error messages', () => {
+    expect(
+      mapLlmError(
+        new Error(
+          'Gemini API error 404: {"error":{"message":"This model models/gemini-2.5-flash is no longer available to new users."}}',
+        ),
+      ).code,
+    ).toBe('LLM_MODEL_NOT_FOUND');
+    expect(mapLlmError(new Error('OpenAI API error 401: bad key')).code).toBe(
+      'LLM_KEY_INVALID',
+    );
+  });
+
   it('redacts credentials from messages', () => {
     const redacted = redactLlmError(
       'POST failed key=abc123 Bearer sk-secretvalue123 and AIzaabcdefghijklmnop',

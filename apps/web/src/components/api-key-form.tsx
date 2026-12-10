@@ -25,7 +25,7 @@ const PROVIDERS: ProviderOption[] = [
   {
     value: "gemini",
     label: "Google Gemini",
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-3.5-flash-lite",
     placeholder: "AIzaSy…",
     help: "Get a key at aistudio.google.com/apikey",
     helpHref: "https://aistudio.google.com/apikey",
@@ -77,6 +77,21 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
   const [status, setStatus] = React.useState<
     { tone: "ok" | "error"; text: string } | null
   >(null);
+  const [invalidField, setInvalidField] = React.useState<"baseUrl" | "model" | "apiKey" | null>(
+    null,
+  );
+
+  const firstMissingField = (): "baseUrl" | "model" | "apiKey" | null => {
+    if (provider === "openai_compatible" && !baseUrl.trim()) return "baseUrl";
+    if (!model.trim()) return "model";
+    if (!apiKey.trim()) return "apiKey";
+    return null;
+  };
+
+  const focusField = (field: "baseUrl" | "model" | "apiKey") => {
+    const id = field === "baseUrl" ? "api-key-base-url" : field === "model" ? "api-key-model" : "api-key-secret";
+    document.getElementById(id)?.focus();
+  };
 
   const isAuthError = (error: unknown) =>
     (error as { status?: number; code?: string })?.status === 401 ||
@@ -119,9 +134,13 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
   };
 
   const handleTest = async () => {
+    if (saving || testing) return;
     const body = buildRequest();
     if (!body) {
+      const missing = firstMissingField();
+      setInvalidField(missing);
       setStatus({ tone: "error", text: "Fill in the provider, model, and key first." });
+      if (missing) focusField(missing);
       return;
     }
     setTesting(true);
@@ -130,6 +149,7 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
       await settingsApi.testLlmKey(body);
       setStatus({ tone: "ok", text: "Key works. Nothing was saved." });
     } catch (error) {
+      if (!isAuthError(error)) setInvalidField("apiKey");
       setStatus({
         tone: "error",
         text: isAuthError(error)
@@ -143,9 +163,13 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving || testing) return;
     const body = buildRequest();
     if (!body) {
+      const missing = firstMissingField();
+      setInvalidField(missing);
       setStatus({ tone: "error", text: "Fill in the provider, model, and key first." });
+      if (missing) focusField(missing);
       return;
     }
     setSaving(true);
@@ -153,11 +177,13 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
     try {
       await settingsApi.setLlmKey(body);
       setApiKey("");
+      setInvalidField(null);
       setStatus({ tone: "ok", text: "Key verified and saved." });
       toast.success("Your key is active");
       await load();
       onUpdated?.();
     } catch (error) {
+      if (!isAuthError(error)) setInvalidField("apiKey");
       setStatus({
         tone: "error",
         text: isAuthError(error)
@@ -215,7 +241,7 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
                   <Button size="sm" variant="destructive" onClick={handleDelete}>
                     Confirm
                   </Button>
-                  <Button size="sm" variant="quiet" onClick={() => setConfirmRemove(false)}>
+                  <Button size="sm" variant="quiet" autoFocus onClick={() => setConfirmRemove(false)}>
                     Cancel
                   </Button>
                 </>
@@ -245,6 +271,7 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
           </label>
           <select
             id="api-key-provider"
+            name="provider"
             value={provider}
             onChange={(event) => {
               const next = event.target.value as LlmProvider;
@@ -271,9 +298,17 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
             </label>
             <Input
               id="api-key-base-url"
+              name="baseUrl"
               type="url"
+              inputMode="url"
+              spellCheck={false}
+              aria-invalid={invalidField === "baseUrl"}
+              aria-describedby={invalidField === "baseUrl" ? "api-key-status" : undefined}
               value={baseUrl}
-              onChange={(event) => setBaseUrl(event.target.value)}
+              onChange={(event) => {
+                setBaseUrl(event.target.value);
+                if (invalidField === "baseUrl") setInvalidField(null);
+              }}
               placeholder="https://api.example.com/v1"
               className="font-mono text-[13px]"
             />
@@ -289,9 +324,16 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
           </label>
           <Input
             id="api-key-model"
+            name="model"
+            spellCheck={false}
+            aria-invalid={invalidField === "model"}
+            aria-describedby={invalidField === "model" ? "api-key-status" : undefined}
             list="api-key-model-suggestions"
             value={model}
-            onChange={(event) => setModel(event.target.value)}
+            onChange={(event) => {
+              setModel(event.target.value);
+              if (invalidField === "model") setInvalidField(null);
+            }}
             placeholder={selected.defaultModel || "model-id"}
             className="font-mono text-[13px]"
           />
@@ -309,8 +351,9 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
             </label>
             <button
               type="button"
+              aria-pressed={showKey}
               onClick={() => setShowKey((value) => !value)}
-              className="ring-focus inline-flex items-center gap-1 rounded text-[12px] text-[var(--text-muted)] hover:text-[var(--text)]"
+              className="ring-focus inline-flex min-h-[24px] items-center gap-1 rounded px-1 text-[12px] text-[var(--text-muted)] hover:text-[var(--text)]"
             >
               {showKey ? (
                 <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
@@ -328,10 +371,17 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
             />
             <Input
               id="api-key-secret"
+              name="apiKey"
+              spellCheck={false}
+              aria-invalid={invalidField === "apiKey"}
+              aria-describedby={invalidField === "apiKey" ? "api-key-status" : undefined}
               type={showKey ? "text" : "password"}
               placeholder={selected.placeholder}
               value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
+              onChange={(event) => {
+                setApiKey(event.target.value);
+                if (invalidField === "apiKey") setInvalidField(null);
+              }}
               autoComplete="off"
               className="pl-9 font-mono text-[13px]"
             />
@@ -358,28 +408,31 @@ export function ApiKeyForm({ onUpdated, compact = false, className }: ApiKeyForm
           </div>
         )}
 
-        {status && (
-          <p
-            role="status"
-            className={cn(
-              "flex items-start gap-1.5 text-[12.5px]",
-              status.tone === "ok" ? "text-[var(--success)]" : "text-[var(--danger)]",
-            )}
-          >
-            {status.tone === "ok" && <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-            <span>{status.text}</span>
-          </p>
-        )}
+        <p
+          id="api-key-status"
+          role="status"
+          className={
+            status
+              ? cn(
+                  "flex items-start gap-1.5 text-[12.5px]",
+                  status.tone === "ok" ? "text-[var(--success)]" : "text-[var(--danger)]",
+                )
+              : "sr-only"
+          }
+        >
+          {status?.tone === "ok" && <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          <span>{status?.text ?? ""}</span>
+        </p>
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Button type="submit" disabled={saving || testing || !apiKey.trim() || !model.trim()}>
+          <Button type="submit" aria-disabled={saving || testing}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             {saving ? "Saving…" : "Save"}
           </Button>
           <Button
             type="button"
             variant="outline"
-            disabled={saving || testing || !apiKey.trim() || !model.trim()}
+            aria-disabled={saving || testing}
             onClick={handleTest}
           >
             {testing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}

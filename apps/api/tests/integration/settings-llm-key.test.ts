@@ -55,7 +55,7 @@ describe('settings llm-key routes', () => {
       .expect(200);
     expect(get.body.keys).toHaveLength(1);
     expect(JSON.stringify(get.body)).not.toContain('AIza-secret-value-1234');
-    expect(get.body.suggestions.gemini).toContain('gemini-2.5-flash');
+    expect(get.body.suggestions.gemini).toContain('gemini-3.5-flash-lite');
   });
 
   it('rejects an invalid body', async () => {

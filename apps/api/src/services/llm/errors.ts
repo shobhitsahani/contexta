@@ -62,6 +62,12 @@ function textOf(error: unknown): string {
     .slice(0, 2000);
 }
 
+/** REST adapters throw `new Error('<Provider> API error <status>: …')` with no numeric status field. */
+function statusInMessage(message: string): number | undefined {
+  const match = /^[\w ]*?api error\s+(\d{3})\b/i.exec(message);
+  return match ? Number(match[1]) : undefined;
+}
+
 /**
  * Maps an AI SDK / provider error to a stable code. Order matters: a 429 that
  * mentions "quota" is still a rate limit for the user, while a 402 is a
@@ -70,8 +76,8 @@ function textOf(error: unknown): string {
 export function mapLlmError(error: unknown): LlmError {
   if (error instanceof LlmError) return error;
 
-  const status = statusOf((error ?? {}) as ErrorLike);
   const message = textOf(error);
+  const status = statusOf((error ?? {}) as ErrorLike) ?? statusInMessage(message);
   const lower = message.toLowerCase();
 
   if (
@@ -113,7 +119,7 @@ export function mapLlmError(error: unknown): LlmError {
 
   if (
     status === 404 ||
-    /model not found|does not exist|unknown model|invalid model/.test(lower)
+    /model not found|does not exist|unknown model|invalid model|no longer available/.test(lower)
   ) {
     return new LlmError(
       'LLM_MODEL_NOT_FOUND',

@@ -8,7 +8,7 @@ import type { LlmProvider } from '@contexta/shared';
 import type { Env } from '../../config/env.js';
 
 export const MODEL_SUGGESTIONS: Record<LlmProvider, string[]> = {
-  gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'],
+  gemini: ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'],
   openai: ['gpt-4.1-mini', 'gpt-4.1', 'o4-mini'],
   anthropic: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-opus-4-1'],
   openai_compatible: [],
