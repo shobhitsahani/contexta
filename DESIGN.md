@@ -131,7 +131,7 @@ Mobile (below 640px): sidebar is a drawer, documents panel is a bottom sheet, co
 - Amber-tinted card (`--web-bg`, 1px `--web-border`, radius 12px). I recommend amber because blue would look too close to the purple brand, and amber reads as a different source.
 - Header row: globe icon, then the label `From the web, not your document` in `--web-label`. The label and icon mean it never relies on color alone.
 - Body: the answer in normal text.
-- Footer: Sources as small chips showing the site name; each opens in a new tab. No remote images or favicons.
+- Footer: a collapsible "N sources" list (icon stack + count); expanded rows show number, title and site, each opens in a new tab. Inline `[n]` citations in the body render as chips (icon + site/file) with a hover popover: exact quote, `< n / N >` pager, and the cited sentence lit while the rest dims. No remote images or favicons — local glyphs only.
 - While loading: the card appears right away with a shimmering line and the text `Searching the web...`
 - After a reload the saved card is shown again.
 
