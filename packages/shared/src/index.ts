@@ -126,6 +126,7 @@ export type StatusTag = z.infer<typeof statusTagSchema>;
 export const webSourceSchema = z.object({
   title: z.string(),
   url: z.string().url(),
+  snippet: z.string().optional(),
 });
 export type WebSource = z.infer<typeof webSourceSchema>;
 
