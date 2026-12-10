@@ -1,8 +1,10 @@
 import { and, eq } from 'drizzle-orm';
-import type { Env } from '../../config/env.js';
+import { hasUsableFreeChatKey, type Env } from '../../config/env.js';
 import type { Db } from '../../db/client.js';
+import { AppError } from '../../lib/errors.js';
 import { llmKeys, providerKeys } from '../../db/schema.js';
 import { decryptProviderKey, keyAad } from '../keys.js';
+import { llmKeyAad } from './keyStore.js';
 
 export interface WebSearchCredentials {
   provider: string;
@@ -36,11 +38,6 @@ export function createCredentialResolver(options: {
   const { db, env, masterKey } = options;
 
   return async (userId: string): Promise<WebSearchCredentials> => {
-    // LLM_MOCK runs use the deterministic mock provider/strategy end to end.
-    if (env.LLM_MOCK === '1') {
-      return { provider: 'mock', model: 'mock', apiKey: 'mock', keySource: 'server' };
-    }
-
     const ordered = [
       env.FREE_CHAT_PROVIDER,
       ...PROVIDER_ORDER.filter((provider) => provider !== env.FREE_CHAT_PROVIDER),
@@ -106,7 +103,7 @@ export function createCredentialResolver(options: {
             authTag: currentKey.authTag,
           },
           masterKey,
-          keyAad(userId, currentKey.provider),
+          llmKeyAad(userId, currentKey.provider),
         );
         return {
           provider: currentKey.provider,
@@ -117,6 +114,16 @@ export function createCredentialResolver(options: {
       } catch {
         // Fall through to the server key.
       }
+    }
+
+    // No key of the user's own: LLM_MOCK runs use the deterministic mock
+    // strategy (mirrors chat credential resolution in resolver.ts).
+    if (env.LLM_MOCK === '1') {
+      return { provider: 'mock', model: 'mock', apiKey: 'mock', keySource: 'server' };
+    }
+
+    if (!hasUsableFreeChatKey(env)) {
+      throw AppError.serverBusy();
     }
 
     return {
