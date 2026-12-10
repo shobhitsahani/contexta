@@ -18,7 +18,7 @@ import type {
 } from './provider.js';
 
 const MOCK_ANSWER =
-  'STATUS: ANSWERED\n\nThe uploaded document covers this topic. This is a deterministic mock answer used for local development.';
+  'STATUS: ANSWERED\n\nThe uploaded document covers this topic. This is a deterministic mock answer used for local development [1].';
 
 const MOCK_MISS =
   'STATUS: NOT_IN_DOC\n\nI could not find that in the uploaded documents. This is a deterministic mock answer used for local development.';
