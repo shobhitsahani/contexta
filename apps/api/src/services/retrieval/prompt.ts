@@ -174,14 +174,14 @@ export function detectSummaryIntent(question: string): {
   const lower = question.toLowerCase().trim();
 
   const wholeSummaryPatterns = [
-    /^(summarize|summary|overview|tl;?dr|main points?|key takeaways?|what is this (about|document)|give me (a |an )?(overview|summary|recap))/,
+    /^(summar(?:ize|ise)|summary|overview|tl;?dr|main points?|key takeaways?|what is this (about|document)|give me (a |an )?(overview|summary|recap))/,
     /^what (are|is) (the )?(main points?|key takeaways?|overview|summary|outline)/,
-    /^(summarize|summary of) (the |this )?(whole |entire |full )?(document|file|paper|text|report)/,
-    /(summarize|summary|overview) (everything|all|the whole thing)/,
+    /^(summar(?:ize|ise)|summary of) (the |this )?(whole |entire |full )?(document|file|paper|text|report)/,
+    /(summar(?:ize|ise)|summary|overview) (everything|all|the whole thing)/,
   ];
 
   const sectionSummaryPatterns = [
-    /(?:summarize|summary of|what(?:'s| is)(?: in)?)\s+(?:chapter|section|part|pages?)\s+([\w\s.-]+)/i,
+    /(?:summar(?:ize|ise)|summary of|what(?:'s| is)(?: in)?)\s+(?:chapter|section|part|pages?)\s+([\w\s.-]+)/i,
     /(?:chapter|section|part|pages?)\s+([\w\s.-]+)\s+(?:summary|overview)/i,
   ];
 

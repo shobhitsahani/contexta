@@ -82,6 +82,8 @@ describe("buildRetrievalQuery (v1: last user message + current question)", () =>
 describe("detectSummaryIntent", () => {
   it("detects whole-document summary requests", () => {
     expect(detectSummaryIntent("summarize this document").isSummary).toBe(true);
+    expect(detectSummaryIntent("summarise").isSummary).toBe(true);
+    expect(detectSummaryIntent("summarise chapter 2").sectionHint).toBe("2");
     expect(detectSummaryIntent("tl;dr").isSummary).toBe(true);
     expect(detectSummaryIntent("what is this about").isSummary).toBe(true);
     expect(detectSummaryIntent("key takeaways").isSummary).toBe(true);

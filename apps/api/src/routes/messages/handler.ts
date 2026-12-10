@@ -407,6 +407,34 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
       let sourcesSuppressed = false;
       const sources: Citation[] = [];
 
+      // Full-text hits from stored pages; also the fallback when embedding
+      // is unavailable (e.g. no server embedding key) — that must not fail
+      // a chat whose document text we already have.
+      const loadPageHits = async (): Promise<SearchHit[]> => {
+        if (!deps.documentsDB.getDocumentPages) return [];
+        const pages = await deps.documentsDB.getDocumentPages(documentIds, userId);
+        return pages.map((page) => ({
+          chunkId: `${page.documentId}:${page.page}`,
+          documentId: page.documentId,
+          documentName: page.documentName,
+          page: page.page,
+          content: page.text,
+          score: 1,
+        }));
+      };
+      const retrieveHits = async (): Promise<SearchHit[]> => {
+        const queryVec = await deps.embedder.embed(retrievalQuery);
+        return search(deps.retrievalDB, {
+          userId,
+          documentIds,
+          queryVec,
+          queryText: retrievalQuery,
+          topK: env.DEFAULT_TOP_K,
+          scoreThreshold: env.HYBRID_SEARCH_ENABLED ? 0 : env.DEFAULT_SCORE_THRESHOLD,
+          hybridSearch: env.HYBRID_SEARCH_ENABLED,
+        });
+      };
+
       if (summaryIntent.isSummary && documentIds.length > 0) {
         // Multi-document summary path: collect stored summaries from all documents
         const summaryContexts: string[] = [];
@@ -459,37 +487,32 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
         if (summaryContexts.length > 0) {
           summaryContext = summaryContexts.join('\n\n');
         } else {
-          // If no stored summaries found, fall back to chunk retrieval
-          const queryVec = await deps.embedder.embed(retrievalQuery);
-          hits = await search(deps.retrievalDB, {
-            userId,
-            documentIds,
-            queryVec,
-            queryText: retrievalQuery,
-            topK: env.DEFAULT_TOP_K,
-            scoreThreshold: env.HYBRID_SEARCH_ENABLED ? 0 : env.DEFAULT_SCORE_THRESHOLD,
-            hybridSearch: env.HYBRID_SEARCH_ENABLED,
-          });
+          // No stored summaries: full text in full-context mode, otherwise
+          // chunk retrieval — and if embedding fails, page text if we have it.
+          if (env.FULL_CONTEXT_CHAT === '1') {
+            hits = await loadPageHits();
+          }
+          if (hits.length === 0) {
+            try {
+              hits = await retrieveHits();
+            } catch {
+              hits = await loadPageHits();
+            }
+          }
         }
       } else if (documentIds.length > 0) {
         // Phase 6: read every page of every linked document. This is the
         // product default; vector retrieval remains the fallback for older
         // documents ingested before page rows existed.
         let usedFullContext = false;
-        if (env.FULL_CONTEXT_CHAT === '1' && deps.documentsDB.getDocumentPages) {
-          const pages = await deps.documentsDB.getDocumentPages(documentIds, userId);
-          const covered = new Set(pages.map((page) => page.documentId));
+        let pageHits: SearchHit[] = [];
+        if (env.FULL_CONTEXT_CHAT === '1') {
+          pageHits = await loadPageHits();
+          const covered = new Set(pageHits.map((hit) => hit.documentId));
           const complete = documentIds.every((id) => covered.has(id));
-          if (complete && pages.length > 0) {
+          if (complete && pageHits.length > 0) {
             usedFullContext = true;
-            hits = pages.map((page) => ({
-              chunkId: `${page.documentId}:${page.page}`,
-              documentId: page.documentId,
-              documentName: page.documentName,
-              page: page.page,
-              content: page.text,
-              score: 1,
-            }));
+            hits = pageHits;
             // Full-context answers cite only when the user asks for it.
             if (!/\b(cite|citation|sources?|references?|pages?)\b/i.test(content)) {
               sources.length = 0;
@@ -499,16 +522,12 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
         }
 
         if (!usedFullContext) {
-          const queryVec = await deps.embedder.embed(retrievalQuery);
-          hits = await search(deps.retrievalDB, {
-            userId,
-            documentIds,
-            queryVec,
-            queryText: retrievalQuery,
-            topK: env.DEFAULT_TOP_K,
-            scoreThreshold: env.HYBRID_SEARCH_ENABLED ? 0 : env.DEFAULT_SCORE_THRESHOLD,
-            hybridSearch: env.HYBRID_SEARCH_ENABLED,
-          });
+          try {
+            hits = await retrieveHits();
+          } catch {
+            // Embedding unavailable: answer from whatever page text exists.
+            hits = pageHits;
+          }
         }
       }
 

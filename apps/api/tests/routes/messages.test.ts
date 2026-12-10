@@ -102,4 +102,55 @@ describe("messages router", () => {
     }
   });
 
+  it("POST /messages summary with no stored summary answers from page text when embedding is unavailable", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      (req as any).userId = "u1";
+      next();
+    });
+    const router = createMessagesRouter(
+      deps({
+        embedder: {
+          embed: async () => {
+            throw new Error("Gemini embedding API error 403: Permission denied");
+          },
+          embedBatch: async () => {
+            throw new Error("unavailable");
+          },
+          dimension: 768,
+        },
+        messagesDB: {
+          getChat: async () => ({ id: "c1", userId: "u1", title: "Chat" }),
+          getChatDocumentIds: async () => ["d1"],
+          getRecentMessages: async () => [],
+          saveMessage: async () => {},
+          updateChatTitle: async () => {},
+        },
+        documentsDB: {
+          getDocumentsByIds: async () => [{ id: "d1", name: "Roadmap.pdf" }],
+          getDocumentPages: async () => [
+            { documentId: "d1", page: 1, text: "Phase one covers HTML.", documentName: "Roadmap.pdf" },
+          ],
+        },
+      }),
+    );
+    app.use("/chats/:id/messages", router);
+    const server = app.listen(0);
+    try {
+      const port = (server.address() as any).port;
+      const res = await fetch(`http://127.0.0.1:${port}/chats/c1/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: "summarize" }),
+      });
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).toContain("Based on the sources");
+      expect(text).not.toContain("event: error");
+    } finally {
+      server.closeAllConnections?.();
+      server.close();
+    }
+  });
 });
