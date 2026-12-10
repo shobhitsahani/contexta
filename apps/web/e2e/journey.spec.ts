@@ -81,5 +81,7 @@ test("upload, ask, and search the web from the workspace", async ({ page, reques
   await expect(page.getByText("From the web, not your document").first()).toBeVisible({
     timeout: 30_000,
   });
+  // Expand the collapsed "2 sources" tray to verify the cited web links.
+  await page.getByRole("button", { name: /2 sources/i }).first().click();
   await expect(page.getByRole("link", { name: /example\.com/i }).first()).toBeVisible();
 });
