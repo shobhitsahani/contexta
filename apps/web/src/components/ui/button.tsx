@@ -4,10 +4,15 @@ import { cn } from "@/lib/utils";
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "default" | "secondary" | "outline" | "ghost" | "destructive" | "quiet";
   size?: "default" | "sm" | "lg" | "icon" | "icon-lg";
+  /** Opt out of the press scale where the motion would distract. */
+  static?: boolean;
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "default", size = "default", type = "button", ...props }, ref) => {
+  (
+    { className, variant = "default", size = "default", type = "button", static: isStatic = false, ...props },
+    ref,
+  ) => {
     const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
       default:
         "bg-[var(--accent-strong)] text-white hover:bg-[#6d28d9] disabled:bg-[var(--accent-strong)]",
@@ -34,7 +39,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={cn(
-          "inline-flex select-none items-center justify-center whitespace-nowrap transition-[background-color,color,border-color,transform,opacity] duration-150 ease-smooth active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45 aria-disabled:cursor-not-allowed",
+          "inline-flex select-none items-center justify-center whitespace-nowrap transition-[background-color,color,border-color,transform,opacity] duration-150 ease-smooth disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45 aria-disabled:cursor-not-allowed",
+          !isStatic && "enabled:active:scale-[0.96]",
           variants[variant],
           sizes[size],
           className,
