@@ -108,6 +108,17 @@ const envSchema = z.object({
   // Key encryption
   KEY_ENCRYPTION_SECRET: z.string().min(32).default('a'.repeat(32)),
 
+  // Vector store (Option A: Pinecone vectors + Postgres chunk text)
+  VECTOR_STORE: z.enum(['pgvector', 'pinecone']).default('pgvector'),
+  PINECONE_API_KEY: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().optional(),
+  ),
+  PINECONE_INDEX: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().optional(),
+  ),
+
   // Retrieval defaults
   DEFAULT_TOP_K: z.coerce.number().default(8),
   DEFAULT_SCORE_THRESHOLD: z.coerce.number().default(0.3),
@@ -152,6 +163,14 @@ function assertProductionSecrets(env: Env): void {
   if (hasGoogleId !== hasGoogleSecret) {
     throw new Error(
       'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together',
+    );
+  }
+  if (
+    env.VECTOR_STORE === 'pinecone' &&
+    (!env.PINECONE_API_KEY || !env.PINECONE_INDEX)
+  ) {
+    throw new Error(
+      'PINECONE_API_KEY and PINECONE_INDEX are required when VECTOR_STORE=pinecone',
     );
   }
 }
