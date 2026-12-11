@@ -4,18 +4,24 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Bot,
   Check,
   ChevronUp,
   Edit3,
+  FileText,
+  Folder,
   Keyboard,
   LogOut,
+  MessageSquare,
   MessageSquarePlus,
   MoreHorizontal,
+  PanelLeft,
   Pin,
   PinOff,
   Plus,
   Search,
   Settings,
+  SquarePen,
   Trash2,
   X,
 } from "lucide-react";
@@ -663,6 +669,113 @@ function CommandPalette() {
   );
 }
 
+function IconRail() {
+  const pathname = usePathname();
+  const { sidebarCollapsed, toggleSidebar, newChat, setApiKeyOpen } = useUi();
+
+  const onDashboard = pathname === "/dashboard" || pathname?.startsWith("/dashboard/");
+  const onDocuments = pathname === "/documents";
+  const onSettings = pathname === "/settings";
+
+  const railBtnClass = (active = false) =>
+    cn(
+      "ring-focus relative inline-flex h-9 w-9 items-center justify-center rounded-[10px] transition-[background-color,color,transform] duration-150 enabled:active:scale-[0.95]",
+      active
+        ? "bg-[var(--surface-2)] text-[var(--text)] shadow-sm ring-1 ring-[var(--border)]"
+        : "text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
+    );
+
+  return (
+    <aside
+      aria-label="Workspace quick navigation"
+      className="hidden h-dvh w-[52px] shrink-0 flex-col items-center justify-between border-r border-[var(--border)] bg-[var(--surface)]/75 py-2.5 lg:flex"
+    >
+      <div className="flex flex-col items-center gap-1.5">
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          aria-label="Toggle chat history"
+          aria-expanded={!sidebarCollapsed}
+          title="Toggle sidebar (Ctrl/⌘ B)"
+          className={railBtnClass(false)}
+        >
+          <PanelLeft className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          onClick={newChat}
+          aria-label="New chat"
+          title="New chat (Ctrl/⌘ Shift O)"
+          className={railBtnClass(false)}
+        >
+          <SquarePen className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        </button>
+
+        <Link
+          href="/dashboard"
+          aria-label="Chats"
+          title="Chats"
+          className={railBtnClass(onDashboard)}
+        >
+          <MessageSquare className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent("contexta:toggle-documents"))}
+          aria-label="Toggle documents drawer"
+          title="Documents in chat (Ctrl/⌘ Shift D)"
+          className={railBtnClass(false)}
+        >
+          <Folder className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setApiKeyOpen(true)}
+          aria-label="Models and API key"
+          title="Models & BYOK key"
+          className={railBtnClass(false)}
+        >
+          <Bot className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        </button>
+
+        <Link
+          href="/documents"
+          aria-label="All documents"
+          title="Document library"
+          className={railBtnClass(onDocuments)}
+        >
+          <FileText className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent("contexta:open-search"))}
+          aria-label="Search chats"
+          title="Search chats (Ctrl/⌘ K)"
+          className={railBtnClass(false)}
+        >
+          <Search className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="flex flex-col items-center gap-1.5">
+        <ThemeToggle className="h-9 w-9 px-0 rounded-[10px]" />
+        <Link
+          href="/settings"
+          aria-label="Settings"
+          title="Settings"
+          className={railBtnClass(onSettings)}
+        >
+          <Settings className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        </Link>
+      </div>
+    </aside>
+  );
+}
+
 export function Sidebar() {
   const { sidebarCollapsed, mobileSidebarOpen, setMobileSidebarOpen } = useUi();
 
@@ -708,10 +821,11 @@ export function Sidebar() {
 
   return (
     <>
+      <IconRail />
       <aside
         aria-label="Chats and account"
         className={cn(
-          "hidden h-dvh w-[260px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg)] lg:flex",
+          "hidden h-dvh w-[252px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg)] lg:flex",
           sidebarCollapsed && "lg:hidden",
         )}
       >
