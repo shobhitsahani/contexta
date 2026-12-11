@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ContextaEmblem } from "./contexta-emblem";
-import { demoApi, type DemoSession } from "@/lib/api/demo";
 import { validateDocumentFile } from "@/lib/file-validation";
 import {
   chunkTextLocally,
@@ -29,7 +28,7 @@ import {
   type LocalChunk,
 } from "@/lib/local-doc-index";
 
-export type SampleDocKey = "msa" | "roadmap" | "notes" | "server_demo" | "custom";
+export type SampleDocKey = "msa" | "roadmap" | "notes" | "custom";
 
 export interface WorkspaceDoc {
   key: SampleDocKey;
@@ -38,7 +37,6 @@ export interface WorkspaceDoc {
   badge: string;
   text: string;
   chunks: LocalChunk[];
-  isServerDemo?: boolean;
 }
 
 interface WorkspaceMessage {
@@ -138,8 +136,6 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
     const [messages, setMessages] = useState<WorkspaceMessage[]>([]);
     const [inputValue, setInputValue] = useState("");
     const [allowWeb, setAllowWeb] = useState(false);
-    const [demoSession, setDemoSession] = useState<DemoSession | null>(null);
-    const [sending, setSending] = useState(false);
 
     const chatLogRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
@@ -150,37 +146,6 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
         inputRef.current?.focus({ preventScroll: true });
       });
     }, [onFocusChatRef]);
-
-    useEffect(() => {
-      let active = true;
-      demoApi
-        .start()
-        .then((session) => {
-          if (!active || !session?.document) return;
-          setDemoSession(session);
-          const text =
-            session.document.text?.trim() ||
-            "Live Contexta Demo Handbook connected. Ask questions or open the full interactive demo.";
-          setDocs((prev) => ({
-            ...prev,
-            server_demo: {
-              key: "server_demo",
-              name: session.document!.name,
-              threadTitle: session.document!.name,
-              badge: "LIVE",
-              text,
-              chunks: chunkTextLocally(text, 320),
-              isServerDemo: true,
-            },
-          }));
-        })
-        .catch(() => {
-          // Backend offline or unconfigured: keep built-in sample & client extraction fallback.
-        });
-      return () => {
-        active = false;
-      };
-    }, []);
 
     useEffect(() => {
       const log = chatLogRef.current;
@@ -235,7 +200,7 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
 
       if (!extracted && lower.endsWith(".docx")) {
         toast.info(
-          "DOCX binary parsing runs on the server workspace. Sign up or open /demo to parse full DOCX files.",
+          "DOCX binary parsing runs on the server workspace. Sign up to parse full DOCX files.",
         );
         extracted = `${file.name} queued. Full server-side DOCX extraction is enabled inside your authenticated workspace.`;
       } else if (!extracted) {
@@ -269,92 +234,12 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
 
     const submitQuestion = async (rawQuestion: string) => {
       const q = rawQuestion.trim();
-      if (!q || sending) return;
+      if (!q) return;
 
       const userId = `m-${Date.now()}-u`;
       const aiId = `m-${Date.now()}-a`;
 
       setMessages((prev) => [...prev, { id: userId, role: "user", text: q }]);
-
-      if (activeDoc.isServerDemo && demoSession) {
-        setSending(true);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: aiId,
-            role: "ai",
-            docPrefix: "In your document:",
-            text: "",
-            streaming: true,
-          },
-        ]);
-
-        let streamed = "";
-        let latestCite = activeDoc.name;
-        const webText = allowWeb
-          ? "External context included because you enabled web search for this prompt."
-          : undefined;
-
-        try {
-          await new Promise<void>((resolve, reject) => {
-            void demoApi.send(q, {
-              onEvent: (evt) => {
-                if (evt.type === "delta") {
-                  streamed += evt.delta;
-                  setMessages((prev) =>
-                    prev.map((m) =>
-                      m.id === aiId
-                        ? {
-                            ...m,
-                            text: streamed.replace(/^(ANSWERED|PARTIAL|NOT_IN_DOC)\s*\n?/i, ""),
-                            docCite: latestCite,
-                            webText,
-                          }
-                        : m,
-                    ),
-                  );
-                } else if (evt.type === "sources" && evt.sources.length > 0) {
-                  const first = evt.sources[0];
-                  latestCite = first.page ? `${first.fileName} · p.${first.page}` : first.fileName;
-                  setMessages((prev) =>
-                    prev.map((m) => (m.id === aiId ? { ...m, docCite: latestCite, webText } : m)),
-                  );
-                } else if (evt.type === "error") {
-                  reject(new Error(evt.message));
-                }
-              },
-              onDone: () => {
-                setMessages((prev) =>
-                  prev.map((m) => (m.id === aiId ? { ...m, streaming: false, webText } : m)),
-                );
-                resolve();
-              },
-              onError: reject,
-            });
-          });
-          setSending(false);
-          return;
-        } catch {
-          setSending(false);
-          const fallbackAnswer = matchLineAnswer(q, activeDoc);
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === aiId
-                ? {
-                    ...m,
-                    text: fallbackAnswer,
-                    docCite: activeDoc.name,
-                    streaming: false,
-                    webText: allowWeb
-                      ? "External context included because you enabled web search for this prompt."
-                      : undefined,
-                  }
-                : m,
-            ),
-          );
-          return;
-        }
-      }
 
       const answer = matchLineAnswer(q, activeDoc);
       setMessages((prev) => [
@@ -384,7 +269,7 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
       inputRef.current?.focus({ preventScroll: true });
     };
 
-    const docOrder: SampleDocKey[] = ["msa", "roadmap", "notes", "server_demo", "custom"];
+    const docOrder: SampleDocKey[] = ["msa", "roadmap", "notes", "custom"];
 
     return (
       <div
@@ -519,12 +404,6 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
                   <span>Reset</span>
                 </button>
               ) : null}
-              <Link
-                href="/demo"
-                className="inline-flex items-center gap-1 rounded-md border border-current/15 px-2.5 py-1 text-xs opacity-80 hover:opacity-100"
-              >
-                <span>Open full demo</span>
-              </Link>
             </div>
           </div>
 
@@ -585,7 +464,6 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
                     type="submit"
                     className="lp-lc-send-btn"
                     aria-label="Send message"
-                    disabled={sending}
                   >
                     <ArrowUp className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -598,7 +476,6 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
                     key={item.prompt}
                     type="button"
                     className="rounded-full border border-current/15 px-3 py-1 text-xs opacity-75 hover:opacity-100 transition-opacity"
-                    disabled={sending}
                     onClick={() => void submitQuestion(item.prompt)}
                   >
                     {item.label}
@@ -681,7 +558,6 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
                     type="submit"
                     className="lp-lc-send-btn"
                     aria-label="Send message"
-                    disabled={sending}
                   >
                     <ArrowUp className="w-4 h-4" aria-hidden="true" />
                   </button>
