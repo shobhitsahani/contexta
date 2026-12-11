@@ -10,120 +10,38 @@ import {
   Plus,
   ScrollText,
   Search,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-
-type SkillCategory = "Summarization" | "Analysis" | "Extraction" | "Code & Docs" | "Custom";
-
-interface SavedSkill {
-  id: string;
-  name: string;
-  command: string;
-  category: SkillCategory;
-  prompt: string;
-  updatedAt: string;
-}
-
-const STORAGE_KEY = "contexta_saved_skills";
-const PENDING_PROMPT_KEY = "contexta_pending_prompt";
-
-const CATEGORIES: Array<"All" | SkillCategory> = [
-  "All",
-  "Summarization",
-  "Analysis",
-  "Extraction",
-  "Code & Docs",
-  "Custom",
-];
-
-const DEFAULT_SKILLS: SavedSkill[] = [
-  {
-    id: "skill-brief",
-    name: "Executive Brief",
-    command: "/brief",
-    category: "Summarization",
-    prompt:
-      "Summarize the attached document in 5 concise bullet points covering core objective, key decisions, constraints, metrics, and open risks.",
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "skill-entities",
-    name: "Key Entities & Terms",
-    command: "/entities",
-    category: "Extraction",
-    prompt:
-      "Extract all named people, organizations, dates, deadlines, monetary figures, and technical terms from the document in a structured table.",
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "skill-audit",
-    name: "Risk & Gap Audit",
-    command: "/audit",
-    category: "Analysis",
-    prompt:
-      "Identify ambiguities, contradictions, missing requirements, and security or compliance risks in the attached documents.",
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "skill-arch",
-    name: "Technical Spec Breakdown",
-    command: "/spec",
-    category: "Code & Docs",
-    prompt:
-      "Break down the system architecture, APIs, data models, and external dependencies described in this document.",
-    updatedAt: new Date().toISOString(),
-  },
-];
+import {
+  SKILL_CATEGORIES,
+  type SavedSkill,
+  type SkillCategory,
+  dispatchInsertPrompt,
+  extractPromptVariables,
+  useSavedSkills,
+} from "@/lib/prompts-skills";
+import {
+  PromptVariableDialog,
+  SkillEditorDialog,
+} from "@/components/dialogs/prompt-skill-dialogs";
 
 export default function SkillsPage() {
   const router = useRouter();
-  const [skills, setSkills] = React.useState<SavedSkill[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) return parsed;
-        }
-      } catch {
-        // ignore storage errors
-      }
-    }
-    return DEFAULT_SKILLS;
-  });
-
-  React.useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(skills));
-    } catch {
-      // ignore storage errors
-    }
-  }, [skills]);
+  const { skills, setSkills } = useSavedSkills();
 
   const [search, setSearch] = React.useState("");
   const [activeCategory, setActiveCategory] = React.useState<"All" | SkillCategory>("All");
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
-
-  // Create / Edit modal state
   const [dialogOpen, setDialogOpen] = React.useState(false);
-  const [editingId, setEditingId] = React.useState<string | null>(null);
-  const [formName, setFormName] = React.useState("");
-  const [formCommand, setFormCommand] = React.useState("");
-  const [formCategory, setFormCategory] = React.useState<SkillCategory>("Custom");
-  const [formPrompt, setFormPrompt] = React.useState("");
+  const [editingSkill, setEditingSkill] = React.useState<SavedSkill | null>(null);
+  const [pendingVarTemplate, setPendingVarTemplate] = React.useState<{
+    title: string;
+    prompt: string;
+  } | null>(null);
 
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -138,58 +56,11 @@ export default function SkillsPage() {
     });
   }, [skills, search, activeCategory]);
 
-  const openCreate = () => {
-    setEditingId(null);
-    setFormName("");
-    setFormCommand("/");
-    setFormCategory("Custom");
-    setFormPrompt("");
-    setDialogOpen(true);
-  };
-
-  const openEdit = (skill: SavedSkill) => {
-    setEditingId(skill.id);
-    setFormName(skill.name);
-    setFormCommand(skill.command);
-    setFormCategory(skill.category);
-    setFormPrompt(skill.prompt);
-    setDialogOpen(true);
-  };
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = formName.trim();
-    const prompt = formPrompt.trim();
-    if (!name || !prompt) {
-      toast.error("Skill name and prompt are required.");
-      return;
-    }
-    const rawCmd = formCommand.trim().replace(/\s+/g, "-").toLowerCase();
-    const command = rawCmd ? (rawCmd.startsWith("/") ? rawCmd : `/${rawCmd}`) : `/${name.toLowerCase().replace(/\s+/g, "-")}`;
-    const now = new Date().toISOString();
-
-    if (editingId) {
-      setSkills((prev) =>
-        prev.map((s) =>
-          s.id === editingId
-            ? { ...s, name, command, category: formCategory, prompt, updatedAt: now }
-            : s,
-        ),
-      );
-      toast.success("Skill updated");
-    } else {
-      const next: SavedSkill = {
-        id: `skill-${Date.now()}`,
-        name,
-        command,
-        category: formCategory,
-        prompt,
-        updatedAt: now,
-      };
-      setSkills((prev) => [next, ...prev]);
-      toast.success("Skill saved");
-    }
-    setDialogOpen(false);
+  const handleSave = (entry: SavedSkill, isEdit: boolean) => {
+    setSkills((prev) =>
+      isEdit ? prev.map((s) => (s.id === entry.id ? entry : s)) : [entry, ...prev],
+    );
+    toast.success(isEdit ? "Skill updated" : "Skill saved");
   };
 
   const handleDelete = (id: string) => {
@@ -205,18 +76,16 @@ export default function SkillsPage() {
   };
 
   const handleUseInChat = (skill: SavedSkill) => {
-    try {
-      localStorage.setItem(PENDING_PROMPT_KEY, skill.prompt);
-    } catch {
-      // ignore storage errors
+    if (extractPromptVariables(skill.prompt).length > 0) {
+      setPendingVarTemplate({ title: skill.name, prompt: skill.prompt });
+      return;
     }
-    router.push("/dashboard");
+    dispatchInsertPrompt(skill.prompt, () => router.push("/dashboard"));
   };
 
   return (
     <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
       <div className="mx-auto max-w-5xl space-y-6">
-        {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
@@ -232,13 +101,18 @@ export default function SkillsPage() {
             </div>
           </div>
 
-          <Button onClick={openCreate} className="gap-1.5 self-start sm:self-auto">
+          <Button
+            onClick={() => {
+              setEditingSkill(null);
+              setDialogOpen(true);
+            }}
+            className="gap-1.5 self-start sm:self-auto"
+          >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Create skill</span>
           </Button>
         </div>
 
-        {/* Search + Category Pills */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:max-w-xs">
             <Search
@@ -255,7 +129,7 @@ export default function SkillsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {CATEGORIES.map((cat) => (
+            {SKILL_CATEGORIES.map((cat) => (
               <button
                 key={cat}
                 type="button"
@@ -273,17 +147,24 @@ export default function SkillsPage() {
           </div>
         </div>
 
-        {/* Skills Grid */}
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)]/50 px-6 py-14 text-center">
-            <Sparkles className="mb-3 h-6 w-6 text-[var(--text-muted)]" aria-hidden="true" />
+            <ScrollText className="mb-3 h-6 w-6 text-[var(--text-muted)]" aria-hidden="true" />
             <p className="text-[14px] font-medium text-[var(--text)]">No matching skills</p>
             <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">
-              Create a reusable skill prompt to run across your uploaded documents.
+              Create your first skill to quickly trigger document workflows.
             </p>
-            <Button variant="secondary" size="sm" onClick={openCreate} className="mt-4">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setEditingSkill(null);
+                setDialogOpen(true);
+              }}
+              className="mt-4"
+            >
               <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-              New skill
+              Create skill
             </Button>
           </div>
         ) : (
@@ -312,7 +193,10 @@ export default function SkillsPage() {
                     <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => openEdit(skill)}
+                        onClick={() => {
+                          setEditingSkill(skill);
+                          setDialogOpen(true);
+                        }}
                         aria-label={`Edit ${skill.name}`}
                         title="Edit skill"
                         className="ring-focus rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
@@ -370,85 +254,21 @@ export default function SkillsPage() {
         )}
       </div>
 
-      {/* Create / Edit Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{editingId ? "Edit skill" : "Create saved skill"}</DialogTitle>
-            <DialogDescription>
-              Save reusable instructions to insert into any document chat.
-            </DialogDescription>
-          </DialogHeader>
+      <SkillEditorDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        initialSkill={editingSkill}
+        onSave={handleSave}
+      />
 
-          <form onSubmit={handleSave} className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label htmlFor="skill-name" className="text-[12.5px] font-medium text-[var(--text)]">
-                  Name
-                </label>
-                <Input
-                  id="skill-name"
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder="e.g. Executive Brief"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="skill-command" className="text-[12.5px] font-medium text-[var(--text)]">
-                  Slash command
-                </label>
-                <Input
-                  id="skill-command"
-                  value={formCommand}
-                  onChange={(e) => setFormCommand(e.target.value)}
-                  placeholder="/brief"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="skill-category" className="text-[12.5px] font-medium text-[var(--text)]">
-                Category
-              </label>
-              <select
-                id="skill-category"
-                value={formCategory}
-                onChange={(e) => setFormCategory(e.target.value as SkillCategory)}
-                className="flex h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-3 text-[13.5px] text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-              >
-                {CATEGORIES.filter((c) => c !== "All").map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="skill-prompt" className="text-[12.5px] font-medium text-[var(--text)]">
-                Prompt instructions
-              </label>
-              <textarea
-                id="skill-prompt"
-                rows={4}
-                value={formPrompt}
-                onChange={(e) => setFormPrompt(e.target.value)}
-                placeholder="Write instructions the assistant should apply to your documents..."
-                required
-                className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-3 text-[13.5px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-              />
-            </div>
-
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">{editingId ? "Save changes" : "Save skill"}</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <PromptVariableDialog
+        title={pendingVarTemplate?.title ?? "Fill skill variables"}
+        template={pendingVarTemplate?.prompt ?? null}
+        onClose={() => setPendingVarTemplate(null)}
+        onSubmit={(resolved) =>
+          dispatchInsertPrompt(resolved, () => router.push("/dashboard"))
+        }
+      />
     </div>
   );
 }
