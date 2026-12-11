@@ -6,6 +6,7 @@ export { settingsApi } from "./settings";
 export { usageApi } from "./usage";
 export { accountApi, type DeleteAccountInput } from "./account";
 export { demoApi, type DemoSession, type DemoHistoryMessage } from "./demo";
+export { voiceApi } from "./voice";
 export type { AppError } from "@/lib/types";
 export {
   apiRequest,

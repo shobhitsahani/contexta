@@ -15,6 +15,13 @@ export interface SavedMemory {
   createdAt: string;
 }
 
+export interface SavedProject {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+}
+
 export interface UserPreferences {
   // General -> Appearance
   language: string;
@@ -84,6 +91,9 @@ export interface UserPreferences {
   // Memories
   referenceSavedMemories: boolean;
   memories: SavedMemory[];
+
+  // Projects
+  projects: SavedProject[];
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
@@ -138,7 +148,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   sendPromptsImmediately: false,
 
   speechToText: false,
-  sttEngine: "browser",
+  sttEngine: "external",
   sttLanguage: "en-US",
   autoTranscribeAudio: false,
   autoSendText: false,
@@ -151,6 +161,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
 
   referenceSavedMemories: true,
   memories: [],
+  projects: [],
 };
 
 const STORAGE_KEY = "contexta-preferences";
@@ -189,6 +200,7 @@ function readPreferences(): UserPreferences {
           ? parsed.messageFontSize
           : DEFAULT_PREFERENCES.messageFontSize,
       memories: Array.isArray(parsed.memories) ? parsed.memories : DEFAULT_PREFERENCES.memories,
+      projects: Array.isArray(parsed.projects) ? parsed.projects : DEFAULT_PREFERENCES.projects,
     };
     return cachedPrefs;
   } catch {

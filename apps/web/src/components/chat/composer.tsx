@@ -17,6 +17,12 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { usePreferences } from "@/lib/preferences";
+import { voiceApi } from "@/lib/api";
+import {
+  startAssemblyAIVoiceStream,
+  type VoiceStreamSession,
+} from "@/lib/voice-stream";
+import { useUi } from "@/components/ui-context";
 
 export interface PendingFile {
   id: string;
@@ -60,25 +66,45 @@ export function Composer({
   onOpenModelSettings,
 }: ComposerProps) {
   const { preferences } = usePreferences();
+  const { openSettings } = useUi();
   const [value, setValue] = React.useState("");
   const [listening, setListening] = React.useState(false);
+  const [voiceConnecting, setVoiceConnecting] = React.useState(false);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const wasStreamingRef = React.useRef(streaming);
   const recognitionRef = React.useRef<{ stop: () => void } | null>(null);
+  const voiceSessionRef = React.useRef<{
+    session: VoiceStreamSession;
+    keySource: "server" | "byok";
+    baseText: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    try {
+      const pending = localStorage.getItem("contexta_pending_prompt");
+      if (pending) {
+        localStorage.removeItem("contexta_pending_prompt");
+        setValue(pending);
+        textareaRef.current?.focus();
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   React.useEffect(() => {
     return () => {
       recognitionRef.current?.stop();
+      if (voiceSessionRef.current) {
+        const active = voiceSessionRef.current;
+        voiceSessionRef.current = null;
+        void active.session.stop();
+      }
     };
   }, []);
 
-  const toggleVoiceInput = () => {
-    if (listening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setListening(false);
-      return;
-    }
+  const startBrowserDictation = () => {
     const speechWindow = window as unknown as {
       SpeechRecognition?: new () => {
         lang: string;
@@ -105,7 +131,7 @@ export function Composer({
       return;
     }
     const rec = new SpeechRec();
-    rec.lang = "en-US";
+    rec.lang = preferences.sttLanguage === "auto" ? "en-US" : preferences.sttLanguage;
     rec.interimResults = false;
     rec.onresult = (event) => {
       const transcript = Array.from(event.results)
@@ -124,6 +150,82 @@ export function Composer({
     recognitionRef.current = rec;
     setListening(true);
     rec.start();
+  };
+
+  const toggleVoiceInput = async () => {
+    if (listening && voiceSessionRef.current) {
+      const active = voiceSessionRef.current;
+      voiceSessionRef.current = null;
+      setListening(false);
+      const elapsedSeconds = await active.session.stop();
+      if (active.keySource === "server" && elapsedSeconds > 0) {
+        void voiceApi.recordUsage(elapsedSeconds).catch(() => {});
+      }
+      return;
+    }
+
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+
+    if (preferences.sttEngine === "browser") {
+      startBrowserDictation();
+      return;
+    }
+
+    setVoiceConnecting(true);
+    try {
+      const issued = await voiceApi.getToken();
+      const baseText = value.trimEnd();
+      let committed = baseText;
+
+      const session = await startAssemblyAIVoiceStream(issued.token, {
+        onTranscript: (text, isFinal) => {
+          const clean = text.trim();
+          if (!clean) return;
+          const next = committed ? `${committed} ${clean}` : clean;
+          setValue(next);
+          if (isFinal) {
+            committed = next;
+          }
+        },
+        onError: (msg) => {
+          toast.error(msg || "Voice stream error.");
+        },
+        onClose: (elapsedSeconds) => {
+          voiceSessionRef.current = null;
+          setListening(false);
+          if (issued.keySource === "server" && elapsedSeconds > 0) {
+            void voiceApi.recordUsage(elapsedSeconds).catch(() => {});
+          }
+        },
+      });
+
+      voiceSessionRef.current = {
+        session,
+        keySource: issued.keySource,
+        baseText,
+      };
+      setListening(true);
+    } catch (error) {
+      const err = error as { status?: number; code?: string; message?: string } | null;
+      if (err?.code === "KEY_REQUIRED" || err?.status === 402) {
+        toast.error(err.message || "Free voice minutes used up. Add an AssemblyAI key in Speech settings.");
+        openSettings("speech");
+      } else if (err?.status === 401 || err?.code === "UNAUTHORIZED") {
+        toast.error("Sign in to use AssemblyAI voice dictation.");
+      } else if (err?.status === 0 || (err?.status && err.status >= 500)) {
+        // Offline/unreachable backend fallback to browser dictation if available
+        startBrowserDictation();
+      } else {
+        toast.error(err?.message || "Could not start voice dictation.");
+      }
+      setListening(false);
+    } finally {
+      setVoiceConnecting(false);
+    }
   };
 
   React.useEffect(() => {
@@ -318,8 +420,8 @@ export function Composer({
 
               <button
                 type="button"
-                onClick={toggleVoiceInput}
-                disabled={disabled || blockedReason != null}
+                onClick={() => void toggleVoiceInput()}
+                disabled={disabled || voiceConnecting || blockedReason != null}
                 aria-label={listening ? "Stop voice input" : "Voice input"}
                 aria-pressed={listening}
                 title={listening ? "Stop dictation" : "Dictate message"}
@@ -330,7 +432,11 @@ export function Composer({
                     : "text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
                 )}
               >
-                <Mic className="h-[15px] w-[15px]" strokeWidth={1.75} aria-hidden="true" />
+                {voiceConnecting ? (
+                  <Loader2 className="h-[15px] w-[15px] animate-spin" aria-hidden="true" />
+                ) : (
+                  <Mic className="h-[15px] w-[15px]" strokeWidth={1.75} aria-hidden="true" />
+                )}
               </button>
 
               {streaming ? (

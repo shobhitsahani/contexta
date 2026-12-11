@@ -20,7 +20,8 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { accountApi, authApi, settingsApi, usageApi } from "@/lib/api";
+import { accountApi, authApi, settingsApi, usageApi, voiceApi } from "@/lib/api";
+import type { VoiceUsage } from "@contexta/shared";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -178,6 +179,25 @@ export function SettingsDialog() {
   const [deleteConfirm, setDeleteConfirm] = React.useState("");
   const [deleting, setDeleting] = React.useState(false);
   const [copiedDiagnostics, setCopiedDiagnostics] = React.useState(false);
+  const [voiceUsage, setVoiceUsage] = React.useState<VoiceUsage | null>(null);
+  const [voiceKeyInput, setVoiceKeyInput] = React.useState("");
+  const [savingVoiceKey, setSavingVoiceKey] = React.useState(false);
+  const [voiceAuthRequired, setVoiceAuthRequired] = React.useState(false);
+
+  const refreshVoice = React.useCallback(() => {
+    voiceApi
+      .getUsage()
+      .then((res) => {
+        setVoiceUsage(res);
+        setVoiceAuthRequired(false);
+      })
+      .catch((err: unknown) => {
+        const status = (err as { status?: number } | null)?.status;
+        if (status === 401) {
+          setVoiceAuthRequired(true);
+        }
+      });
+  }, []);
 
   const refreshUsage = React.useCallback(() => {
     usageApi
@@ -205,7 +225,44 @@ export function SettingsDialog() {
         );
       });
     refreshUsage();
-  }, [settingsOpen, refreshUsage]);
+    refreshVoice();
+  }, [settingsOpen, refreshUsage, refreshVoice]);
+
+  const handleSaveVoiceKey = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const key = voiceKeyInput.trim();
+    if (!key) return;
+    setSavingVoiceKey(true);
+    try {
+      await voiceApi.setKey(key);
+      setVoiceKeyInput("");
+      toast.success("AssemblyAI key verified and saved");
+      refreshVoice();
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 401) {
+        setVoiceAuthRequired(true);
+        toast.error("Please sign in first to save your AssemblyAI key.");
+      } else {
+        toast.error(error instanceof Error ? error.message : "Could not save AssemblyAI key.");
+      }
+    } finally {
+      setSavingVoiceKey(false);
+    }
+  };
+
+  const handleDeleteVoiceKey = async () => {
+    setSavingVoiceKey(true);
+    try {
+      await voiceApi.deleteKey();
+      toast.success("AssemblyAI key removed");
+      refreshVoice();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not remove AssemblyAI key.");
+    } finally {
+      setSavingVoiceKey(false);
+    }
+  };
 
   const handleExport = async () => {
     if (exporting) return;
@@ -956,8 +1013,8 @@ export function SettingsDialog() {
                         value={preferences.sttEngine}
                         onChange={(next) => update({ sttEngine: next })}
                         options={[
-                          { value: "browser", label: "Browser" },
-                          { value: "external", label: "External" },
+                          { value: "external", label: "AssemblyAI (Streaming)" },
+                          { value: "browser", label: "Browser (Web Speech)" },
                         ]}
                       />
                     </SettingRow>
@@ -1016,6 +1073,61 @@ export function SettingsDialog() {
                     </SettingRow>
                   )}
 
+                  {matches("assemblyai voice allowance key byok") && (
+                    <div className="mt-4 space-y-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface-2)]/50 p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[13.5px] font-medium text-[var(--text)]">
+                            AssemblyAI Voice Quota &amp; BYOK
+                          </p>
+                          <p className="text-[12px] text-[var(--text-muted)]">
+                            {voiceUsage?.hasOwnKey
+                              ? "Unlimited streaming with your personal AssemblyAI key."
+                              : voiceUsage
+                                ? `${Math.floor(voiceUsage.freeSecondsRemaining / 60)}m ${String(voiceUsage.freeSecondsRemaining % 60).padStart(2, "0")}s of ${Math.floor(voiceUsage.freeSecondsCap / 60)}m 00s free remaining.`
+                                : "3m 00s free streaming allowance, then bring your own AssemblyAI key."}
+                          </p>
+                        </div>
+                        {voiceUsage?.hasOwnKey && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handleDeleteVoiceKey()}
+                            disabled={savingVoiceKey}
+                          >
+                            Remove key
+                          </Button>
+                        )}
+                      </div>
+
+                      {voiceAuthRequired ? (
+                        <p className="text-[12px] text-[var(--text-muted)]">
+                          Sign in to track free voice minutes or save an encrypted AssemblyAI key.
+                        </p>
+                      ) : (
+                        <form onSubmit={(e) => void handleSaveVoiceKey(e)} className="flex items-center gap-2">
+                          <Input
+                            type="password"
+                            aria-label="AssemblyAI API key"
+                            placeholder="Paste AssemblyAI API key…"
+                            value={voiceKeyInput}
+                            onChange={(e) => setVoiceKeyInput(e.target.value)}
+                            disabled={savingVoiceKey}
+                            className="h-9 flex-1 font-mono text-[12.5px]"
+                          />
+                          <Button
+                            type="submit"
+                            size="sm"
+                            disabled={savingVoiceKey || voiceKeyInput.trim().length < 8}
+                          >
+                            {savingVoiceKey ? "Saving…" : voiceUsage?.hasOwnKey ? "Replace" : "Save key"}
+                          </Button>
+                        </form>
+                      )}
+                    </div>
+                  )}
+
                   <SectionHeading>Text to Speech</SectionHeading>
                   {matches("text to speech") && (
                     <SettingRow label="Text to Speech">
@@ -1033,8 +1145,8 @@ export function SettingsDialog() {
                         value={preferences.ttsEngine}
                         onChange={(next) => update({ ttsEngine: next })}
                         options={[
-                          { value: "browser", label: "Browser" },
-                          { value: "external", label: "External" },
+                          { value: "external", label: "AssemblyAI (Streaming)" },
+                          { value: "browser", label: "Browser (Web Speech)" },
                         ]}
                       />
                     </SettingRow>
