@@ -128,11 +128,31 @@ export class S3StorageService implements StorageService {
     bucket?: string;
     region?: string;
   }) {
-    this.endpoint = config.endpoint || process.env.R2_ENDPOINT || "";
-    this.accessKeyId = config.accessKeyId || process.env.R2_ACCESS_KEY_ID || "";
-    this.secretAccessKey = config.secretAccessKey || process.env.R2_SECRET_ACCESS_KEY || "";
-    this.bucket = config.bucket || process.env.R2_BUCKET || "contexta-documents";
-    this.region = config.region || process.env.R2_REGION || "auto";
+    this.endpoint =
+      config.endpoint ||
+      process.env.S3_ENDPOINT ||
+      process.env.B2_ENDPOINT ||
+      process.env.R2_ENDPOINT ||
+      "";
+    this.accessKeyId =
+      config.accessKeyId ||
+      process.env.S3_ACCESS_KEY_ID ||
+      process.env.B2_KEY_ID ||
+      process.env.R2_ACCESS_KEY_ID ||
+      "";
+    this.secretAccessKey =
+      config.secretAccessKey ||
+      process.env.S3_SECRET_ACCESS_KEY ||
+      process.env.B2_APPLICATION_KEY ||
+      process.env.R2_SECRET_ACCESS_KEY ||
+      "";
+    this.bucket =
+      config.bucket ||
+      process.env.S3_BUCKET ||
+      process.env.B2_BUCKET ||
+      process.env.R2_BUCKET ||
+      "contexta-documents";
+    this.region = resolveS3Region(this.endpoint, config.region);
   }
 
   private getObjectUrl(key: string): string {
@@ -262,11 +282,36 @@ export class S3StorageService implements StorageService {
   }
 }
 
+export function resolveS3Region(endpoint: string, explicitRegion?: string): string {
+  const chosen =
+    explicitRegion ||
+    process.env.S3_REGION ||
+    process.env.B2_REGION ||
+    process.env.R2_REGION ||
+    "";
+  if (chosen && chosen !== "auto") {
+    return chosen;
+  }
+  const b2Match = endpoint.match(/^https?:\/\/s3\.([a-z0-9-]+)\.backblazeb2\.com/i);
+  if (b2Match?.[1]) {
+    return b2Match[1];
+  }
+  return chosen || "auto";
+}
+
 let defaultStorage: StorageService | undefined;
 
 export function getStorageService(): StorageService {
   if (!defaultStorage) {
-    if (process.env.STORAGE_DRIVER === "s3" || process.env.R2_ENDPOINT) {
+    const driver = process.env.STORAGE_DRIVER;
+    if (
+      driver === "s3" ||
+      driver === "b2" ||
+      driver === "r2" ||
+      process.env.S3_ENDPOINT ||
+      process.env.B2_ENDPOINT ||
+      process.env.R2_ENDPOINT
+    ) {
       defaultStorage = new S3StorageService({});
     } else if (process.env.NODE_ENV === "test") {
       defaultStorage = new MemoryStorageService();
