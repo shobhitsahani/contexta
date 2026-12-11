@@ -367,6 +367,23 @@ user-visible gain. The deviations above are product-level choices already record
   Icon plus label still carry the meaning, so color is never the only cue.
 - Updated `docs/ui-spec.md` sections 2, 6 and 13, and the locked product
   decision in `AGENTS.md`, to match.
+## Post-phase: landing composer matches the real composer (2026-12-11)
+- Request: replace the homepage preview composer with the workspace composer
+  from the reference (attach plus, Search toggle, model label, mic, send).
+- The preview now mirrors the real composer: `+` attach, globe `Search` toggle
+  (aria-pressed, sky tint when on), read-only model label
+  `gemini-3.5-flash-lite`, mic, and a send button that is disabled until text
+  is typed. The checkbox and "Upload"/"Search the web" pills are gone; quick
+  prompt chips stay because they drive the demo.
+- Mic runs browser dictation only (no API, no AssemblyAI key on the landing
+  page); unsupported browsers get a toast. The model label is decorative, the
+  same as the top-bar model pill.
+- New CSS in `landing.css`: `.lp-lc-composer-tools`, `.lp-lc-tool-btn`,
+  `.lp-lc-icon-btn`, `.lp-lc-model-select`; send button uses theme tokens
+  (`--lp-ink` / `--lp-ground`) with a dimmed disabled state instead of a
+  hard-coded white circle.
+- Extracted the duplicated preview markup into one `MockComposer` component so
+  the empty and conversation states stay in sync.
 
 ## Post-phase: static model label in the top bar (2026-12-11)
 - Request: remove the model-selector dropdown from the chat top bar.

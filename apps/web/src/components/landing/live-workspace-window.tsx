@@ -1,6 +1,14 @@
 "use client";
 
-import { forwardRef, useEffect, useRef, useState } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type RefObject,
+} from "react";
 import Link from "next/link";
 import {
   ArrowUp,
@@ -10,9 +18,11 @@ import {
   Folder,
   Globe,
   MessagesSquare,
+  Mic,
   NotebookPen,
   PanelLeft,
   Paperclip,
+  Plus,
   RotateCcw,
   ScrollText,
   SquarePen,
@@ -123,6 +133,165 @@ function matchLineAnswer(question: string, doc: WorkspaceDoc): string {
   if (bestScore > 0) return best;
   if (matched) return matched.content.slice(0, 280);
   return best;
+}
+
+interface MockComposerProps {
+  inputRef: RefObject<HTMLInputElement | null>;
+  fileInputRef: RefObject<HTMLInputElement | null>;
+  value: string;
+  placeholder: string;
+  allowWeb: boolean;
+  onChange: (value: string) => void;
+  onAppendTranscript: (text: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onUpload: (event: ChangeEvent<HTMLInputElement>) => void;
+  onToggleWeb: () => void;
+}
+
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
+/**
+ * Preview composer that mirrors the real one: attach, Search toggle,
+ * model label, mic and send. Voice input uses browser dictation only.
+ */
+function MockComposer({
+  inputRef,
+  fileInputRef,
+  value,
+  placeholder,
+  allowWeb,
+  onChange,
+  onAppendTranscript,
+  onSubmit,
+  onUpload,
+  onToggleWeb,
+}: MockComposerProps) {
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  useEffect(() => {
+    return () => recognitionRef.current?.stop();
+  }, []);
+
+  const toggleDictation = () => {
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      return;
+    }
+
+    const speechWindow = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const SpeechRec = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      toast.info("Voice dictation is not supported in this browser.");
+      return;
+    }
+
+    const rec = new SpeechRec();
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    rec.onresult = (event) => {
+      const transcript = Array.from(event.results)
+        .map((r) => r[0]?.transcript ?? "")
+        .join(" ")
+        .trim();
+      if (transcript) onAppendTranscript(transcript);
+    };
+    rec.onerror = () => {
+      setListening(false);
+      recognitionRef.current = null;
+    };
+    rec.onend = () => {
+      setListening(false);
+      recognitionRef.current = null;
+    };
+    recognitionRef.current = rec;
+    setListening(true);
+    rec.start();
+  };
+
+  return (
+    <form className="lp-lc-composer-shell" onSubmit={onSubmit}>
+      <input
+        ref={inputRef}
+        type="text"
+        className="lp-lc-input"
+        aria-label="Message Contexta"
+        placeholder={placeholder}
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <div className="lp-lc-composer-bar">
+        <div className="lp-lc-composer-tools">
+          <input
+            ref={fileInputRef}
+            tabIndex={-1}
+            type="file"
+            accept=".pdf,.docx,.txt,.md,.csv,.json"
+            className="sr-only"
+            aria-label="Attach documents"
+            onChange={onUpload}
+          />
+          <button
+            type="button"
+            className="lp-lc-tool-btn"
+            aria-label="Attach documents"
+            title="Attach PDF, DOCX, TXT, or Markdown"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Plus className="lp-lc-tool-icon" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="lp-lc-tool-btn"
+            aria-label="Search the web"
+            aria-pressed={allowWeb}
+            title="Search the web"
+            onClick={onToggleWeb}
+          >
+            <Globe className="lp-lc-tool-icon" aria-hidden="true" />
+            <span>Search</span>
+          </button>
+        </div>
+
+        <div className="lp-lc-composer-tools">
+          <span className="lp-lc-model-select" title="Current model">
+            gemini-3.5-flash-lite
+            <ChevronDown className="w-3 h-3 opacity-70" aria-hidden="true" />
+          </span>
+          <button
+            type="button"
+            className="lp-lc-icon-btn"
+            aria-label={listening ? "Stop voice input" : "Voice input"}
+            aria-pressed={listening}
+            title={listening ? "Stop dictation" : "Dictate message"}
+            onClick={toggleDictation}
+          >
+            <Mic className="lp-lc-tool-icon" aria-hidden="true" />
+          </button>
+          <button
+            type="submit"
+            className="lp-lc-send-btn"
+            aria-label="Send message"
+            disabled={!value.trim()}
+          >
+            <ArrowUp className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </form>
+  );
 }
 
 export interface LiveWorkspaceWindowProps {
@@ -424,54 +593,20 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
                 </p>
               </div>
 
-              <form className="lp-lc-composer-shell" onSubmit={handleFormSubmit}>
-                <input
-                  ref={inputRef}
-                  type="text"
-                  className="lp-lc-input"
-                  aria-label="Message Contexta"
-                  placeholder="Message Contexta"
-                  autoComplete="off"
-                  value={inputValue}
-                  onChange={(e) => setInputValue(e.target.value)}
-                />
-                <div className="lp-lc-composer-bar">
-                  <div className="flex items-center gap-2">
-                    <label
-                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs opacity-75 hover:opacity-100 cursor-pointer border border-current/15"
-                      title="Upload PDF, DOCX, TXT, or Markdown"
-                    >
-                      <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Upload</span>
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept=".pdf,.docx,.txt,.md,.csv,.json"
-                        className="sr-only"
-                        onChange={handleFileUpload}
-                      />
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs cursor-pointer border border-current/15 opacity-85 hover:opacity-100">
-                      <input
-                        type="checkbox"
-                        className="accent-sky-400"
-                        checked={allowWeb}
-                        onChange={(e) => setAllowWeb(e.target.checked)}
-                      />
-                      <Globe className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
-                      <span>Search the web</span>
-                    </label>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="lp-lc-send-btn"
-                    aria-label="Send message"
-                  >
-                    <ArrowUp className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </form>
+              <MockComposer
+                inputRef={inputRef}
+                fileInputRef={fileInputRef}
+                value={inputValue}
+                placeholder="Message Contexta"
+                allowWeb={allowWeb}
+                onChange={setInputValue}
+                onAppendTranscript={(text) =>
+                  setInputValue((prev) => (prev ? `${prev.trimEnd()} ${text}` : text))
+                }
+                onSubmit={handleFormSubmit}
+                onUpload={handleFileUpload}
+                onToggleWeb={() => setAllowWeb((prev) => !prev)}
+              />
 
               <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
                 {QUICK_PROMPTS.map((item) => (
@@ -521,51 +656,20 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
                 ))}
               </div>
 
-              <form className="lp-lc-composer-shell" onSubmit={handleFormSubmit}>
-                <input
-                  ref={inputRef}
-                  type="text"
-                  className="lp-lc-input"
-                  aria-label="Message Contexta"
-                  placeholder="Ask a follow-up about this document..."
-                  autoComplete="off"
-                  value={inputValue}
-                  onChange={(e) => setInputValue(e.target.value)}
-                />
-                <div className="lp-lc-composer-bar">
-                  <div className="flex items-center gap-2">
-                    <label className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs opacity-75 hover:opacity-100 cursor-pointer border border-current/15">
-                      <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Upload</span>
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept=".pdf,.docx,.txt,.md,.csv,.json"
-                        className="sr-only"
-                        onChange={handleFileUpload}
-                      />
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs cursor-pointer border border-current/15 opacity-85 hover:opacity-100">
-                      <input
-                        type="checkbox"
-                        className="accent-sky-400"
-                        checked={allowWeb}
-                        onChange={(e) => setAllowWeb(e.target.checked)}
-                      />
-                      <Globe className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
-                      <span>Search the web</span>
-                    </label>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="lp-lc-send-btn"
-                    aria-label="Send message"
-                  >
-                    <ArrowUp className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </form>
+              <MockComposer
+                inputRef={inputRef}
+                fileInputRef={fileInputRef}
+                value={inputValue}
+                placeholder="Ask a follow-up about this document..."
+                allowWeb={allowWeb}
+                onChange={setInputValue}
+                onAppendTranscript={(text) =>
+                  setInputValue((prev) => (prev ? `${prev.trimEnd()} ${text}` : text))
+                }
+                onSubmit={handleFormSubmit}
+                onUpload={handleFileUpload}
+                onToggleWeb={() => setAllowWeb((prev) => !prev)}
+              />
             </div>
           )}
 
