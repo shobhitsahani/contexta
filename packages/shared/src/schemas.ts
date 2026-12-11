@@ -404,6 +404,43 @@ export const UsageSchema = z.object({
 export type Usage = z.infer<typeof UsageSchema>;
 
 /* ------------------------------------------------------------------ */
+/* Voice Input (AssemblyAI Streaming STT)                             */
+/* ------------------------------------------------------------------ */
+
+export const VoiceKeyRequestSchema = z.object({
+  apiKey: z.string().trim().min(8).max(500),
+});
+export type VoiceKeyRequest = z.infer<typeof VoiceKeyRequestSchema>;
+
+export const VoiceKeyStatusSchema = z.object({
+  configured: z.boolean(),
+  createdAt: z.string().nullable(),
+});
+export type VoiceKeyStatus = z.infer<typeof VoiceKeyStatusSchema>;
+
+export const VoiceUsageSchema = z.object({
+  freeSecondsUsed: z.number().int().nonnegative(),
+  freeSecondsCap: z.number().int().nonnegative(),
+  freeSecondsRemaining: z.number().int().nonnegative(),
+  hasOwnKey: z.boolean(),
+  keyRequired: z.boolean(),
+});
+export type VoiceUsage = z.infer<typeof VoiceUsageSchema>;
+
+export const VoiceTokenResponseSchema = z.object({
+  token: z.string(),
+  expiresInSeconds: z.number().int().positive(),
+  keySource: z.enum(["server", "byok"]),
+  remainingFreeSeconds: z.number().int().nonnegative().nullable(),
+});
+export type VoiceTokenResponse = z.infer<typeof VoiceTokenResponseSchema>;
+
+export const VoiceUsageRecordRequestSchema = z.object({
+  secondsUsed: z.number().int().min(1).max(3600),
+});
+export type VoiceUsageRecordRequest = z.infer<typeof VoiceUsageRecordRequestSchema>;
+
+/* ------------------------------------------------------------------ */
 /* API route constants                                                */
 /* ------------------------------------------------------------------ */
 
@@ -449,6 +486,11 @@ export const API_ROUTES = {
     llmKey: "/settings/llm-key",
     llmKeyTest: "/settings/llm-key/test",
     llmModels: "/settings/llm-models",
+    voiceKey: "/settings/voice-key",
+  },
+  voice: {
+    token: "/voice/token",
+    usage: "/voice/usage",
   },
   usage: "/usage",
   health: "/health",

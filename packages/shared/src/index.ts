@@ -257,6 +257,16 @@ import {
   type LlmKey,
   LlmModelSuggestionSchema,
   type LlmModelSuggestion,
+  VoiceKeyRequestSchema,
+  type VoiceKeyRequest,
+  VoiceKeyStatusSchema,
+  type VoiceKeyStatus,
+  VoiceUsageSchema,
+  type VoiceUsage,
+  VoiceTokenResponseSchema,
+  type VoiceTokenResponse,
+  VoiceUsageRecordRequestSchema,
+  type VoiceUsageRecordRequest,
   API_ROUTES,
 } from './schemas.js';
 
@@ -302,6 +312,16 @@ export {
   type LlmKey,
   LlmModelSuggestionSchema,
   type LlmModelSuggestion,
+  VoiceKeyRequestSchema,
+  type VoiceKeyRequest,
+  VoiceKeyStatusSchema,
+  type VoiceKeyStatus,
+  VoiceUsageSchema,
+  type VoiceUsage,
+  VoiceTokenResponseSchema,
+  type VoiceTokenResponse,
+  VoiceUsageRecordRequestSchema,
+  type VoiceUsageRecordRequest,
   API_ROUTES,
 };
 
