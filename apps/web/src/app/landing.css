@@ -14,9 +14,9 @@
   --lp-ink-muted: #8c8c8c;
   --lp-pill-primary-bg: #fafafa;
   --lp-pill-primary-fg: #171717;
-  --lp-doc: #a855f7;
-  --lp-doc-bright: #c084fc;
-  --lp-doc-dim: rgba(168, 85, 247, 0.14);
+  --lp-doc: #b4a4f7;
+  --lp-doc-bright: #d0c4fc;
+  --lp-doc-dim: rgba(180, 164, 247, 0.09);
   --lp-web: #38bdf8;
   --lp-web-dim: rgba(56, 189, 248, 0.14);
   --lp-emerald: #10b981;
@@ -45,9 +45,9 @@ html[data-theme="light"] .landing-root {
   --lp-ink-muted: #63636e;
   --lp-pill-primary-bg: #171717;
   --lp-pill-primary-fg: #fafafa;
-  --lp-doc: #7c3aed;
-  --lp-doc-bright: #6d28d9;
-  --lp-doc-dim: rgba(124, 58, 237, 0.1);
+  --lp-doc: #7e6ab8;
+  --lp-doc-bright: #6854a3;
+  --lp-doc-dim: rgba(126, 106, 184, 0.08);
   --lp-web: #0369a1;
   --lp-web-dim: rgba(2, 132, 199, 0.12);
   --lp-emerald: #047857;
