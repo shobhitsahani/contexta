@@ -1,16 +1,17 @@
 "use client";
 
 import * as React from "react";
+import { type LlmKey } from "@contexta/shared";
 import {
   Bookmark,
-  ChevronDown,
   FileText,
   Menu,
   PlusCircle,
   SlidersHorizontal,
-  Sparkles,
 } from "lucide-react";
 import { useUi } from "@/components/ui-context";
+import { ModelSelector } from "@/components/workspace/model-selector";
+import { type ModelProviderEntry } from "@/components/workspace/model-catalog";
 import { cn } from "@/lib/utils";
 
 interface TopBarProps {
@@ -21,6 +22,11 @@ interface TopBarProps {
   documentsOpen: boolean;
   onToggleDocuments: () => void;
   modelLabel?: string;
+  providerId?: string;
+  savedKeys?: LlmKey[];
+  modelSuggestions?: Record<string, string[]>;
+  onSelectModel?: (provider: ModelProviderEntry, model: string) => void;
+  onKeysChanged?: () => void;
   isPinned?: boolean;
   onTogglePin?: () => void;
 }
@@ -33,6 +39,11 @@ export function TopBar({
   documentsOpen,
   onToggleDocuments,
   modelLabel = "gemini-2.5-flash",
+  providerId = "google",
+  savedKeys = [],
+  modelSuggestions,
+  onSelectModel,
+  onKeysChanged,
   isPinned = false,
   onTogglePin,
 }: TopBarProps) {
@@ -75,17 +86,15 @@ export function TopBar({
           <Menu className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
         </button>
 
-        {/* LibreChat-style active model pill */}
-        <button
-          type="button"
-          onClick={() => setApiKeyOpen(true)}
-          title="Configure model and API key"
-          className="ring-focus inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] font-medium text-[var(--text)] transition-[background-color,border-color,transform] duration-150 hover:border-[var(--accent)]/50 hover:bg-[var(--surface-2)] enabled:active:scale-[0.97]"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" strokeWidth={1.75} aria-hidden="true" />
-          <span className="max-w-[140px] truncate">{modelLabel}</span>
-          <ChevronDown className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
-        </button>
+        {/* LibreChat-style dual-panel model & provider selector */}
+        <ModelSelector
+          selectedProviderId={providerId}
+          selectedModel={modelLabel}
+          savedKeys={savedKeys}
+          suggestions={modelSuggestions}
+          onSelectModel={(provider, model) => onSelectModel?.(provider, model)}
+          onKeysChanged={onKeysChanged}
+        />
 
         {/* Quick header action buttons beside model pill (LibreChat header bar) */}
         <div className="hidden sm:flex items-center gap-1">
