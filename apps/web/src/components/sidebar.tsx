@@ -19,6 +19,7 @@ import {
   PanelLeft,
   Pin,
   PinOff,
+  Plus,
   ScrollText,
   Search,
   Settings,
@@ -29,6 +30,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
 import { useUi } from "@/components/ui-context";
+import { usePreferences } from "@/lib/preferences";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -257,7 +259,9 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
     togglePinChat,
     deleteChat,
   } = useApp();
-  const { setShortcutsOpen, setApiKeyOpen, openSettings } = useUi();
+  const { setShortcutsOpen, setApiKeyOpen, openSettings, sidebarView, setCreateProjectOpen } = useUi();
+  const { preferences, update } = usePreferences();
+  const [projectQuery, setProjectQuery] = React.useState("");
 
   const [renamingId, setRenamingId] = React.useState<string | null>(null);
   const [chatToDelete, setChatToDelete] = React.useState<AppChat | null>(null);
@@ -343,21 +347,125 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         </button>
       </div>
 
-      <div className="px-3 pt-3">
-        <p className="px-1.5 pb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
-          Projects
-        </p>
-        <Link
-          href="/documents"
-          onClick={onNavigate}
-          className="ring-focus flex w-full items-center gap-2 rounded-[8px] px-2 py-2 text-[13px] font-medium text-[var(--text)] transition-colors duration-150 hover:bg-[var(--surface-2)]"
-        >
-          <FolderPlus className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden="true" />
-          <span>New project</span>
-        </Link>
-      </div>
+      {sidebarView === "projects" ? (
+        <div className="flex min-h-0 flex-1 flex-col px-3 py-3">
+          <div className="flex items-center justify-between pb-2.5">
+            <h2 className="text-[15px] font-semibold text-[var(--text)]">Projects</h2>
+            <button
+              type="button"
+              onClick={() => setCreateProjectOpen(true)}
+              aria-label="New project"
+              title="New project"
+              className="ring-focus inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
 
-      <nav aria-label="Chats" className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+          <div className="relative mb-3">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={projectQuery}
+              onChange={(event) => setProjectQuery(event.target.value)}
+              placeholder="Search projects"
+              aria-label="Search projects"
+              className="ring-focus h-8 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg)] pl-8 pr-3 text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]"
+            />
+          </div>
+
+          {(() => {
+            const q = projectQuery.trim().toLowerCase();
+            const filteredProjects = q
+              ? preferences.projects.filter(
+                  (p) =>
+                    p.name.toLowerCase().includes(q) ||
+                    p.description.toLowerCase().includes(q),
+                )
+              : preferences.projects;
+
+            if (filteredProjects.length === 0) {
+              return (
+                <div className="flex flex-1 flex-col items-center justify-center px-3 py-8 text-center">
+                  <Folder className="mb-2.5 h-6 w-6 text-[var(--text-muted)]" strokeWidth={1.5} aria-hidden="true" />
+                  <p className="text-[13.5px] font-semibold text-[var(--text)]">
+                    {preferences.projects.length === 0 ? "No projects yet" : "No matching projects"}
+                  </p>
+                  <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-muted)]">
+                    Create a project to keep related conversations together
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setCreateProjectOpen(true)}
+                    className="ring-focus mt-4 inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-2)]"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>New project</span>
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+                {filteredProjects.map((project) => (
+                  <li
+                    key={project.id}
+                    className="group flex items-start justify-between gap-2 rounded-[8px] px-2.5 py-2 transition-colors hover:bg-[var(--surface-2)]"
+                  >
+                    <div className="flex min-w-0 items-start gap-2">
+                      <Folder
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-medium text-[var(--text)]">
+                          {project.name}
+                        </p>
+                        {project.description && (
+                          <p className="line-clamp-2 text-[11.5px] text-[var(--text-muted)]">
+                            {project.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${project.name}`}
+                      onClick={() =>
+                        update({
+                          projects: preferences.projects.filter((p) => p.id !== project.id),
+                        })
+                      }
+                      className="shrink-0 rounded p-1 text-[var(--text-muted)] opacity-0 transition-opacity hover:text-[var(--danger)] group-hover:opacity-100 focus:opacity-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            );
+          })()}
+        </div>
+      ) : (
+        <nav aria-label="Chats" className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+          <div className="mb-3 px-1">
+            <p className="px-1.5 pb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
+              Projects
+            </p>
+            <button
+              type="button"
+              onClick={() => setCreateProjectOpen(true)}
+              className="ring-focus flex w-full items-center gap-2 rounded-[8px] px-2 py-2 text-[13px] font-medium text-[var(--text)] transition-colors duration-150 hover:bg-[var(--surface-2)]"
+            >
+              <FolderPlus className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+              <span>New project</span>
+            </button>
+          </div>
         <p className="px-2 pb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
           Chats
         </p>
@@ -428,7 +536,8 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             })}
           </>
         )}
-      </nav>
+        </nav>
+      )}
 
       <div ref={userMenuRef} className="relative border-t border-[var(--border)] p-2">
         {userMenuOpen && (
@@ -648,10 +757,21 @@ function CommandPalette() {
 
 function IconRail() {
   const pathname = usePathname();
-  const { sidebarCollapsed, toggleSidebar, newChat, openSettings, settingsOpen } = useUi();
+  const router = useRouter();
+  const {
+    sidebarCollapsed,
+    setSidebarCollapsed,
+    toggleSidebar,
+    sidebarView,
+    setSidebarView,
+    newChat,
+    openSettings,
+    settingsOpen,
+  } = useUi();
 
   const onDashboard = pathname === "/dashboard" || pathname?.startsWith("/dashboard/");
   const onSkills = pathname === "/skills";
+  const onPrompts = pathname === "/prompts";
   const onSettings = pathname === "/settings";
 
   const railBtnClass = (active = false) =>
@@ -692,43 +812,50 @@ function IconRail() {
             <SquarePen className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
           </button>
 
-          <Link
-            href="/dashboard"
+          <button
+            type="button"
+            onClick={() => {
+              setSidebarView("chats");
+              setSidebarCollapsed(false);
+              if (!onDashboard) router.push("/dashboard");
+            }}
             aria-label="Chats"
             title="Chats"
-            className={railBtnClass(onDashboard)}
+            className={railBtnClass(onDashboard && sidebarView === "chats")}
           >
             <MessagesSquare className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-          </Link>
+          </button>
 
           <button
             type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent("contexta:toggle-documents"))}
-            aria-label="Toggle documents drawer"
-            title="Documents in chat (Ctrl/⌘ Shift D)"
-            className={railBtnClass(false)}
+            onClick={() => {
+              setSidebarView("projects");
+              setSidebarCollapsed(false);
+            }}
+            aria-label="Projects"
+            title="Projects"
+            className={railBtnClass(sidebarView === "projects")}
           >
             <Folder className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
           </button>
 
           <Link
             href="/skills"
-            aria-label="Saved skills & prompts"
-            title="Saved skills & prompts"
+            aria-label="Saved skills"
+            title="Saved skills"
             className={railBtnClass(onSkills)}
           >
             <ScrollText className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
           </Link>
 
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent("contexta:open-search"))}
-            aria-label="Search chats"
-            title="Search chats (Ctrl/⌘ K)"
-            className={railBtnClass(false)}
+          <Link
+            href="/prompts"
+            aria-label="Saved prompts"
+            title="Saved prompts"
+            className={railBtnClass(onPrompts)}
           >
             <NotebookPen className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-          </button>
+          </Link>
 
           <button
             type="button"

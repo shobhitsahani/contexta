@@ -8,6 +8,7 @@ import { KeyboardShortcutsDialog } from "@/components/dialogs/keyboard-shortcuts
 import { ApiKeyDialog } from "@/components/dialogs/api-key-dialog";
 import { OutOfQuestionsDialog } from "@/components/dialogs/out-of-questions-dialog";
 import { SettingsDialog } from "@/components/dialogs/settings-dialog";
+import { CreateProjectDialog } from "@/components/dialogs/create-project-dialog";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -27,6 +28,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <ApiKeyDialog />
         <OutOfQuestionsDialog />
         <SettingsDialog />
+        <CreateProjectDialog />
       </UiProvider>
     </AppProvider>
   );

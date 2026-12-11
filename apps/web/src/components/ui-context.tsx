@@ -13,10 +13,16 @@ export type SettingsTab =
   | "account"
   | "about";
 
+export type SidebarView = "chats" | "projects";
+
 interface UiContextValue {
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (value: boolean) => void;
   toggleSidebar: () => void;
+  sidebarView: SidebarView;
+  setSidebarView: (view: SidebarView) => void;
+  createProjectOpen: boolean;
+  setCreateProjectOpen: (open: boolean) => void;
   mobileSidebarOpen: boolean;
   setMobileSidebarOpen: (value: boolean) => void;
   shortcutsOpen: boolean;
@@ -50,6 +56,8 @@ export function UiProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { createChat } = useApp();
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(true);
+  const [sidebarView, setSidebarView] = React.useState<SidebarView>("chats");
+  const [createProjectOpen, setCreateProjectOpen] = React.useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false);
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
   const [apiKeyOpen, setApiKeyOpen] = React.useState(false);
@@ -115,6 +123,10 @@ export function UiProvider({ children }: { children: React.ReactNode }) {
       sidebarCollapsed,
       setSidebarCollapsed,
       toggleSidebar,
+      sidebarView,
+      setSidebarView,
+      createProjectOpen,
+      setCreateProjectOpen,
       mobileSidebarOpen,
       setMobileSidebarOpen,
       shortcutsOpen,
@@ -133,6 +145,8 @@ export function UiProvider({ children }: { children: React.ReactNode }) {
     [
       sidebarCollapsed,
       toggleSidebar,
+      sidebarView,
+      createProjectOpen,
       mobileSidebarOpen,
       shortcutsOpen,
       apiKeyOpen,

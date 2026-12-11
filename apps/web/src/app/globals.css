@@ -11,18 +11,18 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #212121;
-  --sidebar: #171717;
-  --surface: #2f2f2f;
-  --surface-2: #3a3a3a;
-  --border: #3d3d3d;
-  --text: #ececec;
-  --text-muted: #9b9b9b;
+  --bg: #0c0a14;
+  --sidebar: #090710;
+  --surface: #151224;
+  --surface-2: #1e1a33;
+  --border: #2c2642;
+  --text: #eeedf5;
+  --text-muted: #9e99b5;
   --accent: #8b5cf6;
   --accent-strong: #7c3aed;
   --accent-text: #a78bfa;
-  --accent-soft: rgba(139, 92, 246, 0.14);
-  --user-bubble: #2f2f2f;
+  --accent-soft: rgba(139, 92, 246, 0.16);
+  --user-bubble: #1e1836;
   --web-bg: rgba(245, 158, 11, 0.1);
   --web-border: rgba(245, 158, 11, 0.35);
   --web-label: #fcd34d;
@@ -35,19 +35,19 @@
   --danger-soft: rgba(239, 68, 68, 0.12);
   --warning: #f59e0b;
   --warning-soft: rgba(245, 158, 11, 0.12);
-  --code-bg: #171717;
-  --code-fg: #ececec;
-  --code-border: #333333;
-  --overlay: rgba(0, 0, 0, 0.62);
+  --code-bg: #100d1c;
+  --code-fg: #eeedf5;
+  --code-border: #2c2642;
+  --overlay: rgba(6, 4, 12, 0.68);
   --shadow-dialog: none;
-  --shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.5);
 
   /* Legacy aliases kept so older components keep rendering. */
   --bg-secondary: var(--surface);
   --surface-elevated: var(--surface);
   --text-primary: var(--text);
   --text-secondary: var(--text-muted);
-  --text-tertiary: #7c7c8a;
+  --text-tertiary: #7f7996;
   --accent-hover: #8b5cf6;
   --accent-active: #6d28d9;
   --accent-tint: var(--accent-soft);
@@ -55,21 +55,21 @@
   --shadow-soft: none;
 
   /* shadcn/ui compatible HSL channels */
-  --background: 0 0% 13%;
-  --foreground: 0 0% 93%;
-  --card: 0 0% 18%;
-  --card-foreground: 0 0% 93%;
-  --popover: 0 0% 18%;
-  --popover-foreground: 0 0% 93%;
+  --background: 252 33% 6%;
+  --foreground: 250 28% 95%;
+  --card: 251 33% 10%;
+  --card-foreground: 250 28% 95%;
+  --popover: 251 33% 10%;
+  --popover-foreground: 250 28% 95%;
   --primary: 262 83% 58%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 0 0% 23%;
-  --secondary-foreground: 0 0% 93%;
-  --muted: 0 0% 23%;
-  --muted-foreground: 0 0% 61%;
+  --secondary: 250 32% 15%;
+  --secondary-foreground: 250 28% 95%;
+  --muted: 250 32% 15%;
+  --muted-foreground: 250 15% 65%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --input: 0 0% 24%;
+  --input: 251 27% 20%;
   --ring: 262 83% 72%;
   --radius: 12px;
 }
