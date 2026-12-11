@@ -352,3 +352,18 @@ user-visible gain. The deviations above are product-level choices already record
 - Web search (`WebSource`) includes optional `snippet` (`packages/shared`, `TavilyStrategy`, `MockSearchStrategy`) and `WEB_SEARCH_PROMPT` instructs inline `[n]` markers so web popovers show "Exact quote" + "Read post" when snippets are returned (Gemini grounding has URL/title only, so its popovers omit the quote badge).
 - No remote favicons (ui-spec section 6 kept): document icon or a local one-letter monogram stands in for the site glyph.
 - "Jump to passage" opens the document drawer with the snippet marked (matching exact, `...`/`…`-truncated, or whitespace-wrapped text) and scrolled into view; `/api/demo/session` returns the active demo document text so `/demo` highlights passages identically.
+## Post-phase: web answer card palette (2026-12-11)
+- Request: replace the amber web answer card with the ice-slate design from the
+  supplied reference (dark surface, slate header and chips).
+- Tokens only: `--web-bg: #1c1e23`, `--web-border: rgba(143,164,181,0.28)`,
+  `--web-label: #8fa4b5` in dark; `#eef2f6 / #c6d0da / #4a5b70` in light.
+  Amber stays reserved for quota and warning states, so the web card no longer
+  shares a color with "running low" messaging.
+- Source chips use a slate badge fill (`--web-label` mixed into `--web-bg`) and
+  the footer source stack rings with `--web-bg`, so chips sit on the card
+  surface instead of the page background.
+- Contrast: label on card 6.5:1 dark, 6.2:1 light; active chip text on
+  `--web-label` 7.4:1 dark, 7.0:1 light; label on the chip fill 5.2:1 dark.
+  Icon plus label still carry the meaning, so color is never the only cue.
+- Updated `docs/ui-spec.md` sections 2, 6 and 13, and the locked product
+  decision in `AGENTS.md`, to match.

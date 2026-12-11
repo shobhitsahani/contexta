@@ -63,8 +63,8 @@ export function SourceGlyph({
               : "bg-[var(--accent-strong)] text-white"
             : webTone
               ? compact
-                ? "bg-[var(--surface)] text-[var(--web-label)]"
-                : "border border-[var(--web-border)] bg-[var(--surface)] text-[var(--web-label)]"
+                ? "bg-[color-mix(in_srgb,var(--web-label)_14%,var(--web-bg))] text-[var(--web-label)]"
+                : "border border-[var(--web-border)] bg-[color-mix(in_srgb,var(--web-label)_12%,var(--web-bg))] text-[var(--web-label)]"
               : compact
                 ? "bg-[var(--bg)] text-[var(--text)]"
                 : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]",
@@ -1273,7 +1273,7 @@ export function SourcesFooter({
 }: {
   citations: CitationSource[];
   handlers: CitationHandlers;
-  /** Amber hairline inside the web answer card. */
+  /** Ice-slate hairline inside the web answer card. */
   webTone?: boolean;
   /** Message actions (e.g. Copy) kept pinned on the top header line. */
   actions?: React.ReactNode;
@@ -1312,7 +1312,8 @@ export function SourcesFooter({
                 <span
                   key={source.n}
                   className={cn(
-                    "grid h-[18px] w-[18px] place-items-center rounded-[5px] ring-[1.5px] ring-[var(--bg)]",
+                    "grid h-[18px] w-[18px] place-items-center rounded-[5px] ring-[1.5px]",
+                    webTone ? "ring-[var(--web-bg)]" : "ring-[var(--bg)]",
                     i > 0 && "-ml-1",
                   )}
                   style={{ zIndex: 3 - i }}

@@ -27,9 +27,9 @@ Dark is the default theme (it carries the black and purple identity). A light th
   --accent-text: #a78bfa;        /* links and small accent text */
   --accent-soft: rgba(139, 92, 246, 0.14);
   --user-bubble: #1c1a2b;
-  --web-bg: rgba(245, 158, 11, 0.10);
-  --web-border: rgba(245, 158, 11, 0.35);
-  --web-label: #fcd34d;
+  --web-bg: #1C1E23;             /* ice-slate card surface */
+  --web-border: rgba(143, 164, 181, 0.28);
+  --web-label: #8FA4B5;          /* ice slate: header, icon, chips */
   --success: #22c55e;
   --danger: #ef4444;
   --focus-ring: #a78bfa;
@@ -46,9 +46,9 @@ Dark is the default theme (it carries the black and purple identity). A light th
   --accent-text: #6d28d9;
   --accent-soft: rgba(124, 58, 237, 0.10);
   --user-bubble: #f1eefb;
-  --web-bg: #fff7e6;
-  --web-border: #f2c26b;
-  --web-label: #92600a;
+  --web-bg: #eef2f6;
+  --web-border: #c6d0da;
+  --web-label: #4a5b70;
   --success: #15803d;
   --danger: #dc2626;
   --focus-ring: #6d28d9;
@@ -126,8 +126,9 @@ Mobile (below 640px): sidebar is a drawer, documents panel is a bottom sheet, co
 ### Web answer card (recommended style)
 
 - Appears directly under the question it answers, in the same column.
-- Amber-tinted card (`--web-bg`, 1px `--web-border`, radius 12px). I recommend amber because blue would look too close to the purple brand, and amber reads as a different source.
+- Ice-slate card: `--web-bg` surface, 1px `--web-border`, radius 12px. Slate keeps the card clearly separate from the purple brand without reading as a warning state (amber is reserved for limits). Color is never the only cue: the globe icon and the label carry the meaning.
 - Header row: globe icon, then the label `From the web, not your document` in `--web-label`. The label and icon mean it never relies on color alone.
+- Source chips sit on a slate badge fill (`--web-label` mixed into `--web-bg`, `--web-border` outline); the active chip fills `--web-label` with `--bg` text.
 - Body: the answer in normal text.
 - Footer: a collapsible "N sources" list (icon stack + count); expanded rows show number, title and site, each opens in a new tab. Inline `[n]` citations in the body render as chips (icon + site/file) with a hover popover: exact quote, `< n / N >` pager, and the cited sentence lit while the rest dims. No remote images or favicons — local glyphs only.
 - While loading: the card appears right away with a shimmering line and the text `Searching the web...`
@@ -202,7 +203,7 @@ Rules: no backend changes (tell me if one is needed), every API error code maps 
 ## 13. Assumptions I made (please confirm or change)
 
 1. Default theme is dark, even if the system is set to light. The toggle is in the user menu.
-2. The web answer card is amber (my recommendation).
+2. The web answer card is ice-slate (user override of the original amber recommendation).
 3. The documents panel includes size, pages and a View text drawer.
 4. No Regenerate button, no message editing, no thumbs up or down in v1. Copy only.
 5. Font is Inter with system fallback.
