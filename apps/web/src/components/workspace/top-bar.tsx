@@ -3,7 +3,7 @@
 import * as React from "react";
 import { type LlmKey } from "@contexta/shared";
 import {
-  Bookmark,
+  Copy,
   FileText,
   Menu,
   PlusCircle,
@@ -74,7 +74,7 @@ export function TopBar({
   };
 
   return (
-    <header className="flex h-13 min-h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border)]/70 px-3 sm:px-4">
+    <header className="flex h-13 min-h-[52px] shrink-0 items-center justify-between gap-2 px-3 sm:px-4">
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <button
           id="open-chats-button"
@@ -97,20 +97,20 @@ export function TopBar({
         />
 
         {/* Quick header action buttons beside model pill (LibreChat header bar) */}
-        <div className="hidden sm:flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           {canRename && onTogglePin && (
             <button
               type="button"
               onClick={onTogglePin}
               aria-label={isPinned ? "Unpin chat" : "Pin chat"}
-              title={isPinned ? "Unpin chat" : "Bookmark / Pin chat"}
+              title={isPinned ? "Unpin chat" : "Pin / Bookmark chat"}
               className={cn(
-                "ring-focus inline-flex h-8 w-8 items-center justify-center rounded-[9px] border border-[var(--border)] bg-[var(--surface)] transition-colors duration-150 hover:bg-[var(--surface-2)]",
+                "ring-focus inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--surface)] transition-colors duration-150 hover:bg-[var(--surface-2)]",
                 isPinned ? "text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]",
               )}
             >
-              <Bookmark
-                className={cn("h-3.5 w-3.5", isPinned && "fill-current")}
+              <Copy
+                className={cn("h-3.5 w-3.5", isPinned && "text-[var(--accent-text)]")}
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
@@ -121,14 +121,14 @@ export function TopBar({
             onClick={newChat}
             aria-label="Start new chat"
             title="New chat"
-            className="ring-focus inline-flex h-8 w-8 items-center justify-center rounded-[9px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+            className="ring-focus inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
           >
             <PlusCircle className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 
         <div className="min-w-0 flex-1 pl-1">
-          {editing ? (
+          {canRename && editing ? (
             <input
               ref={inputRef}
               value={value}
@@ -150,20 +150,16 @@ export function TopBar({
               }}
               className="w-full max-w-[360px] rounded-[8px] border border-[var(--accent)] bg-[var(--surface)] px-2 py-1 text-[13.5px] font-medium text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             />
-          ) : (
+          ) : canRename ? (
             <button
               type="button"
               onClick={startEditing}
-              aria-disabled={!canRename}
-              title={canRename ? "Rename chat" : undefined}
-              className={cn(
-                "ring-focus max-w-full truncate rounded-[6px] px-1.5 py-1 text-left text-[13.5px] font-medium tracking-tight text-[var(--text-muted)] transition-colors",
-                canRename ? "hover:text-[var(--text)]" : "cursor-default",
-              )}
+              title="Rename chat"
+              className="ring-focus max-w-full truncate rounded-[6px] px-1.5 py-1 text-left text-[13.5px] font-medium tracking-tight text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
             >
-              {title || "New chat"}
+              {title || "Untitled"}
             </button>
-          )}
+          ) : null}
         </div>
       </div>
 
