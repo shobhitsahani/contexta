@@ -10,12 +10,18 @@ interface BrandProps {
 }
 
 const sizes = {
-  sm: "h-6 w-6 text-[11px] rounded-[7px]",
-  md: "h-8 w-8 text-[13px] rounded-[9px]",
-  lg: "h-12 w-12 text-[19px] rounded-[14px]",
+  sm: "h-6 w-6 rounded-[7px]",
+  md: "h-8 w-8 rounded-[9px]",
+  lg: "h-12 w-12 rounded-[14px]",
 };
 
-/** One violet accent, one subtle glow — the only gradient in the product. */
+const iconPx = {
+  sm: 18,
+  md: 24,
+  lg: 34,
+};
+
+/** Contexta geometric emblem: violet C aperture, document rectangle, and sky-cyan web dot. */
 export function Brand({
   href = "/",
   showWordmark = true,
@@ -23,16 +29,41 @@ export function Brand({
   className,
   glow = false,
 }: BrandProps) {
+  const px = iconPx[size];
   const content = (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
       <span
         aria-hidden="true"
         className={cn(
-          "inline-flex shrink-0 items-center justify-center bg-gradient-to-br from-[#a78bfa] to-[var(--accent-strong)] font-semibold text-white",
+          "inline-flex shrink-0 items-center justify-center border border-[var(--border)] bg-[var(--surface)]",
           sizes[size],
         )}
       >
-        C
+        <svg
+          width={px}
+          height={px}
+          viewBox="0 0 36 36"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M26.5 10.6A11 11 0 1 0 26.5 25.4"
+            stroke="#b4a4f7"
+            strokeWidth="3.4"
+            strokeLinecap="round"
+          />
+          <rect
+            x="14"
+            y="12"
+            width="9"
+            height="12"
+            rx="1.8"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            className="text-[var(--text)]"
+          />
+          <circle cx="27" cy="18" r="2.4" fill="#38bdf8" />
+        </svg>
       </span>
       {showWordmark && (
         <span className="text-[15px] font-semibold tracking-tight text-[var(--text)]">

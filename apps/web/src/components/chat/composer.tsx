@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   FileText,
+  Globe,
   Loader2,
   Mic,
   NotebookPen,
@@ -57,6 +58,8 @@ interface ComposerProps {
   placeholder?: string;
   modelLabel?: string;
   onOpenModelSettings?: () => void;
+  webSearchEnabled?: boolean;
+  onToggleWebSearch?: () => void;
 }
 
 export function Composer({
@@ -74,6 +77,8 @@ export function Composer({
   placeholder = "Message Contexta",
   modelLabel = "Auto",
   onOpenModelSettings,
+  webSearchEnabled = false,
+  onToggleWebSearch,
 }: ComposerProps) {
   const { preferences } = usePreferences();
   const { openSettings } = useUi();
@@ -305,7 +310,7 @@ export function Composer({
 
   const submit = () => {
     const trimmed = value.trim();
-    if (!trimmed || streaming || disabled || !hasReadyDocument) return;
+    if (!trimmed || streaming || disabled || (!hasReadyDocument && !webSearchEnabled)) return;
     onSend(trimmed);
     setValue("");
     textareaRef.current?.focus({ preventScroll: true });
@@ -407,7 +412,8 @@ export function Composer({
   };
 
   const reading = files.some((file) => file.status === "reading");
-  const canSubmit = Boolean(value.trim()) && !streaming && !disabled && hasReadyDocument;
+  const canSubmit =
+    Boolean(value.trim()) && !streaming && !disabled && (hasReadyDocument || webSearchEnabled);
 
   return (
     <div className="relative mx-auto w-full max-w-message px-4 sm:px-0">
@@ -571,6 +577,29 @@ export function Composer({
                     <Plus className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
                   </button>
                 </>
+              )}
+              {onToggleWebSearch && (
+                <button
+                  type="button"
+                  onClick={onToggleWebSearch}
+                  disabled={disabled || blockedReason != null}
+                  aria-pressed={webSearchEnabled}
+                  aria-label={webSearchEnabled ? "Disable web search" : "Search the web"}
+                  title={
+                    webSearchEnabled
+                      ? "Browser web search enabled"
+                      : "Search the web"
+                  }
+                  className={cn(
+                    "ring-focus inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45",
+                    webSearchEnabled
+                      ? "border border-sky-400/40 bg-sky-400/10 text-sky-300"
+                      : "text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
+                  )}
+                >
+                  <Globe className="h-[15px] w-[15px]" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="hidden sm:inline">Search</span>
+                </button>
               )}
             </div>
 

@@ -5,16 +5,16 @@ import Link from "next/link";
 import {
   ArrowUp,
   Bookmark,
-  Bot,
   ChevronDown,
   FileText,
   Folder,
   Globe,
-  MessageSquare,
+  MessagesSquare,
+  NotebookPen,
   PanelLeft,
   Paperclip,
   RotateCcw,
-  Search,
+  ScrollText,
   SquarePen,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -293,13 +293,16 @@ export const LiveWorkspaceWindow = forwardRef<HTMLDivElement, LiveWorkspaceWindo
             <SquarePen className="w-4 h-4" />
           </button>
           <button type="button" className="lp-lc-rail-icon active" tabIndex={-1}>
-            <MessageSquare className="w-4 h-4" />
+            <MessagesSquare className="w-4 h-4" />
           </button>
           <button type="button" className="lp-lc-rail-icon" tabIndex={-1}>
-            <Bot className="w-4 h-4" />
+            <Folder className="w-4 h-4" />
           </button>
           <button type="button" className="lp-lc-rail-icon" tabIndex={-1}>
-            <Search className="w-4 h-4" />
+            <ScrollText className="w-4 h-4" />
+          </button>
+          <button type="button" className="lp-lc-rail-icon" tabIndex={-1}>
+            <NotebookPen className="w-4 h-4" />
           </button>
           <button type="button" className="lp-lc-rail-icon" tabIndex={-1}>
             <Bookmark className="w-4 h-4" />

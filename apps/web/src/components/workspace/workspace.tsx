@@ -604,6 +604,7 @@ export function Workspace() {
     null,
   );
   const [webSearchingId, setWebSearchingId] = React.useState<string | null>(null);
+  const [webSearchEnabled, setWebSearchEnabled] = React.useState(false);
   const [failedIds, setFailedIds] = React.useState<Set<string>>(() => new Set());
   const [keyRequiredIds, setKeyRequiredIds] = React.useState<Set<string>>(() => new Set());
   const abortRef = React.useRef<AbortController | null>(null);
@@ -870,6 +871,11 @@ export function Workspace() {
 
   const handleSendMessage = async (content: string) => {
     if (streamingMessageId) return;
+
+    if (webSearchEnabled) {
+      await handleDirectWebSearch(content, content);
+      return;
+    }
 
     // Explicit web-search request ("use the web", "search the web", ...):
     // run web search immediately without waiting on the globe button click.
@@ -1302,6 +1308,8 @@ export function Workspace() {
                       }
                       modelLabel={hasOwnKey ? activeModelLabel : "Auto"}
                       onOpenModelSettings={() => setApiKeyOpen(true)}
+                      webSearchEnabled={webSearchEnabled}
+                      onToggleWebSearch={() => setWebSearchEnabled((v) => !v)}
                     />
                   </div>
                 )}
@@ -1367,6 +1375,8 @@ export function Workspace() {
                 canAttach={attachedDocs.length < documentsLimit && !keyBlocked}
                 modelLabel={hasOwnKey ? activeModelLabel : "Auto"}
                 onOpenModelSettings={() => setApiKeyOpen(true)}
+                webSearchEnabled={webSearchEnabled}
+                onToggleWebSearch={() => setWebSearchEnabled((v) => !v)}
               />
               <div className="mx-auto mt-2 w-full max-w-message px-4 sm:px-0">
                 <QuotaChip
