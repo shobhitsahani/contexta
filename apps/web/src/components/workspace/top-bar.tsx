@@ -7,7 +7,6 @@ import {
   FileText,
   Menu,
   PlusCircle,
-  SlidersHorizontal,
 } from "lucide-react";
 import { useUi } from "@/components/ui-context";
 import { ModelSelector } from "@/components/workspace/model-selector";
@@ -47,7 +46,7 @@ export function TopBar({
   isPinned = false,
   onTogglePin,
 }: TopBarProps) {
-  const { toggleSidebar, setApiKeyOpen, newChat } = useUi();
+  const { toggleSidebar, newChat } = useUi();
   const [editing, setEditing] = React.useState(false);
   const [value, setValue] = React.useState(title);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -181,16 +180,6 @@ export function TopBar({
           >
             {documentsCount}
           </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setApiKeyOpen(true)}
-          aria-label="API and model parameters"
-          title="API & model settings"
-          className="ring-focus inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
     </header>

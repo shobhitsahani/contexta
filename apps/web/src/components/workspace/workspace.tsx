@@ -59,7 +59,6 @@ import {
 } from "@/lib/local-doc-index";
 import { validateDocumentFile } from "@/lib/file-validation";
 import { isByokRequired, messageForCode, messageForError } from "@/lib/error-messages";
-import { useColdStart } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
 const MESSAGES_STORE_KEY = "contexta_messages_store";
@@ -1207,14 +1206,6 @@ export function Workspace() {
     return set;
   }, [messages]);
 
-  const streamingMessage = messages.find(
-    (message) => message.id === streamingMessageId,
-  );
-  const waitingForFirstToken = Boolean(
-    streamingMessageId && !streamingMessage?.content,
-  );
-  const waking = useColdStart(waitingForFirstToken || historyLoading);
-
   const { preferences } = usePreferences();
   const title = activeChat?.title || "New chat";
   const empty = messages.length === 0 && !historyLoading;
@@ -1362,14 +1353,6 @@ export function Workspace() {
         <div className="shrink-0 pb-[max(10px,env(safe-area-inset-bottom))]">
           {(!empty || keyBlocked) && (
             <>
-              <p
-                role="status"
-                className={
-                  waking ? "mb-2 text-center text-[12px] text-[var(--text-muted)]" : "sr-only"
-                }
-              >
-                {waking ? "Waking things up…" : ""}
-              </p>
               <Composer
                 onSend={(content) => void handleSendMessage(content)}
                 onStop={handleStop}
