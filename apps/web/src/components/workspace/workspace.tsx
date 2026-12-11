@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import {
   LIMITS,
   type Document as ContextaDoc,
+  type LlmKey,
   type Message,
   type MessageSource,
   type WebSource,
@@ -31,8 +32,13 @@ import { DocumentTextDrawer } from "@/components/documents/document-text-drawer"
 import { PrivacyDialog } from "@/components/privacy-dialog";
 import { ServerBusyBanner } from "@/components/banners";
 import { TopBar } from "@/components/workspace/top-bar";
+import {
+  MODEL_PROVIDERS,
+  type ModelProviderEntry,
+} from "@/components/workspace/model-catalog";
 import { type CitationSource } from "@/lib/citations";
 import { getMockReply } from "@/lib/mock-replies";
+import { usePreferences } from "@/lib/preferences";
 import {
   answerTag,
   extractWebSearchQuery,
@@ -193,8 +199,25 @@ export function Workspace() {
   // Usage and quota ----------------------------------------------------
   const [usage, setUsage] = React.useState<UsageState | null>(null);
   const [serverBusy, setServerBusy] = React.useState(false);
+  const [selectedProviderId, setSelectedProviderId] = React.useState("google");
   const [activeModelLabel, setActiveModelLabel] = React.useState("gemini-2.5-flash");
   const [providerLabel, setProviderLabel] = React.useState("Google");
+  const [savedKeys, setSavedKeys] = React.useState<LlmKey[]>([]);
+  const [modelSuggestions, setModelSuggestions] = React.useState<Record<string, string[]>>({});
+
+  const resolveProviderEntry = React.useCallback((key: LlmKey): ModelProviderEntry | undefined => {
+    if (key.provider === "openai_compatible" && key.baseUrl) {
+      const normalized = key.baseUrl.toLowerCase();
+      const matched = MODEL_PROVIDERS.find(
+        (p) =>
+          p.llmProvider === "openai_compatible" &&
+          p.defaultBaseUrl &&
+          normalized.startsWith(p.defaultBaseUrl.replace(/\/v1$/, "")),
+      );
+      if (matched) return matched;
+    }
+    return MODEL_PROVIDERS.find((p) => p.llmProvider === key.provider);
+  }, []);
 
   const refreshUsage = React.useCallback(() => {
     usageApi
@@ -213,30 +236,44 @@ export function Workspace() {
           settingsApi
             .getLlmKey()
             .then((llm) => {
+              setSavedKeys(llm.keys ?? []);
+              setModelSuggestions(llm.suggestions ?? {});
               const first = llm.keys?.[0];
               if (first?.model) setActiveModelLabel(first.model);
-              if (first?.provider) {
-                const map: Record<string, string> = {
-                  gemini: "Google",
-                  openai: "OpenAI",
-                  anthropic: "Anthropic",
-                  openai_compatible: "OpenAI-compatible",
-                };
-                setProviderLabel(map[first.provider] ?? first.provider);
+              if (first) {
+                const matched = resolveProviderEntry(first);
+                if (matched) {
+                  setSelectedProviderId(matched.id);
+                  setProviderLabel(matched.name);
+                }
               }
             })
             .catch(() => {
               // Keep default label if key list fails.
             });
         } else {
-          setActiveModelLabel("gemini-2.5-flash");
-          setProviderLabel("Google");
+          setSavedKeys([]);
         }
       })
       .catch(() => {
         // Offline: leave the last known quota in place.
       });
-  }, []);
+  }, [resolveProviderEntry]);
+
+  const handleSelectModel = React.useCallback(
+    (provider: ModelProviderEntry, model: string) => {
+      setSelectedProviderId(provider.id);
+      setActiveModelLabel(model);
+      setProviderLabel(provider.name);
+      const hasMatchingKey = savedKeys.some((k) => k.provider === provider.llmProvider);
+      if (provider.llmProvider !== "gemini" && !hasMatchingKey) {
+        toast.info(
+          `Selected ${model}. Click the key icon next to ${provider.name} to set your API key.`,
+        );
+      }
+    },
+    [savedKeys],
+  );
 
   React.useEffect(() => {
     refreshUsage();
@@ -1177,8 +1214,16 @@ export function Workspace() {
   );
   const waking = useColdStart(waitingForFirstToken || historyLoading);
 
+  const { preferences } = usePreferences();
   const title = activeChat?.title || "New chat";
   const empty = messages.length === 0 && !historyLoading;
+
+  React.useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.title = preferences.displayChatTitleInTab
+      ? `${title} — Contexta`
+      : "Contexta";
+  }, [preferences.displayChatTitleInTab, title]);
 
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
@@ -1192,6 +1237,11 @@ export function Workspace() {
         documentsOpen={documentsPanelOpen}
         onToggleDocuments={() => setDocumentsPanelOpen((value) => !value)}
         modelLabel={activeModelLabel}
+        providerId={selectedProviderId}
+        savedKeys={savedKeys}
+        modelSuggestions={modelSuggestions}
+        onSelectModel={handleSelectModel}
+        onKeysChanged={refreshUsage}
         isPinned={Boolean(activeChat?.pinned)}
         onTogglePin={activeChat ? () => togglePinChat(activeChat.id) : undefined}
       />
@@ -1263,7 +1313,7 @@ export function Workspace() {
                 )}
               </div>
             ) : (
-              <div className="space-y-7">
+              <div className="space-y-7" style={{ fontSize: "var(--chat-font-size, 15px)" }}>
                 {messages.map((message) => (
                   <ChatMessage
                     key={message.id}
@@ -1293,7 +1343,7 @@ export function Workspace() {
           </div>
         </div>
 
-        {showScrollButton && (
+        {preferences.showScrollToEnd && showScrollButton && (
           <button
             type="button"
             onClick={() => scrollToBottom(true)}
