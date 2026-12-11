@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   LIMITS,
@@ -10,7 +11,7 @@ import {
   type MessageSource,
   type WebSource,
 } from "@contexta/shared";
-import { ArrowDown, FileUp, KeyRound, Sparkles } from "lucide-react";
+import { ArrowDown, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import {
   accountApi,
@@ -1263,7 +1264,7 @@ export function Workspace() {
                 <MessageSkeleton />
               </div>
             ) : empty ? (
-              <div className="flex flex-1 flex-col items-center justify-center py-10">
+              <div className="flex flex-1 flex-col items-center justify-center py-6">
                 {keyBlocked ? (
                   <div className="w-full max-w-[440px]">
                     <div className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold text-[var(--text)]">
@@ -1281,35 +1282,37 @@ export function Workspace() {
                     />
                   </div>
                 ) : (
-                  <>
-                    <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--accent-text)] shadow-sm">
-                      <Sparkles className="h-5 w-5" aria-hidden="true" />
+                  <div className="w-full -mt-10">
+                    <div className="mb-7 flex items-center justify-center gap-3">
+                      <div className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[#60a5fa]">
+                        <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <h1 className="text-center text-[24px] font-semibold tracking-tight text-[var(--text)] sm:text-[28px]">
+                        What&apos;s the first move?
+                      </h1>
                     </div>
-                    <h1 className="max-w-[520px] text-center text-[23px] font-semibold tracking-tight text-[var(--text)] sm:text-[26px]">
-                      AI that understands your context
-                    </h1>
-                    <p className="mt-1.5 text-center text-[13.5px] text-[var(--text-muted)]">
-                      Upload PDF, DOCX, or TXT files and ask questions grounded strictly in your documents.
-                    </p>
-                    <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={openUploadPicker}
-                        className="ring-focus inline-flex h-9 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--text)] transition-colors duration-150 hover:border-[var(--accent)]/50 hover:bg-[var(--surface-2)]"
-                      >
-                        <FileUp className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
-                        <span>Add documents</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setApiKeyOpen(true)}
-                        className="ring-focus inline-flex h-9 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
-                      >
-                        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>API key &amp; models</span>
-                      </button>
-                    </div>
-                  </>
+
+                    <Composer
+                      onSend={(content) => void handleSendMessage(content)}
+                      onStop={handleStop}
+                      onFilesSelected={onFilesSelected}
+                      onRetryFile={handleRetryPending}
+                      onRemoveFile={handleRemovePending}
+                      files={pendingFiles}
+                      streaming={Boolean(streamingMessageId)}
+                      disabled={keyBlocked}
+                      blockedReason={blockedReason}
+                      hasReadyDocument={hasReadyDocument}
+                      canAttach={attachedDocs.length < documentsLimit && !keyBlocked}
+                      placeholder={
+                        hasReadyDocument
+                          ? `Message ${providerLabel}`
+                          : "Attach a PDF, DOCX, or TXT to ask questions"
+                      }
+                      modelLabel={hasOwnKey ? activeModelLabel : "Auto"}
+                      onOpenModelSettings={() => setApiKeyOpen(true)}
+                    />
+                  </div>
                 )}
               </div>
             ) : (
@@ -1356,37 +1359,52 @@ export function Workspace() {
           </button>
         )}
 
-        <div className="shrink-0 pb-[max(14px,env(safe-area-inset-bottom))]">
-          <p
-            role="status"
-            className={
-              waking ? "mb-2 text-center text-[12px] text-[var(--text-muted)]" : "sr-only"
-            }
-          >
-            {waking ? "Waking things up…" : ""}
+        <div className="shrink-0 pb-[max(10px,env(safe-area-inset-bottom))]">
+          {(!empty || keyBlocked) && (
+            <>
+              <p
+                role="status"
+                className={
+                  waking ? "mb-2 text-center text-[12px] text-[var(--text-muted)]" : "sr-only"
+                }
+              >
+                {waking ? "Waking things up…" : ""}
+              </p>
+              <Composer
+                onSend={(content) => void handleSendMessage(content)}
+                onStop={handleStop}
+                onFilesSelected={onFilesSelected}
+                onRetryFile={handleRetryPending}
+                onRemoveFile={handleRemovePending}
+                files={pendingFiles}
+                streaming={Boolean(streamingMessageId)}
+                disabled={keyBlocked}
+                blockedReason={blockedReason}
+                hasReadyDocument={hasReadyDocument}
+                canAttach={attachedDocs.length < documentsLimit && !keyBlocked}
+                modelLabel={hasOwnKey ? activeModelLabel : "Auto"}
+                onOpenModelSettings={() => setApiKeyOpen(true)}
+              />
+              <div className="mx-auto mt-2 w-full max-w-message px-4 sm:px-0">
+                <QuotaChip
+                  hasOwnKey={hasOwnKey}
+                  remaining={remaining}
+                  onAddKey={() => setOutOfQuestionsOpen(true)}
+                />
+              </div>
+            </>
+          )}
+
+          <p className="mt-2 px-4 text-center text-[11px] text-[var(--text-muted)]">
+            Contexta · Full-context document AI ·{" "}
+            <Link href="/privacy" className="underline underline-offset-2 hover:text-[var(--text)]">
+              Privacy policy
+            </Link>{" "}
+            ·{" "}
+            <Link href="/terms" className="underline underline-offset-2 hover:text-[var(--text)]">
+              Terms of service
+            </Link>
           </p>
-          <Composer
-            onSend={(content) => void handleSendMessage(content)}
-            onStop={handleStop}
-            onFilesSelected={onFilesSelected}
-            onRetryFile={handleRetryPending}
-            onRemoveFile={handleRemovePending}
-            files={pendingFiles}
-            streaming={Boolean(streamingMessageId)}
-            disabled={keyBlocked}
-            blockedReason={blockedReason}
-            hasReadyDocument={hasReadyDocument}
-            canAttach={attachedDocs.length < documentsLimit && !keyBlocked}
-            modelLabel={hasOwnKey ? activeModelLabel : "Auto"}
-            onOpenModelSettings={() => setApiKeyOpen(true)}
-          />
-          <div className="mx-auto mt-2 w-full max-w-message px-4 sm:px-0">
-            <QuotaChip
-              hasOwnKey={hasOwnKey}
-              remaining={remaining}
-              onAddKey={() => setOutOfQuestionsOpen(true)}
-            />
-          </div>
         </div>
       </div>
 
