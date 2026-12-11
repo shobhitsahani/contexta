@@ -9,14 +9,24 @@ import {
   FileText,
   Loader2,
   Mic,
+  NotebookPen,
   Plus,
   RotateCcw,
+  ScrollText,
   Square,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { usePreferences } from "@/lib/preferences";
+import {
+  INSERT_PROMPT_EVENT,
+  PENDING_PROMPT_KEY,
+  extractPromptVariables,
+  useSavedPrompts,
+  useSavedSkills,
+} from "@/lib/prompts-skills";
+import { PromptVariableDialog } from "@/components/dialogs/prompt-skill-dialogs";
 import { voiceApi } from "@/lib/api";
 import {
   startAssemblyAIVoiceStream,
@@ -67,7 +77,15 @@ export function Composer({
 }: ComposerProps) {
   const { preferences } = usePreferences();
   const { openSettings } = useUi();
+  const { prompts } = useSavedPrompts();
+  const { skills } = useSavedSkills();
   const [value, setValue] = React.useState("");
+  const [slashIndex, setSlashIndex] = React.useState(0);
+  const [slashDismissed, setSlashDismissed] = React.useState(false);
+  const [pendingVarTemplate, setPendingVarTemplate] = React.useState<{
+    title: string;
+    prompt: string;
+  } | null>(null);
   const [listening, setListening] = React.useState(false);
   const [voiceConnecting, setVoiceConnecting] = React.useState(false);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
@@ -81,16 +99,37 @@ export function Composer({
   } | null>(null);
 
   React.useEffect(() => {
-    try {
-      const pending = localStorage.getItem("contexta_pending_prompt");
-      if (pending) {
-        localStorage.removeItem("contexta_pending_prompt");
-        setValue(pending);
-        textareaRef.current?.focus();
+    const consumePending = () => {
+      try {
+        const pending = localStorage.getItem(PENDING_PROMPT_KEY);
+        if (pending) {
+          localStorage.removeItem(PENDING_PROMPT_KEY);
+          setValue(pending);
+          setSlashDismissed(true);
+          textareaRef.current?.focus();
+        }
+      } catch {
+        // ignore storage errors
       }
-    } catch {
-      // ignore storage errors
-    }
+    };
+    consumePending();
+    const onInsert = (event: Event) => {
+      const detail = (event as CustomEvent<{ text?: string }>).detail;
+      if (detail?.text) {
+        try {
+          localStorage.removeItem(PENDING_PROMPT_KEY);
+        } catch {
+          // ignore
+        }
+        setValue(detail.text);
+        setSlashDismissed(true);
+        textareaRef.current?.focus();
+      } else {
+        consumePending();
+      }
+    };
+    window.addEventListener(INSERT_PROMPT_EVENT, onInsert);
+    return () => window.removeEventListener(INSERT_PROMPT_EVENT, onInsert);
   }, []);
 
   React.useEffect(() => {
@@ -272,8 +311,82 @@ export function Composer({
     textareaRef.current?.focus({ preventScroll: true });
   };
 
+  const slashMatch = React.useMemo(() => {
+    if (disabled || blockedReason != null || slashDismissed) return null;
+    const m = value.match(/^\/([a-z0-9-_]*)$/i);
+    return m ? m[1]!.toLowerCase() : null;
+  }, [value, disabled, blockedReason, slashDismissed]);
+
+  const slashItems = React.useMemo(() => {
+    if (slashMatch === null) return [];
+    const items = [
+      ...prompts.map((p) => ({
+        id: p.id,
+        kind: "Prompt" as const,
+        title: p.title,
+        command: p.command,
+        subtitle: p.oneliner,
+        prompt: p.prompt,
+      })),
+      ...skills.map((s) => ({
+        id: s.id,
+        kind: "Skill" as const,
+        title: s.name,
+        command: s.command,
+        subtitle: s.category,
+        prompt: s.prompt,
+      })),
+    ];
+    if (!slashMatch) return items.slice(0, 8);
+    return items
+      .filter(
+        (item) =>
+          item.command.toLowerCase().includes(slashMatch) ||
+          item.title.toLowerCase().includes(slashMatch),
+      )
+      .slice(0, 8);
+  }, [slashMatch, prompts, skills]);
+
+  React.useEffect(() => {
+    setSlashIndex(0);
+  }, [slashMatch, slashItems.length]);
+
+  const applySlashItem = (item: (typeof slashItems)[number]) => {
+    setSlashDismissed(true);
+    if (extractPromptVariables(item.prompt).length > 0) {
+      setValue("");
+      setPendingVarTemplate({ title: item.title, prompt: item.prompt });
+      return;
+    }
+    setValue(item.prompt);
+    textareaRef.current?.focus({ preventScroll: true });
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
+    if (slashMatch !== null && slashItems.length > 0) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setSlashIndex((i) => (i + 1) % slashItems.length);
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setSlashIndex((i) => (i - 1 + slashItems.length) % slashItems.length);
+        return;
+      }
+      if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) {
+        event.preventDefault();
+        const selected = slashItems[slashIndex];
+        if (selected) applySlashItem(selected);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setSlashDismissed(true);
+        return;
+      }
+    }
     if (preferences.enterToSend) {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
@@ -297,7 +410,60 @@ export function Composer({
   const canSubmit = Boolean(value.trim()) && !streaming && !disabled && hasReadyDocument;
 
   return (
-    <div className="mx-auto w-full max-w-message px-4 sm:px-0">
+    <div className="relative mx-auto w-full max-w-message px-4 sm:px-0">
+      {slashMatch !== null && slashItems.length > 0 && (
+        <div
+          role="listbox"
+          aria-label="Prompts and skills slash commands"
+          className="animate-fade-in absolute bottom-[calc(100%+8px)] left-4 right-4 z-40 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 shadow-menu sm:left-0 sm:right-0"
+        >
+          <p className="px-2.5 pb-1 pt-1 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
+            Prompts &amp; Skills
+          </p>
+          <div className="max-h-56 overflow-y-auto space-y-0.5">
+            {slashItems.map((item, idx) => {
+              const hasVars = extractPromptVariables(item.prompt).length > 0;
+              return (
+                <button
+                  key={`${item.kind}-${item.id}`}
+                  type="button"
+                  role="option"
+                  aria-selected={idx === slashIndex}
+                  onMouseEnter={() => setSlashIndex(idx)}
+                  onClick={() => applySlashItem(item)}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors",
+                    idx === slashIndex
+                      ? "bg-[var(--surface-2)] text-[var(--text)]"
+                      : "text-[var(--text)] hover:bg-[var(--surface-2)]",
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    {item.kind === "Skill" ? (
+                      <ScrollText className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                    ) : (
+                      <NotebookPen className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                    )}
+                    <span className="truncate font-medium">{item.title}</span>
+                    <code className="shrink-0 rounded bg-[var(--bg)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">
+                      {item.command}
+                    </code>
+                    {hasVars && (
+                      <span className="shrink-0 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10.5px] text-[var(--accent-text)]">
+                        {"{{vars}}"}
+                      </span>
+                    )}
+                  </div>
+                  <span className="hidden shrink-0 text-[11.5px] text-[var(--text-muted)] sm:inline">
+                    {item.kind}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div
         className={cn(
           "rounded-[26px] border border-[var(--border)] bg-[var(--surface)] transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--text-muted)]/60",
@@ -366,7 +532,10 @@ export function Composer({
             ref={textareaRef}
             rows={1}
             value={value}
-            onChange={(event) => setValue(event.target.value)}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setSlashDismissed(false);
+            }}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
             placeholder={blockedReason ? "Add your own key to keep going" : placeholder}
@@ -492,6 +661,17 @@ export function Composer({
           </span>
         )}
       </p>
+
+      <PromptVariableDialog
+        title={pendingVarTemplate?.title ?? "Fill prompt variables"}
+        template={pendingVarTemplate?.prompt ?? null}
+        onClose={() => setPendingVarTemplate(null)}
+        onSubmit={(resolved) => {
+          setValue(resolved);
+          setSlashDismissed(true);
+          textareaRef.current?.focus({ preventScroll: true });
+        }}
+      />
     </div>
   );
 }
