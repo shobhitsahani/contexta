@@ -8,12 +8,15 @@ import {
   ChevronDown,
   FileText,
   Loader2,
+  Mic,
   Plus,
   RotateCcw,
   Square,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { usePreferences } from "@/lib/preferences";
 
 export interface PendingFile {
   id: string;
@@ -56,10 +59,72 @@ export function Composer({
   modelLabel = "Auto",
   onOpenModelSettings,
 }: ComposerProps) {
+  const { preferences } = usePreferences();
   const [value, setValue] = React.useState("");
+  const [listening, setListening] = React.useState(false);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const wasStreamingRef = React.useRef(streaming);
+  const recognitionRef = React.useRef<{ stop: () => void } | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
+  const toggleVoiceInput = () => {
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+    const speechWindow = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start: () => void;
+        stop: () => void;
+      };
+    };
+    const SpeechRec = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      toast.info("Voice dictation is not supported in this browser.");
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    rec.onresult = (event) => {
+      const transcript = Array.from(event.results)
+        .map((r) => r[0]?.transcript ?? "")
+        .join(" ")
+        .trim();
+      if (transcript) {
+        setValue((prev) => (prev ? `${prev.trimEnd()} ${transcript}` : transcript));
+      }
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => {
+      setListening(false);
+      recognitionRef.current = null;
+    };
+    recognitionRef.current = rec;
+    setListening(true);
+    rec.start();
+  };
 
   React.useEffect(() => {
     const focusComposer = () => textareaRef.current?.focus();
@@ -106,7 +171,13 @@ export function Composer({
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (event.nativeEvent.isComposing) return;
+    if (preferences.enterToSend) {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        submit();
+      }
+    } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       submit();
     }
@@ -121,13 +192,13 @@ export function Composer({
   };
 
   const reading = files.some((file) => file.status === "reading");
-  const sendDisabled = streaming || disabled || !hasReadyDocument;
+  const canSubmit = Boolean(value.trim()) && !streaming && !disabled && hasReadyDocument;
 
   return (
     <div className="mx-auto w-full max-w-message px-4 sm:px-0">
       <div
         className={cn(
-          "rounded-[24px] border border-[var(--border)] bg-[var(--surface)] transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)]",
+          "rounded-[26px] border border-[var(--border)] bg-[var(--surface)] transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--text-muted)]/60",
         )}
       >
         {files.length > 0 && (
@@ -182,7 +253,7 @@ export function Composer({
           </ul>
         )}
 
-        <div className="px-3.5 pb-2.5 pt-3">
+        <div className="px-4 pb-3 pt-3.5">
           <label htmlFor="composer-input" className="sr-only">
             Ask about your documents
           </label>
@@ -198,10 +269,10 @@ export function Composer({
             onPaste={handlePaste}
             placeholder={blockedReason ? "Add your own key to keep going" : placeholder}
             disabled={disabled || blockedReason != null}
-            className="max-h-[192px] min-h-[28px] w-full resize-none bg-transparent text-[15px] leading-6 text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed"
+            className="max-h-[192px] min-h-[36px] w-full resize-none bg-transparent text-[15px] leading-6 text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed"
           />
 
-          <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="mt-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               {canAttach && (
                 <>
@@ -245,6 +316,23 @@ export function Composer({
                 </button>
               )}
 
+              <button
+                type="button"
+                onClick={toggleVoiceInput}
+                disabled={disabled || blockedReason != null}
+                aria-label={listening ? "Stop voice input" : "Voice input"}
+                aria-pressed={listening}
+                title={listening ? "Stop dictation" : "Dictate message"}
+                className={cn(
+                  "ring-focus inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45",
+                  listening
+                    ? "bg-red-500/15 text-red-400"
+                    : "text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
+                )}
+              >
+                <Mic className="h-[15px] w-[15px]" strokeWidth={1.75} aria-hidden="true" />
+              </button>
+
               {streaming ? (
                 <button
                   type="button"
@@ -258,9 +346,14 @@ export function Composer({
                 <button
                   type="button"
                   onClick={submit}
-                  disabled={sendDisabled}
+                  disabled={!canSubmit}
                   aria-label="Send message"
-                  className="ring-focus inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-strong)] text-white transition-[transform,opacity,background-color] duration-150 hover:bg-[#6d28d9] enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-[var(--surface-2)] disabled:text-[var(--text-muted)] disabled:opacity-60"
+                  className={cn(
+                    "ring-focus inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-[transform,opacity,background-color] duration-150 enabled:active:scale-[0.96]",
+                    canSubmit
+                      ? "bg-[var(--text)] text-[var(--bg)] hover:opacity-90"
+                      : "cursor-not-allowed bg-[var(--surface-2)] text-[var(--text-muted)] opacity-65",
+                  )}
                 >
                   <ArrowUp className="h-[16px] w-[16px]" strokeWidth={2} aria-hidden="true" />
                 </button>
@@ -270,7 +363,15 @@ export function Composer({
         </div>
       </div>
 
-      <p id="composer-hint" className="mt-2 px-1 text-[11.5px] text-[var(--text-muted)]" aria-live="polite">
+      <p
+        id="composer-hint"
+        className={
+          blockedReason || reading
+            ? "mt-2 px-2 text-center text-[11.5px] text-[var(--text-muted)]"
+            : "sr-only"
+        }
+        aria-live="polite"
+      >
         {blockedReason ? (
           <span>{blockedReason}</span>
         ) : !hasReadyDocument ? (
@@ -278,7 +379,11 @@ export function Composer({
         ) : reading ? (
           <span>Reading your file… you can send once it’s ready.</span>
         ) : (
-          <span>Enter to send · Shift + Enter for a new line</span>
+          <span>
+            {preferences.enterToSend
+              ? "Enter to send · Shift + Enter for a new line"
+              : "Ctrl/Cmd + Enter to send · Enter for a new line"}
+          </span>
         )}
       </p>
     </div>
