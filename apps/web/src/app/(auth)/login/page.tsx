@@ -209,12 +209,6 @@ export default function LoginPage() {
           Create an account
         </Link>
       </p>
-      <p className="mt-2 text-center text-[12px] text-[var(--text-muted)]">
-        No account yet?{" "}
-        <Link href="/demo" className="ring-focus rounded underline-offset-2 hover:underline">
-          Try the demo
-        </Link>
-      </p>
     </div>
   );
 }
