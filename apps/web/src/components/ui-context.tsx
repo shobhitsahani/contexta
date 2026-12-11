@@ -13,7 +13,7 @@ export type SettingsTab =
   | "account"
   | "about";
 
-export type SidebarView = "chats" | "projects";
+export type SidebarView = "chats" | "projects" | "skills" | "prompts";
 
 interface UiContextValue {
   sidebarCollapsed: boolean;

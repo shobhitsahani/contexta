@@ -1,12 +1,12 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Bookmark,
   Check,
   ChevronUp,
+  Copy,
   Edit3,
   Folder,
   FolderPlus,
@@ -31,6 +31,21 @@ import {
 import { useApp } from "@/context/app-context";
 import { useUi } from "@/components/ui-context";
 import { usePreferences } from "@/lib/preferences";
+import {
+  PROMPT_CATEGORIES,
+  type PromptCategory,
+  type SavedPrompt,
+  type SavedSkill,
+  dispatchInsertPrompt,
+  extractPromptVariables,
+  useSavedPrompts,
+  useSavedSkills,
+} from "@/lib/prompts-skills";
+import {
+  PromptEditorDialog,
+  PromptVariableDialog,
+  SkillEditorDialog,
+} from "@/components/dialogs/prompt-skill-dialogs";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -261,7 +276,40 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   } = useApp();
   const { setShortcutsOpen, setApiKeyOpen, openSettings, sidebarView, setCreateProjectOpen } = useUi();
   const { preferences, update } = usePreferences();
+  const { prompts, setPrompts } = useSavedPrompts();
+  const { skills, setSkills } = useSavedSkills();
   const [projectQuery, setProjectQuery] = React.useState("");
+  const [skillQuery, setSkillQuery] = React.useState("");
+  const [promptQuery, setPromptQuery] = React.useState("");
+  const [promptCategory, setPromptCategory] = React.useState<"All" | PromptCategory>("All");
+  const [copiedId, setCopiedId] = React.useState<string | null>(null);
+  const [skillEditorOpen, setSkillEditorOpen] = React.useState(false);
+  const [editingSkill, setEditingSkill] = React.useState<SavedSkill | null>(null);
+  const [promptEditorOpen, setPromptEditorOpen] = React.useState(false);
+  const [editingPrompt, setEditingPrompt] = React.useState<SavedPrompt | null>(null);
+  const [pendingVarTemplate, setPendingVarTemplate] = React.useState<{
+    title: string;
+    prompt: string;
+  } | null>(null);
+
+  const handleApplyTemplate = (title: string, template: string) => {
+    if (extractPromptVariables(template).length > 0) {
+      setPendingVarTemplate({ title, prompt: template });
+      return;
+    }
+    dispatchInsertPrompt(template, () => {
+      if (!pathname?.startsWith("/dashboard")) router.push("/dashboard");
+      onNavigate?.();
+    });
+    toast.success("Inserted into chat");
+  };
+
+  const handleCopyTemplate = (id: string, text: string, label: string) => {
+    void navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    toast.success(`${label} copied`);
+    window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1600);
+  };
 
   const [renamingId, setRenamingId] = React.useState<string | null>(null);
   const [chatToDelete, setChatToDelete] = React.useState<AppChat | null>(null);
@@ -445,6 +493,304 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
+                  </li>
+                ))}
+              </ul>
+            );
+          })()}
+        </div>
+      ) : sidebarView === "skills" ? (
+        <div className="flex min-h-0 flex-1 flex-col px-3 py-3">
+          <div className="flex items-center justify-between pb-2.5">
+            <h2 className="text-[15px] font-semibold text-[var(--text)]">Skills</h2>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingSkill(null);
+                setSkillEditorOpen(true);
+              }}
+              aria-label="Create skill"
+              title="Create skill"
+              className="ring-focus inline-flex h-7 items-center gap-1 rounded-[7px] border border-[var(--border)] bg-[var(--surface)] px-2 text-[12px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-2)]"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Create</span>
+            </button>
+          </div>
+
+          <div className="relative mb-3">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={skillQuery}
+              onChange={(event) => setSkillQuery(event.target.value)}
+              placeholder="Search skills or /commands"
+              aria-label="Search skills"
+              className="ring-focus h-8 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg)] pl-8 pr-3 text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]"
+            />
+          </div>
+
+          {(() => {
+            const q = skillQuery.trim().toLowerCase();
+            const filteredSkills = q
+              ? skills.filter(
+                  (s) =>
+                    s.name.toLowerCase().includes(q) ||
+                    s.command.toLowerCase().includes(q) ||
+                    s.prompt.toLowerCase().includes(q),
+                )
+              : skills;
+
+            if (filteredSkills.length === 0) {
+              return (
+                <div className="flex flex-1 flex-col items-center justify-center px-3 py-8 text-center">
+                  <ScrollText className="mb-2.5 h-6 w-6 text-[var(--text-muted)]" strokeWidth={1.5} aria-hidden="true" />
+                  <p className="text-[13.5px] font-semibold text-[var(--text)]">
+                    {skills.length === 0 ? "No skills yet" : "No matching skills"}
+                  </p>
+                  <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-muted)]">
+                    Create reusable agent skills and workflows
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingSkill(null);
+                      setSkillEditorOpen(true);
+                    }}
+                    className="ring-focus mt-4 inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-2)]"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Create skill</span>
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+                {filteredSkills.map((skill) => (
+                  <li
+                    key={skill.id}
+                    className="group rounded-[8px] px-2.5 py-2 transition-colors hover:bg-[var(--surface-2)]"
+                  >
+                    <div className="flex items-start justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleApplyTemplate(skill.name, skill.prompt)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-[13px] font-medium text-[var(--text)]">
+                            {skill.name}
+                          </span>
+                          <code className="shrink-0 rounded bg-[var(--surface)] px-1 py-0.5 text-[10.5px] text-[var(--text-muted)]">
+                            {skill.command}
+                          </code>
+                        </div>
+                        <p className="mt-0.5 line-clamp-2 text-[11.5px] text-[var(--text-muted)]">
+                          {skill.prompt}
+                        </p>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyTemplate(skill.id, skill.prompt, "Skill prompt")}
+                          aria-label={`Copy ${skill.name}`}
+                          className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+                        >
+                          {copiedId === skill.id ? (
+                            <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                          ) : (
+                            <Copy className="h-3 w-3" aria-hidden="true" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingSkill(skill);
+                            setSkillEditorOpen(true);
+                          }}
+                          aria-label={`Edit ${skill.name}`}
+                          className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+                        >
+                          <Edit3 className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSkills((prev) => prev.filter((s) => s.id !== skill.id));
+                            toast.success("Skill removed");
+                          }}
+                          aria-label={`Delete ${skill.name}`}
+                          className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            );
+          })()}
+        </div>
+      ) : sidebarView === "prompts" ? (
+        <div className="flex min-h-0 flex-1 flex-col px-3 py-3">
+          <div className="flex items-center justify-between pb-2.5">
+            <h2 className="text-[15px] font-semibold text-[var(--text)]">Prompts</h2>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingPrompt(null);
+                setPromptEditorOpen(true);
+              }}
+              aria-label="Save prompt"
+              title="Save prompt"
+              className="ring-focus inline-flex h-7 items-center gap-1 rounded-[7px] border border-[var(--border)] bg-[var(--surface)] px-2 text-[12px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-2)]"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Save</span>
+            </button>
+          </div>
+
+          <div className="relative mb-2">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={promptQuery}
+              onChange={(event) => setPromptQuery(event.target.value)}
+              placeholder="Filter prompts or /commands"
+              aria-label="Filter prompts"
+              className="ring-focus h-8 w-full rounded-[8px] border border-[var(--border)] bg-[var(--bg)] pl-8 pr-3 text-[13px] text-[var(--text)] placeholder:text-[var(--text-muted)]"
+            />
+          </div>
+
+          <div className="mb-2.5 flex flex-wrap gap-1">
+            {PROMPT_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setPromptCategory(cat)}
+                className={cn(
+                  "rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                  promptCategory === cat
+                    ? "border-[var(--text)] bg-[var(--text)] text-[var(--bg)]"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]",
+                )}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          {(() => {
+            const q = promptQuery.trim().toLowerCase();
+            const filteredPrompts = prompts.filter((p) => {
+              if (promptCategory !== "All" && p.category !== promptCategory) return false;
+              if (!q) return true;
+              return (
+                p.title.toLowerCase().includes(q) ||
+                p.command.toLowerCase().includes(q) ||
+                p.oneliner.toLowerCase().includes(q) ||
+                p.prompt.toLowerCase().includes(q)
+              );
+            });
+
+            if (filteredPrompts.length === 0) {
+              return (
+                <div className="flex flex-1 flex-col items-center justify-center px-3 py-8 text-center">
+                  <NotebookPen className="mb-2.5 h-6 w-6 text-[var(--text-muted)]" strokeWidth={1.5} aria-hidden="true" />
+                  <p className="text-[13.5px] font-semibold text-[var(--text)]">
+                    {prompts.length === 0 ? "No prompts saved" : "No matching prompts"}
+                  </p>
+                  <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-muted)]">
+                    Save reusable prompts with {"{{variables}}"} and /commands
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingPrompt(null);
+                      setPromptEditorOpen(true);
+                    }}
+                    className="ring-focus mt-4 inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--surface-2)]"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Save prompt</span>
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+                {filteredPrompts.map((item) => (
+                  <li
+                    key={item.id}
+                    className="group rounded-[8px] px-2.5 py-2 transition-colors hover:bg-[var(--surface-2)]"
+                  >
+                    <div className="flex items-start justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleApplyTemplate(item.title, item.prompt)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-[13px] font-medium text-[var(--text)]">
+                            {item.title}
+                          </span>
+                          <code className="shrink-0 rounded bg-[var(--surface)] px-1 py-0.5 text-[10.5px] text-[var(--text-muted)]">
+                            {item.command}
+                          </code>
+                        </div>
+                        <p className="mt-0.5 line-clamp-2 text-[11.5px] text-[var(--text-muted)]">
+                          {item.oneliner}
+                        </p>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyTemplate(item.id, item.prompt, "Prompt")}
+                          aria-label={`Copy ${item.title}`}
+                          className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+                        >
+                          {copiedId === item.id ? (
+                            <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                          ) : (
+                            <Copy className="h-3 w-3" aria-hidden="true" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPrompt(item);
+                            setPromptEditorOpen(true);
+                          }}
+                          aria-label={`Edit ${item.title}`}
+                          className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+                        >
+                          <Edit3 className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPrompts((prev) => prev.filter((p) => p.id !== item.id));
+                            toast.success("Prompt deleted");
+                          }}
+                          aria-label={`Delete ${item.title}`}
+                          className="rounded p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -656,6 +1002,43 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <SkillEditorDialog
+        open={skillEditorOpen}
+        onOpenChange={setSkillEditorOpen}
+        initialSkill={editingSkill}
+        onSave={(entry, isEdit) => {
+          setSkills((prev) =>
+            isEdit ? prev.map((s) => (s.id === entry.id ? entry : s)) : [entry, ...prev],
+          );
+          toast.success(isEdit ? "Skill updated" : "Skill saved");
+        }}
+      />
+
+      <PromptEditorDialog
+        open={promptEditorOpen}
+        onOpenChange={setPromptEditorOpen}
+        initialPrompt={editingPrompt}
+        onSave={(entry, isEdit) => {
+          setPrompts((prev) =>
+            isEdit ? prev.map((p) => (p.id === entry.id ? entry : p)) : [entry, ...prev],
+          );
+          toast.success(isEdit ? "Prompt updated" : "Prompt saved");
+        }}
+      />
+
+      <PromptVariableDialog
+        title={pendingVarTemplate?.title ?? "Fill prompt variables"}
+        template={pendingVarTemplate?.prompt ?? null}
+        onClose={() => setPendingVarTemplate(null)}
+        onSubmit={(resolved) => {
+          dispatchInsertPrompt(resolved, () => {
+            if (!pathname?.startsWith("/dashboard")) router.push("/dashboard");
+            onNavigate?.();
+          });
+          toast.success("Prompt inserted into chat");
+        }}
+      />
     </div>
   );
 }
@@ -839,23 +1222,33 @@ function IconRail() {
             <Folder className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
           </button>
 
-          <Link
-            href="/skills"
+          <button
+            type="button"
+            onClick={() => {
+              setSidebarView("skills");
+              setSidebarCollapsed(false);
+              if (!onSkills) router.push("/skills");
+            }}
             aria-label="Saved skills"
-            title="Saved skills"
-            className={railBtnClass(onSkills)}
+            title="Skills"
+            className={railBtnClass(onSkills || sidebarView === "skills")}
           >
             <ScrollText className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-          </Link>
+          </button>
 
-          <Link
-            href="/prompts"
+          <button
+            type="button"
+            onClick={() => {
+              setSidebarView("prompts");
+              setSidebarCollapsed(false);
+              if (!onPrompts) router.push("/prompts");
+            }}
             aria-label="Saved prompts"
-            title="Saved prompts"
-            className={railBtnClass(onPrompts)}
+            title="Prompts"
+            className={railBtnClass(onPrompts || sidebarView === "prompts")}
           >
             <NotebookPen className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-          </Link>
+          </button>
 
           <button
             type="button"
@@ -886,7 +1279,16 @@ function IconRail() {
 }
 
 export function Sidebar() {
-  const { sidebarCollapsed, mobileSidebarOpen, setMobileSidebarOpen } = useUi();
+  const pathname = usePathname();
+  const { sidebarCollapsed, setSidebarView, mobileSidebarOpen, setMobileSidebarOpen } = useUi();
+
+  React.useEffect(() => {
+    if (pathname === "/skills") {
+      setSidebarView("skills");
+    } else if (pathname === "/prompts") {
+      setSidebarView("prompts");
+    }
+  }, [pathname, setSidebarView]);
 
   const drawerRef = React.useRef<HTMLElement>(null);
 
