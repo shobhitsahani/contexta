@@ -2,120 +2,140 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  ChevronDown,
+  Code2,
+  Cpu,
+  Database,
+  FileSearch,
+  Folder,
+  Globe,
+  KeyRound,
+  Layers,
+  Lock,
+  Play,
+  Plus,
+  RotateCcw,
+  ScanText,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from "lucide-react";
 import "@/app/landing.css";
-import { useTheme } from "@/lib/theme";
 import { accountApi } from "@/lib/api";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ContextaEmblem } from "./contexta-emblem";
-import { ThreeBackdrop } from "./three-backdrop";
 import { LiveWorkspaceWindow } from "./live-workspace-window";
 import { LandingAuthModal, type AuthModalMode } from "./landing-auth-modal";
+import { ProviderMarquee } from "./provider-marquee";
 
-type WaypointId = "act-hero" | "act-ingest" | "act-sources" | "act-privacy";
+const GITHUB_REPO_URL = "https://github.com/shobhitsahani/contexta";
 
-const CODE_LINES = [
-  <span key="l0">
-    <span className="lp-tok-c">{"// Full document held in active context"}</span>
-  </span>,
-  <span key="l1">
-    <span className="lp-tok-k">const</span> session = <span className="lp-tok-k">await</span>{" "}
-    contexta.<span className="lp-tok-n">mount</span>({"{"}
-  </span>,
-  <span key="l2">
-    {"  "}file: <span className="lp-tok-s">&quot;Vendor_MSA.docx&quot;</span>,
-  </span>,
-  <span key="l3">
-    {"  "}chunking: <span className="lp-tok-s">&quot;disabled&quot;</span>,
-  </span>,
-  <span key="l4">
-    {"  "}scope: <span className="lp-tok-s">&quot;whole_document&quot;</span>,
-  </span>,
-  <span key="l5">
-    {"  "}webSearch: <span className="lp-tok-n">false</span>
-  </span>,
-  <span key="l6">{"});"}</span>,
-  <span key="l7">{" "}</span>,
-  <span key="l8">
-    <span className="lp-tok-k">const</span> reply = <span className="lp-tok-k">await</span>{" "}
-    session.<span className="lp-tok-n">ask</span>(
-  </span>,
-  <span key="l9">
-    {"  "}
-    <span className="lp-tok-s">&quot;What is the renewal notice window?&quot;</span>
-  </span>,
-  <span key="l10">{");"}</span>,
-  <span key="l11">{" "}</span>,
-  <span key="l12">
-    reply.sources.<span className="lp-tok-n">map</span>(s =&gt; s.origin);
-  </span>,
-  <span key="l13">
-    <span className="lp-tok-c">{"// => [\"document:§8.2\"]"}</span>
-  </span>,
+function GitHubMark({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+    </svg>
+  );
+}
+
+const TRUST_ITEMS = [
+  "PDF Documents",
+  "Scanned PDF Vision",
+  "Tesseract OCR",
+  "Word (.docx)",
+  "Plain Text (.txt)",
+  "Pinecone Vectors",
+  "PostgreSQL Hybrid",
+  "AES-256-GCM BYOK",
+  "Opt-In Web Search",
 ];
 
-function clamp01(v: number): number {
-  return Math.max(0, Math.min(1, v));
+interface BentoItem {
+  title: string;
+  desc: string;
+  href: string;
+  icon: typeof Folder;
 }
 
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
-}
+const CAPABILITY_CARDS: BentoItem[] = [
+  {
+    title: "Multi-Doc Chats",
+    desc: "Keep related contracts, specs, and notes organized inside focused project conversations.",
+    href: "#workspace",
+    icon: Folder,
+  },
+  {
+    title: "Scanned PDF Vision",
+    desc: "Automatically detect image-only scans and read them with vision models plus OCR fallback.",
+    href: "/demo",
+    icon: ScanText,
+  },
+  {
+    title: "Chat Summarization",
+    desc: "Keep recent messages verbatim while summarizing older context so long threads stay sharp.",
+    href: "/demo",
+    icon: Layers,
+  },
+  {
+    title: "Hybrid Search",
+    desc: "Combine Pinecone semantic vectors with PostgreSQL full-text search via Reciprocal Rank Fusion.",
+    href: "#capabilities",
+    icon: FileSearch,
+  },
+  {
+    title: "Encrypted BYOK",
+    desc: "Store Gemini, OpenAI, Anthropic, or custom endpoint keys encrypted with AES-256-GCM.",
+    href: "#providers",
+    icon: KeyRound,
+  },
+  {
+    title: "Pinecone + Postgres",
+    desc: "Store lightweight vectors in Pinecone while keeping chunk text isolated inside PostgreSQL.",
+    href: "#capabilities",
+    icon: Database,
+  },
+  {
+    title: "Web Search",
+    desc: "Give your model live internet access only when you explicitly click Search the web.",
+    href: "#sources",
+    icon: Globe,
+  },
+  {
+    title: "Citation Chips",
+    desc: "Trace document clauses and external web links in visually separated answer cards.",
+    href: "#sources",
+    icon: BookOpen,
+  },
+  {
+    title: "Authentication",
+    desc: "Email and password with Argon2id hashing, Google OAuth sign-in, and instant account deletion.",
+    href: "/privacy",
+    icon: ShieldCheck,
+  },
+];
 
-function getActProgress(el: HTMLElement | null): number {
-  if (!el) return 0;
-  const rect = el.getBoundingClientRect();
-  const span = Math.max(1, el.offsetHeight - window.innerHeight);
-  return clamp01(-rect.top / span);
-}
+const BAR_HEIGHTS = [34, 48, 42, 62, 74, 88];
+const BAR_LABELS = ["Pg 1", "Pg 2", "Pg 3", "Pg 4", "Pg 5", "Pg 6"];
 
 export function LandingPage() {
-  const { resolved } = useTheme();
-
+  const router = useRouter();
   const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthModalMode>("signup");
-  const [activeWaypoint, setActiveWaypoint] = useState<WaypointId>("act-hero");
+  const [bannerOpen, setBannerOpen] = useState(true);
+  const [artifactTab, setArtifactTab] = useState<"preview" | "code">("preview");
   const [webModeActive, setWebModeActive] = useState(false);
-  const [purgedPreview, setPurgedPreview] = useState(false);
-  const [tourRunning, setTourRunning] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [instructionTab, setInstructionTab] = useState<"inline" | "prompt">("inline");
 
-  const scrollTargetRef = useRef(0);
-  const scrollSmoothRef = useRef(0);
-  const pointerRef = useRef({ x: 0, y: 0 });
-  const webModeManualRef = useRef<boolean | null>(null);
-  const webActiveRef = useRef(false);
-  const tourRunningRef = useRef(false);
-  const tourRafRef = useRef<number | null>(null);
+  const workspaceSectionRef = useRef<HTMLDivElement | null>(null);
   const focusChatFnRef = useRef<(() => void) | null>(null);
 
-  const headerRef = useRef<HTMLElement | null>(null);
-  const progressFillRef = useRef<HTMLDivElement | null>(null);
-  const hudPctRef = useRef<HTMLSpanElement | null>(null);
-
-  const heroSecRef = useRef<HTMLElement | null>(null);
-  const heroCopyRef = useRef<HTMLDivElement | null>(null);
-  const productWindowRef = useRef<HTMLDivElement | null>(null);
-
-  const ingestSecRef = useRef<HTMLElement | null>(null);
-  const codeSurfaceRef = useRef<HTMLDivElement | null>(null);
-  const ingestPanelRef = useRef<HTMLDivElement | null>(null);
-  const ingestFillRef = useRef<HTMLDivElement | null>(null);
-  const ingestPercentRef = useRef<HTMLSpanElement | null>(null);
-  const codeLineElsRef = useRef<(HTMLSpanElement | null)[]>([]);
-
-  const sourcesSecRef = useRef<HTMLElement | null>(null);
-  const sourceDocCardRef = useRef<HTMLElement | null>(null);
-  const sourceWebCardRef = useRef<HTMLElement | null>(null);
-  const privacySecRef = useRef<HTMLElement | null>(null);
-
-  // Sync manual/auto web toggle with Three.js ref
-  useEffect(() => {
-    webActiveRef.current = webModeActive;
-  }, [webModeActive]);
-
-  // Check if user already has an authenticated session
   useEffect(() => {
     let active = true;
     accountApi
@@ -126,270 +146,41 @@ export function LandingPage() {
         }
       })
       .catch(() => {
-        // Not signed in
+        // Logged out visitor
       });
     return () => {
       active = false;
     };
   }, []);
 
-  // Track prefers-reduced-motion
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReducedMotion(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  const stopTour = useCallback(() => {
-    tourRunningRef.current = false;
-    setTourRunning(false);
-    if (tourRafRef.current !== null) {
-      cancelAnimationFrame(tourRafRef.current);
-      tourRafRef.current = null;
-    }
-  }, []);
-
-  const toggleTour = useCallback(() => {
-    if (tourRunningRef.current) {
-      stopTour();
-      return;
-    }
-
-    tourRunningRef.current = true;
-    setTourRunning(true);
-    const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    if (window.scrollY >= max - 12) {
-      window.scrollTo(0, 0);
-    }
-
-    const step = () => {
-      if (!tourRunningRef.current) return;
-      const m = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      if (window.scrollY >= m - 2) {
-        stopTour();
-        return;
-      }
-      window.scrollBy(0, 4.8);
-      tourRafRef.current = requestAnimationFrame(step);
-    };
-
-    tourRafRef.current = requestAnimationFrame(step);
-  }, [stopTour]);
-
-  const scrollToWorkspace = useCallback(() => {
-    const heroEl = heroSecRef.current;
-    if (!heroEl) return;
-    if (window.innerWidth <= 880 || reducedMotion) {
-      productWindowRef.current?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" });
-      focusChatFnRef.current?.();
-      return;
-    }
-    const targetY = heroEl.offsetTop + (heroEl.offsetHeight - window.innerHeight) * 0.82;
-    window.scrollTo({ top: targetY, behavior: "smooth" });
+  const jumpToWorkspace = useCallback(() => {
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    workspaceSectionRef.current?.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "start",
+    });
     window.setTimeout(() => {
       focusChatFnRef.current?.();
-    }, 600);
-  }, [reducedMotion]);
+    }, reduced ? 0 : 450);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        jumpToWorkspace();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [jumpToWorkspace]);
 
   const openAuthModal = useCallback((mode: AuthModalMode) => {
     setAuthMode(mode);
     setAuthOpen(true);
   }, []);
-
-  // Main 60fps scroll & timeline loop
-  useEffect(() => {
-    let tickRaf = 0;
-
-    const readScroll = () => {
-      const y = window.scrollY || document.documentElement.scrollTop;
-      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      scrollTargetRef.current = clamp01(y / max);
-      headerRef.current?.classList.toggle("scrolled", y > 24);
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      pointerRef.current.x = (e.clientX / window.innerWidth - 0.5) * 2;
-      pointerRef.current.y = (e.clientY / window.innerHeight - 0.5) * 2;
-    };
-
-    const onUserInterrupt = () => {
-      if (tourRunningRef.current) stopTour();
-    };
-
-    window.addEventListener("scroll", readScroll, { passive: true });
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("wheel", onUserInterrupt, { passive: true });
-    window.addEventListener("touchstart", onUserInterrupt, { passive: true });
-
-    readScroll();
-
-    const tick = () => {
-      tickRaf = requestAnimationFrame(tick);
-      scrollSmoothRef.current = lerp(
-        scrollSmoothRef.current,
-        scrollTargetRef.current,
-        reducedMotion ? 1 : 0.14,
-      );
-      const p = scrollSmoothRef.current;
-      const isDesktop = window.innerWidth > 880;
-
-      if (progressFillRef.current) {
-        progressFillRef.current.style.width = `${(p * 100).toFixed(2)}%`;
-      }
-      if (hudPctRef.current) {
-        hudPctRef.current.textContent = `${Math.round(p * 100)}%`;
-      }
-
-      if (isDesktop && !reducedMotion) {
-        // ACT 1: Hero lifts & fades while workspace rises in 3D perspective
-        const hP = getActProgress(heroSecRef.current);
-        const copyFade = clamp01(hP / 0.42);
-        if (heroCopyRef.current) {
-          heroCopyRef.current.style.transform = `translate3d(0,${(-copyFade * 68).toFixed(
-            1,
-          )}px,0) scale(${lerp(1, 0.92, copyFade).toFixed(3)})`;
-          heroCopyRef.current.style.opacity = `${(1 - copyFade * 1.15).toFixed(3)}`;
-          heroCopyRef.current.style.pointerEvents = copyFade > 0.65 ? "none" : "auto";
-        }
-
-        const riseP = clamp01((hP - 0.18) / 0.55);
-        const easeRise = 1 - Math.pow(1 - riseP, 3);
-        if (productWindowRef.current) {
-          productWindowRef.current.style.transform = `translate3d(0,${lerp(
-            92,
-            0,
-            easeRise,
-          ).toFixed(2)}vh,0) rotateX(${lerp(18, 0, easeRise).toFixed(2)}deg) scale(${lerp(
-            0.88,
-            1,
-            easeRise,
-          ).toFixed(3)})`;
-          productWindowRef.current.style.opacity = clamp01(riseP * 2.2).toFixed(3);
-        }
-
-        // ACT 2: Code Scrub
-        const iP = getActProgress(ingestSecRef.current);
-        const pct = Math.round(iP * 100);
-        if (ingestFillRef.current) {
-          ingestFillRef.current.style.width = `${pct}%`;
-        }
-        if (ingestPercentRef.current) {
-          ingestPercentRef.current.textContent = `${pct}% indexed`;
-        }
-
-        const litCount = Math.max(1, Math.ceil(iP * CODE_LINES.length));
-        codeLineElsRef.current.forEach((line, idx) => {
-          line?.classList.toggle("lit", idx < litCount);
-        });
-        if (codeSurfaceRef.current) {
-          codeSurfaceRef.current.style.transform = `translate3d(0,${((0.5 - iP) * 24).toFixed(
-            1,
-          )}px,0)`;
-        }
-        if (ingestPanelRef.current) {
-          ingestPanelRef.current.style.transform = `translate3d(0,${((iP - 0.5) * 24).toFixed(
-            1,
-          )}px,0)`;
-        }
-
-        // ACT 3: Source Separation
-        const sP = getActProgress(sourcesSecRef.current);
-        if (sourceDocCardRef.current) {
-          sourceDocCardRef.current.style.transform = `translate3d(${(
-            (1 - clamp01(sP / 0.35)) *
-            -30
-          ).toFixed(1)}px,0,0)`;
-        }
-        if (sourceWebCardRef.current) {
-          sourceWebCardRef.current.style.transform = `translate3d(${(
-            (1 - clamp01((sP - 0.2) / 0.35)) *
-            30
-          ).toFixed(1)}px,0,0)`;
-        }
-
-        if (webModeManualRef.current === null) {
-          const autoWeb = sP >= 0.52;
-          if (autoWeb !== webActiveRef.current) {
-            webActiveRef.current = autoWeb;
-            setWebModeActive(autoWeb);
-          }
-        }
-      } else {
-        // Ensure clean resets when viewport narrows or reducedMotion activates
-        if (heroCopyRef.current) {
-          heroCopyRef.current.style.transform = "";
-          heroCopyRef.current.style.opacity = "";
-          heroCopyRef.current.style.pointerEvents = "auto";
-        }
-        if (productWindowRef.current) {
-          productWindowRef.current.style.transform = "";
-          productWindowRef.current.style.opacity = "";
-        }
-        if (ingestFillRef.current) {
-          ingestFillRef.current.style.width = "100%";
-        }
-        if (ingestPercentRef.current) {
-          ingestPercentRef.current.textContent = "100% indexed";
-        }
-      }
-
-      // Active waypoint detection
-      let nextWp: WaypointId = "act-hero";
-      const marker = window.innerHeight * 0.38;
-      const secs: [WaypointId, HTMLElement | null][] = [
-        ["act-hero", heroSecRef.current],
-        ["act-ingest", ingestSecRef.current],
-        ["act-sources", sourcesSecRef.current],
-        ["act-privacy", privacySecRef.current],
-      ];
-      for (const [id, sec] of secs) {
-        if (sec && sec.getBoundingClientRect().top <= marker) {
-          nextWp = id;
-        }
-      }
-      setActiveWaypoint((prev) => (prev === nextWp ? prev : nextWp));
-    };
-
-    tickRaf = requestAnimationFrame(tick);
-
-    return () => {
-      cancelAnimationFrame(tickRaf);
-      stopTour();
-      window.removeEventListener("scroll", readScroll);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("wheel", onUserInterrupt);
-      window.removeEventListener("touchstart", onUserInterrupt);
-    };
-  }, [reducedMotion, stopTour]);
-
-  const handleSetDocOnly = () => {
-    webModeManualRef.current = false;
-    webActiveRef.current = false;
-    setWebModeActive(false);
-  };
-
-  const handleSetDocWeb = () => {
-    webModeManualRef.current = true;
-    webActiveRef.current = true;
-    setWebModeActive(true);
-  };
-
-  const handleTogglePurge = () => {
-    const next = !purgedPreview;
-    setPurgedPreview(next);
-    if (next) {
-      toast.success("Preview: workspace documents and history cleared.");
-    }
-  };
-
-  const waypoints: { id: WaypointId; label: string }[] = [
-    { id: "act-hero", label: "Overview" },
-    { id: "act-ingest", label: "Context" },
-    { id: "act-sources", label: "Sources" },
-    { id: "act-privacy", label: "Privacy" },
-  ];
 
   return (
     <div className="landing-root">
@@ -397,95 +188,152 @@ export function LandingPage() {
         Skip to content
       </a>
 
-      <div className="lp-progress-track" aria-hidden="true">
-        <div className="lp-progress-fill" ref={progressFillRef} />
-      </div>
+      {/* 1. Top Announcement Bar (LibreChat step_6_shot_1) */}
+      {bannerOpen ? (
+        <div className="lp-announce" role="region" aria-label="Announcement">
+          <span>
+            Contexta reads full PDF, DOCX, and TXT files with zero silent web searches.
+          </span>
+          <a
+            href="#workspace"
+            className="lp-announce-link"
+            onClick={(e) => {
+              e.preventDefault();
+              jumpToWorkspace();
+            }}
+          >
+            <span>Learn more</span>
+            <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+          </a>
+          <button
+            type="button"
+            className="lp-announce-close"
+            aria-label="Dismiss announcement"
+            onClick={() => setBannerOpen(false)}
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
 
-      <ThreeBackdrop
-        theme={resolved}
-        scrollProgressRef={scrollSmoothRef}
-        pointerRef={pointerRef}
-        webActiveRef={webActiveRef}
-        reducedMotion={reducedMotion}
-      />
-
-      <div className="lp-scroll-hud" role="region" aria-label="Scroll timeline">
-        <span>SCROLL</span>
-        <span className="lp-hud-pct" ref={hudPctRef}>
-          0%
-        </span>
-        <button type="button" className="lp-tour-btn" onClick={toggleTour}>
-          {tourRunning ? "Pause" : "Play scroll"}
-        </button>
-      </div>
-
-      <header className="lp-header" ref={headerRef}>
-        <a href="#act-hero" className="lp-brand-link" aria-label="Contexta Home">
-          <ContextaEmblem size="md" />
-          <span>Contexta</span>
-        </a>
-
-        <nav className="lp-waypoint-nav" aria-label="Page sections">
-          {waypoints.map((wp) => (
-            <a
-              key={wp.id}
-              href={`#${wp.id}`}
-              className={`lp-waypoint-link${activeWaypoint === wp.id ? " active" : ""}`}
-            >
-              {wp.label}
+      {/* 2. Sticky Navbar (LibreChat step_6_shot_1) */}
+      <header className="lp-header">
+        <div className="lp-container lp-header-inner">
+          <div className="lp-header-left">
+            <a href="#top" className="lp-brand-link" aria-label="Contexta Home">
+              <ContextaEmblem size="md" />
+              <span>Contexta</span>
             </a>
-          ))}
-        </nav>
 
-        <div className="lp-header-actions">
-          {signedInEmail ? (
-            <Link href="/dashboard" className="lp-text-btn">
-              Open workspace &rarr;
-            </Link>
-          ) : (
-            <button type="button" className="lp-text-btn" onClick={() => openAuthModal("signin")}>
+            <nav className="lp-nav-links" aria-label="Primary navigation">
+              <a href="#capabilities" className="lp-nav-link">
+                Features
+              </a>
+              <a href="#providers" className="lp-nav-link">
+                Models
+              </a>
+              <a href="#sources" className="lp-nav-link">
+                Sources
+              </a>
+              <Link href="/demo" className="lp-nav-link">
+                Demo
+              </Link>
+            </nav>
+          </div>
+
+          <div className="lp-header-right">
+            <button
+              type="button"
+              className="lp-search-pill"
+              onClick={jumpToWorkspace}
+              aria-label="Search workspace"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Search className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Search</span>
+              </span>
+              <span className="lp-kbd-group">
+                <span className="lp-kbd">Ctrl</span>
+                <span className="lp-kbd">K</span>
+              </span>
+            </button>
+
+            <ThemeToggle className="w-9 h-9 rounded-full border border-[var(--lp-hairline)] bg-[var(--lp-elevated)] text-[var(--lp-ink-muted)] hover:text-[var(--lp-ink)] hover:border-[var(--lp-border-hover)]" />
+
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Contexta on GitHub"
+              title="GitHub"
+              className="lp-icon-pill"
+            >
+              <GitHubMark className="w-[18px] h-[18px]" />
+            </a>
+
+            <button
+              type="button"
+              className="lp-text-btn"
+              onClick={() => openAuthModal("signin")}
+            >
               Sign in
             </button>
-          )}
-          <ThemeToggle className="w-[34px] h-[34px] rounded border-[var(--lp-edge)] bg-[var(--lp-panel)] text-[var(--lp-ink-sec)] hover:text-[var(--lp-doc-bright)] hover:border-[var(--lp-doc)]" />
+          </div>
         </div>
       </header>
 
-      <main id="main-content" tabIndex={-1} className="lp-main">
-        {/* ACT 1: MINIMAL 3D HERO -> RISING LIVE WORKSPACE */}
-        <section className="lp-act-hero" id="act-hero" ref={heroSecRef}>
-          <div className="lp-hero-sticky">
-            <div className="lp-hero-copy" ref={heroCopyRef}>
-              <div className="lp-kicker">Full-Context Answers</div>
-              <h1 className="lp-h1">AI that understands your context</h1>
-              <p className="lp-lead">
-                Upload your documents. Ask anything. Get answers from them, and know when they come
-                from the web.
+      <main id="main-content" tabIndex={-1}>
+        {/* 3. Hero + Peeking LibreChat Desktop Mockup (step_6_shot_1 + step_24_shot_1) */}
+        <section id="top" className="lp-hero">
+          <div className="lp-container">
+            <div className="lp-hero-stack">
+              <a href="#capabilities" className="lp-eyebrow-pill">
+                <Sparkles className="w-3.5 h-3.5 text-[var(--lp-doc-bright)]" aria-hidden="true" />
+                <span>Full-Context AI</span>
+                <span className="lp-eyebrow-sep" aria-hidden="true" />
+                <span className="lp-eyebrow-strong">Free Plan</span>
+                <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+              </a>
+
+              <h1 className="lp-h1">
+                <span>The Open-Context</span>
+                <span className="lp-h1-sub">AI Workspace</span>
+              </h1>
+
+              <p className="lp-hero-lead">
+                Contexta brings together your uploaded documents and leading AI models in one
+                unified, source-grounded interface
               </p>
-              <div className="lp-btn-row">
-                <button type="button" className="lp-btn-primary" onClick={scrollToWorkspace}>
-                  <span>Try the demo</span>
-                  <span aria-hidden="true">&rarr;</span>
+
+              <div className="lp-cta-row">
+                <button
+                  type="button"
+                  className="lp-pill-primary"
+                  onClick={() => {
+                    if (signedInEmail) {
+                      router.push("/dashboard");
+                    } else {
+                      openAuthModal("signup");
+                    }
+                  }}
+                >
+                  <span>Get Started</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
-                {signedInEmail ? (
-                  <Link href="/dashboard" className="lp-btn-secondary">
-                    Go to workspace
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    className="lp-btn-secondary"
-                    onClick={() => openAuthModal("signup")}
-                  >
-                    Sign up
-                  </button>
-                )}
+
+                <button
+                  type="button"
+                  className="lp-pill-secondary"
+                  onClick={() => openAuthModal("signin")}
+                >
+                  <span>Login</span>
+                  <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                </button>
               </div>
             </div>
 
-            <div className="lp-workspace-stage">
+            <div id="workspace" ref={workspaceSectionRef} className="lp-showcase-wrap">
               <LiveWorkspaceWindow
-                ref={productWindowRef}
                 onFocusChatRef={(fn) => {
                   focusChatFnRef.current = fn;
                 }}
@@ -494,209 +342,580 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* ACT 2: PINNED CODE SCRUB */}
-        <section className="lp-act-ingest" id="act-ingest" ref={ingestSecRef}>
-          <div className="lp-ingest-sticky">
-            <div className="lp-container">
-              <div className="lp-split-grid">
-                <div className="lp-code-surface" ref={codeSurfaceRef}>
-                  <div className="lp-code-topbar">
-                    <span>contexta.session.ts</span>
-                    <span style={{ color: "var(--lp-doc-bright)" }}>WHOLE_DOCUMENT</span>
-                  </div>
-                  <pre className="lp-code-body">
-                    {CODE_LINES.map((line, idx) => (
-                      <span
-                        key={idx}
-                        ref={(el) => {
-                          codeLineElsRef.current[idx] = el;
-                        }}
-                        className={`lp-code-line${idx === 0 ? " lit" : ""}`}
-                      >
-                        {line}
-                      </span>
-                    ))}
-                  </pre>
-                </div>
-
-                <div className="lp-panel-card" ref={ingestPanelRef}>
-                  <div className="lp-kicker">Complete Reading</div>
-                  <h2 className="lp-h2">We read the whole document</h2>
-                  <p className="lp-lead">
-                    Add a PDF, DOCX or TXT file to a chat. Ask in your own words while Contexta
-                    keeps every page, table, and clause in view together.
-                  </p>
-
-                  <div className="lp-meter-wrap">
-                    <div className="lp-meter-head">
-                      <span>ACTIVE CONTEXT WINDOW</span>
-                      <span ref={ingestPercentRef}>0% indexed</span>
-                    </div>
-                    <div className="lp-meter-bar">
-                      <div className="lp-meter-fill" ref={ingestFillRef} />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ACT 3: PINNED SOURCE SEPARATION */}
-        <section className="lp-act-sources" id="act-sources" ref={sourcesSecRef}>
-          <div className="lp-sources-sticky">
-            <div className="lp-container">
-              <div className="lp-sources-inner">
-                <div className="lp-sources-top">
-                  <div>
-                    <div className="lp-kicker">Source Separation</div>
-                    <h2 className="lp-h2">
-                      Know what is in your files, and when the web answers
-                    </h2>
-                  </div>
-
-                  <div className="lp-lens-controls" role="group" aria-label="Web search gate">
-                    <button
-                      type="button"
-                      className={`lp-switch-btn${!webModeActive ? " active-doc" : ""}`}
-                      onClick={handleSetDocOnly}
-                    >
-                      false (Docs only)
-                    </button>
-                    <button
-                      type="button"
-                      className={`lp-switch-btn${webModeActive ? " active-web" : ""}`}
-                      onClick={handleSetDocWeb}
-                    >
-                      true (Docs + Web)
-                    </button>
-                  </div>
-                </div>
-
-                <div className="lp-sources-grid">
-                  <article className="lp-source-card doc-plane" ref={sourceDocCardRef}>
-                    <span className="lp-plane-badge doc">origin: document</span>
-                    <p className="lp-answer-text">
-                      Section 8.2 states that either party may opt out of automatic annual renewal by
-                      sending written notice at least 45 days before the term ends.
-                      <span className="lp-cite-pill lp-cite-doc">Vendor_MSA.docx &middot; §8.2</span>
-                    </p>
-                  </article>
-
-                  <article
-                    className={`lp-source-card web-plane${webModeActive ? "" : " web-off"}`}
-                    ref={sourceWebCardRef}
-                  >
-                    <span className="lp-plane-badge web">
-                      {webModeActive ? "origin: web (requested)" : "origin: web (paused)"}
-                    </span>
-                    <p className="lp-answer-text">
-                      {webModeActive ? (
-                        <>
-                          B2B software agreements commonly use 30 to 60 day notice windows; 45 days
-                          sits in the standard middle range.
-                          <span className="lp-cite-pill lp-cite-web">Web</span>
-                        </>
-                      ) : (
-                        <>
-                          Contexta searches the web only when you ask. Toggle{" "}
-                          <strong>true (Docs + Web)</strong> above or scroll past halfway to
-                          illuminate the cyan web vector.
-                        </>
-                      )}
-                    </p>
-                  </article>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ACT 4: PRIVACY & OWNERSHIP */}
-        <section className="lp-act-privacy" id="act-privacy" ref={privacySecRef}>
+        {/* 4. Format Trust Strip (step_6_shot_3) */}
+        <section className="lp-trust-strip" aria-label="Supported formats">
           <div className="lp-container">
-            <div className="lp-split-grid">
-              <div>
-                <div className="lp-kicker">Your Data, Your Rules</div>
-                <h2 className="lp-h2">Private by default, deletable at any time</h2>
-                <p className="lp-lead">
-                  Your documents are only used to answer your questions. Nothing is held hostage,
-                  and you can delete your account and data whenever you choose.
-                </p>
-              </div>
-
-              <div className="lp-vault-card">
-                <div className="lp-vault-row">
-                  <div>
-                    <div className="lp-vault-label">document_scope</div>
-                    <div className="lp-vault-sub">Used solely to answer your questions</div>
-                  </div>
-                  <span className={`lp-status-tag${purgedPreview ? " purged" : ""}`}>
-                    {purgedPreview ? "0_files_stored" : "isolated"}
-                  </span>
-                </div>
-
-                <div className="lp-vault-row">
-                  <div>
-                    <div className="lp-vault-label">external_web_lookup</div>
-                    <div className="lp-vault-sub">Off until you explicitly ask</div>
-                  </div>
-                  <span className="lp-status-tag">opt_in</span>
-                </div>
-
-                <div className="lp-vault-row">
-                  <div>
-                    <div className="lp-vault-label">account_deletion</div>
-                    <div className="lp-vault-sub">Immediate removal at any time</div>
-                  </div>
-                  <span className={`lp-status-tag${purgedPreview ? " purged" : ""}`}>
-                    {purgedPreview ? "wiped" : "ready"}
-                  </span>
-                </div>
-
-                <button type="button" className="lp-purge-btn" onClick={handleTogglePurge}>
-                  {purgedPreview ? "Restore preview state" : "Preview instant data deletion"}
-                </button>
-              </div>
-            </div>
+            <p className="lp-trust-label">BUILT FOR REAL DOCUMENTS EVERYWHERE</p>
           </div>
-        </section>
-
-        {/* ACT 5: CLOSE */}
-        <section className="lp-act-close" id="act-close">
-          <div className="lp-container">
-            <div className="lp-kicker">Free Plan, No Card</div>
-            <h2 className="lp-h2">Bring a document and ask your first question</h2>
-            <p className="lp-lead">
-              Jump straight into the live workspace above, or create a free account in seconds.
-            </p>
-            <div className="lp-btn-row">
-              <button type="button" className="lp-btn-primary" onClick={scrollToWorkspace}>
-                <span>Try the demo</span>
-                <span aria-hidden="true">&rarr;</span>
-              </button>
-              {signedInEmail ? (
-                <Link href="/dashboard" className="lp-btn-secondary">
-                  Open workspace
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  className="lp-btn-secondary"
-                  onClick={() => openAuthModal("signup")}
+          <div className="lp-trust-marquee">
+            <div className="lp-trust-track">
+              {[...TRUST_ITEMS, ...TRUST_ITEMS].map((item, idx) => (
+                <figure
+                  key={`${item}-${idx}`}
+                  className="lp-trust-figure"
+                  aria-hidden={idx >= TRUST_ITEMS.length}
                 >
-                  Sign up
-                </button>
-              )}
+                  <span>{item}</span>
+                </figure>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 5. Capabilities Section ("Everything you need") */}
+        <section id="capabilities" className="lp-section">
+          <div className="lp-container">
+            <div className="lp-intro-split">
+              <h2 className="lp-h2">Everything you need</h2>
+              <p className="lp-lead">
+                From everyday questions to complex document review, all in one workspace.
+              </p>
             </div>
 
-            <footer className="lp-footer">
-              Free plan, no card. Your documents are only used to answer your questions, and you can
-              delete your account and data at any time.
-            </footer>
+            {/* Pillar 01: Whole-Doc Reader (LibreChat Agents Card Style — step_19_shot_1) */}
+            <div className="lp-pillar-split">
+              <div>
+                <span className="lp-pillar-num">01</span>
+                <h3 className="lp-h3">Readers</h3>
+                <p className="lp-lead">
+                  Read whole PDFs, DOCX files, and notes together with automatic scanned-page vision,
+                  OCR fallback, and explicit web search gates.
+                </p>
+                <Link href="/demo" className="lp-inline-link">
+                  <span>Learn more</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className="lp-agent-card">
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-xl border border-[var(--lp-hairline)] bg-[var(--lp-ground)] grid place-items-center shrink-0">
+                    <ContextaEmblem size="md" />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="lp-agent-row font-medium">Document Analyst</div>
+                    <div className="lp-agent-row text-[var(--lp-ink-muted)]">
+                      Clear answers. Grounded sources. Useful citations.
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--lp-ink-muted)] mb-1">
+                      MODEL <span className="text-red-400">*</span>
+                    </div>
+                    <div className="lp-agent-row flex items-center gap-2 font-mono text-xs">
+                      <Cpu className="w-3.5 h-3.5 opacity-75" aria-hidden="true" />
+                      <span className="truncate">gemini-2.5-flash</span>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--lp-ink-muted)] mb-1">
+                      SCOPE <span className="text-red-400">*</span>
+                    </div>
+                    <div className="lp-agent-row flex items-center justify-between font-mono text-xs">
+                      <span>whole_doc</span>
+                      <ChevronDown className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--lp-ink-muted)]">
+                      INSTRUCTIONS
+                    </span>
+                    <div className="inline-flex rounded-md border border-[var(--lp-hairline)] bg-[var(--lp-ground)] p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setInstructionTab("inline")}
+                        className={`px-2 py-0.5 rounded ${
+                          instructionTab === "inline"
+                            ? "bg-[var(--lp-elevated-2)] text-[var(--lp-ink)]"
+                            : "text-[var(--lp-ink-muted)]"
+                        }`}
+                      >
+                        Inline
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInstructionTab("prompt")}
+                        className={`px-2 py-0.5 rounded ${
+                          instructionTab === "prompt"
+                            ? "bg-[var(--lp-elevated-2)] text-[var(--lp-ink)]"
+                            : "text-[var(--lp-ink-muted)]"
+                        }`}
+                      >
+                        Prompt
+                      </button>
+                    </div>
+                  </div>
+                  <div className="lp-agent-row text-xs leading-relaxed text-[var(--lp-ink-sec)]">
+                    {instructionTab === "inline"
+                      ? "Read every uploaded document in full. Start replies with ANSWERED, PARTIAL, or NOT_IN_DOC and never mix document facts with web results."
+                      : "Prompt mode: Only trigger external search when the user clicks Search the web. Keep citations concise unless page numbers are requested."}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--lp-ink-muted)]">
+                      TOOLS <span className="ml-1 opacity-75">2</span>
+                    </span>
+                    <span className="text-[11px] text-[var(--lp-ink-muted)] inline-flex items-center gap-1">
+                      <Plus className="w-3 h-3" aria-hidden="true" />
+                      Active
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="lp-agent-row flex items-center gap-2.5">
+                      <span className="w-6 h-6 rounded-md bg-[var(--lp-doc-dim)] text-[var(--lp-doc-bright)] grid place-items-center">
+                        <FileSearch className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+                      <span className="font-medium text-xs">Full-Context File Search</span>
+                    </div>
+                    <div className="lp-agent-row flex items-center gap-2.5">
+                      <span className="w-6 h-6 rounded-md bg-[var(--lp-web-dim)] text-[var(--lp-web)] grid place-items-center">
+                        <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+                      <span className="font-medium text-xs">Web Search (Opt-In Only)</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-1 flex items-center justify-between text-xs text-[var(--lp-ink-muted)]">
+                  <span>Vision + Tesseract OCR fallback ready</span>
+                  <span className="font-mono text-[11px]">v1.0</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Pillar 02: Models (Centered + Dual Marquee — step_6_shot_5) */}
+            <div id="providers" className="lp-pillar-center">
+              <div className="lp-pillar-center-copy">
+                <span className="lp-pillar-num">02</span>
+                <h3 className="lp-h3">Models</h3>
+                <p className="lp-lead">
+                  Bring leading AI providers and local models together in one workspace.
+                </p>
+                <Link
+                  href={signedInEmail ? "/settings" : "/signup"}
+                  className="lp-inline-link justify-center"
+                >
+                  <span>Learn more</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <ProviderMarquee />
+            </div>
+
+            {/* Pillar 03: Verified Sources / Artifacts Preview (step_6_shot_7) */}
+            <div id="sources" className="lp-pillar-split">
+              <div>
+                <span className="lp-pillar-num">03</span>
+                <h3 className="lp-h3">Verified Sources</h3>
+                <p className="lp-lead">
+                  Turn uploaded documents into grounded answers, clear page citations, and
+                  explicitly separated web cards when you ask for live context.
+                </p>
+                <a
+                  href="#workspace"
+                  className="lp-inline-link"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    jumpToWorkspace();
+                  }}
+                >
+                  <span>Learn more</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              </div>
+
+              <div className="lp-artifact-frame">
+                <div className="lp-artifact-topbar">
+                  <div className="lp-artifact-tabs">
+                    <button
+                      type="button"
+                      onClick={() => setArtifactTab("code")}
+                      className={`lp-artifact-tab inline-flex items-center gap-1.5 ${
+                        artifactTab === "code" ? "active" : ""
+                      }`}
+                    >
+                      <Code2 className="w-3 h-3" aria-hidden="true" />
+                      <span>JSON</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setArtifactTab("preview")}
+                      className={`lp-artifact-tab inline-flex items-center gap-1.5 ${
+                        artifactTab === "preview" ? "active" : ""
+                      }`}
+                    >
+                      <Play className="w-3 h-3" aria-hidden="true" />
+                      <span>Preview</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2 text-xs text-[var(--lp-ink-muted)]">
+                    <button
+                      type="button"
+                      onClick={() => setWebModeActive((v) => !v)}
+                      className="rounded-md border border-[var(--lp-hairline)] px-2 py-0.5 text-[11px] hover:border-[var(--lp-border-hover)] text-[var(--lp-ink)]"
+                    >
+                      {webModeActive ? "Docs + Web" : "Docs Only"}
+                    </button>
+                    <RotateCcw
+                      className="w-3.5 h-3.5 opacity-60 cursor-pointer"
+                      aria-hidden="true"
+                      onClick={() => setWebModeActive(false)}
+                    />
+                  </div>
+                </div>
+
+                {artifactTab === "preview" ? (
+                  <div className="p-5 space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--lp-ink-muted)]">
+                          WORKSPACE / VENDOR_MSA.DOCX
+                        </div>
+                        <div className="text-base font-medium mt-0.5">Source grounding</div>
+                        <div className="text-xs text-[var(--lp-ink-muted)]">
+                          A clear split between file facts and live web answers.
+                        </div>
+                      </div>
+                      <span
+                        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium shrink-0"
+                        style={{
+                          background: webModeActive ? "var(--lp-web-dim)" : "var(--lp-emerald-dim)",
+                          color: webModeActive ? "var(--lp-web)" : "var(--lp-emerald)",
+                        }}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
+                        {webModeActive ? "Docs + Web" : "Docs grounded"}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div className="rounded-xl border border-[var(--lp-hairline)] bg-[var(--lp-ground)] p-3">
+                        <div className="text-[11px] text-[var(--lp-ink-muted)]">Pages read</div>
+                        <div className="text-xl font-semibold mt-1">
+                          12 <span className="text-xs font-normal opacity-60">/ 12</span>
+                        </div>
+                        <div className="text-[11px] text-[var(--lp-ink-muted)] mt-1">
+                          100% context
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-[var(--lp-hairline)] bg-[var(--lp-ground)] p-3">
+                        <div className="text-[11px] text-[var(--lp-ink-muted)]">Reply status</div>
+                        <div className="text-sm font-mono font-semibold mt-2 text-[var(--lp-emerald)]">
+                          ANSWERED
+                        </div>
+                        <div className="h-1 rounded-full bg-[var(--lp-elevated-2)] mt-2 overflow-hidden">
+                          <div className="h-full w-4/5 bg-[var(--lp-emerald)]" />
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-[var(--lp-hairline)] bg-[var(--lp-ground)] p-3">
+                        <div className="text-[11px] text-[var(--lp-ink-muted)]">Web lookup</div>
+                        <div className="text-sm font-semibold mt-2">
+                          {webModeActive ? "Requested" : "Paused"}
+                        </div>
+                        <div className="text-[11px] text-[var(--lp-ink-muted)] mt-1">
+                          {webModeActive ? "Cyan card on" : "Click to allow"}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[var(--lp-hairline)] bg-[var(--lp-ground)] p-3.5">
+                      <div className="flex items-center justify-between mb-3">
+                        <div>
+                          <div className="text-xs font-medium">Citation confidence by page</div>
+                          <div className="text-[11px] text-[var(--lp-ink-muted)]">
+                            Toggle Docs Only / Docs + Web above to inspect separation
+                          </div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-6 gap-2 items-end h-24 pt-2">
+                        {BAR_HEIGHTS.map((h, i) => (
+                          <div key={BAR_LABELS[i]} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                            <div
+                              className="w-full rounded-t-md transition-all duration-300"
+                              style={{
+                                height: `${h}%`,
+                                background:
+                                  i === 5 && webModeActive
+                                    ? "var(--lp-web)"
+                                    : "var(--lp-emerald)",
+                                opacity: 0.35 + i * 0.12,
+                              }}
+                            />
+                            <span className="text-[10px] text-[var(--lp-ink-muted)]">
+                              {BAR_LABELS[i]}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <pre className="p-5 font-mono text-xs leading-relaxed text-[var(--lp-ink-sec)] overflow-x-auto">
+                    {JSON.stringify(
+                      {
+                        status: "ANSWERED",
+                        document: "Vendor_MSA.docx",
+                        section: "§8.2 Term & Renewal",
+                        answer:
+                          "Written opt-out notice must be sent at least 45 days prior to annual renewal.",
+                        webSearchRequested: webModeActive,
+                      },
+                      null,
+                      2,
+                    )}
+                  </pre>
+                )}
+              </div>
+            </div>
+
+            {/* 3x3 Capability Grid (LibreChat step_6_shot_8) */}
+            <h3 className="sr-only">Core capabilities</h3>
+            <div className="lp-bento-grid">
+              {CAPABILITY_CARDS.map((card) => {
+                const Icon = card.icon;
+                return (
+                  <Link key={card.title} href={card.href} className="lp-bento-card">
+                    <div className="lp-bento-top">
+                      <Icon className="w-4 h-4" aria-hidden="true" />
+                      <ArrowUpRight className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <h4 className="lp-bento-title">{card.title}</h4>
+                      <p className="lp-bento-desc">{card.desc}</p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* 6. Community / Architecture Stats Section (LibreChat final_step_24) */}
+        <section id="privacy" className="lp-section">
+          <div className="lp-container">
+            <div className="lp-intro-split">
+              <h2 className="lp-h2">
+                Private by design,
+                <br />
+                built for context
+              </h2>
+              <div>
+                <p className="lp-lead mb-5">
+                  Your documents are only used to answer your questions, with instant file and
+                  account deletion whenever you choose.
+                </p>
+                <div className="flex flex-wrap gap-6">
+                  <Link href="/privacy" className="lp-inline-link mt-0">
+                    <Lock className="w-4 h-4" aria-hidden="true" />
+                    <span>Privacy</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                  <Link href="/demo" className="lp-inline-link mt-0">
+                    <Sparkles className="w-4 h-4" aria-hidden="true" />
+                    <span>Live Demo</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            <div className="lp-stats-row">
+              <div>
+                <div className="lp-stat-num">100%</div>
+                <div className="lp-stat-label">Whole document in context</div>
+              </div>
+              <div>
+                <div className="lp-stat-num">0</div>
+                <div className="lp-stat-label">Unrequested web lookups</div>
+              </div>
+              <div>
+                <div className="lp-stat-num">3</div>
+                <div className="lp-stat-label">Clear source verification states</div>
+              </div>
+            </div>
           </div>
         </section>
       </main>
+
+      {/* 7. Multi-Band Footer + Giant Wordmark (step_6_shot_9 + step_6_shot_10) */}
+      <footer className="lp-footer">
+        <div className="lp-container">
+          <div className="lp-footer-cta">
+            <h2 className="lp-h2">
+              Start building
+              <br />
+              with Contexta
+            </h2>
+
+            <div className="lp-footer-cta-right">
+              <p className="lp-lead text-sm">
+                Get up and running in seconds with your free document workspace
+              </p>
+              <button
+                type="button"
+                className="lp-footer-btn"
+                onClick={() => {
+                  if (signedInEmail) {
+                    router.push("/dashboard");
+                  } else {
+                    openAuthModal("signup");
+                  }
+                }}
+              >
+                <span>Quickstart Guide</span>
+                <span className="lp-footer-btn-badge" aria-hidden="true">
+                  <ArrowUpRight className="w-4 h-4" />
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="lp-footer-cols">
+            <div>
+              <div className="lp-footer-col-title">About</div>
+              <ul className="lp-footer-list">
+                <li>
+                  <a href="#top" className="lp-footer-link">
+                    About
+                  </a>
+                </li>
+                <li>
+                  <a href="#capabilities" className="lp-footer-link">
+                    Features
+                  </a>
+                </li>
+                <li>
+                  <a href="#privacy" className="lp-footer-link">
+                    Architecture
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <div className="lp-footer-col-title">Resources</div>
+              <ul className="lp-footer-list">
+                <li>
+                  <Link href="/demo" className="lp-footer-link">
+                    Live Demo
+                  </Link>
+                </li>
+                <li>
+                  <a href="#providers" className="lp-footer-link">
+                    Supported Models
+                  </a>
+                </li>
+                <li>
+                  <a href="#sources" className="lp-footer-link">
+                    Web Grounding
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <div className="lp-footer-col-title">Workspace</div>
+              <ul className="lp-footer-list">
+                <li>
+                  <Link href="/signup" className="lp-footer-link">
+                    Get Started
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/login" className="lp-footer-link">
+                    Sign In
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/dashboard" className="lp-footer-link">
+                    Dashboard
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <div className="lp-footer-col-title">Security</div>
+              <ul className="lp-footer-list">
+                <li>
+                  <Link href="/settings" className="lp-footer-link">
+                    Encrypted BYOK
+                  </Link>
+                </li>
+                <li>
+                  <a href="#privacy" className="lp-footer-link">
+                    Instant Deletion
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <div className="lp-footer-col-title">Account</div>
+              <ul className="lp-footer-list">
+                <li>
+                  <Link href="/verify" className="lp-footer-link">
+                    Verify Email
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/forgot-password" className="lp-footer-link">
+                    Reset Password
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <div className="lp-footer-col-title">Legal</div>
+              <ul className="lp-footer-list">
+                <li>
+                  <Link href="/terms" className="lp-footer-link">
+                    Terms of Service
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/privacy" className="lp-footer-link">
+                    Privacy policy
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="lp-wordmark-wrap" aria-hidden="true">
+            <div className="lp-wordmark">Contexta</div>
+          </div>
+
+          <div className="lp-footer-bottom">
+            <span>&copy; {new Date().getFullYear()} Contexta</span>
+            <div className="flex items-center gap-4 text-[var(--lp-ink-muted)]">
+              <a
+                href={GITHUB_REPO_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Contexta GitHub repository"
+                title="GitHub"
+                className="lp-footer-link"
+              >
+                <GitHubMark className="w-4 h-4" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </footer>
 
       <LandingAuthModal
         open={authOpen}
