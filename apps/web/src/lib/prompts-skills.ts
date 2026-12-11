@@ -179,13 +179,22 @@ export function normalizeSlashCommand(raw: string, fallbackName: string): string
   return `/${slug || "prompt"}`;
 }
 
+function dedupeById<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
+
 export function readStoredPrompts(): SavedPrompt[] {
   if (typeof window === "undefined") return DEFAULT_PROMPTS;
   try {
     const raw = localStorage.getItem(PROMPTS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed as SavedPrompt[];
+      if (Array.isArray(parsed)) return dedupeById(parsed as SavedPrompt[]);
     }
   } catch {
     // ignore storage errors
@@ -196,7 +205,8 @@ export function readStoredPrompts(): SavedPrompt[] {
 export function writeStoredPrompts(prompts: SavedPrompt[]): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(PROMPTS_STORAGE_KEY, JSON.stringify(prompts));
+    const clean = dedupeById(prompts);
+    localStorage.setItem(PROMPTS_STORAGE_KEY, JSON.stringify(clean));
     window.dispatchEvent(new CustomEvent(PROMPTS_CHANGED_EVENT));
   } catch {
     // ignore storage errors
@@ -209,7 +219,7 @@ export function readStoredSkills(): SavedSkill[] {
     const raw = localStorage.getItem(SKILLS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed as SavedSkill[];
+      if (Array.isArray(parsed)) return dedupeById(parsed as SavedSkill[]);
     }
   } catch {
     // ignore storage errors
@@ -220,7 +230,8 @@ export function readStoredSkills(): SavedSkill[] {
 export function writeStoredSkills(skills: SavedSkill[]): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(SKILLS_STORAGE_KEY, JSON.stringify(skills));
+    const clean = dedupeById(skills);
+    localStorage.setItem(SKILLS_STORAGE_KEY, JSON.stringify(clean));
     window.dispatchEvent(new CustomEvent(SKILLS_CHANGED_EVENT));
   } catch {
     // ignore storage errors
@@ -253,11 +264,10 @@ export function useSavedPrompts() {
 
   const setPrompts = React.useCallback(
     (updater: SavedPrompt[] | ((prev: SavedPrompt[]) => SavedPrompt[])) => {
-      setPromptsState((prev) => {
-        const next = typeof updater === "function" ? updater(prev) : updater;
-        writeStoredPrompts(next);
-        return next;
-      });
+      const current = readStoredPrompts();
+      const next = dedupeById(typeof updater === "function" ? updater(current) : updater);
+      setPromptsState(next);
+      writeStoredPrompts(next);
     },
     [],
   );
@@ -280,11 +290,10 @@ export function useSavedSkills() {
 
   const setSkills = React.useCallback(
     (updater: SavedSkill[] | ((prev: SavedSkill[]) => SavedSkill[])) => {
-      setSkillsState((prev) => {
-        const next = typeof updater === "function" ? updater(prev) : updater;
-        writeStoredSkills(next);
-        return next;
-      });
+      const current = readStoredSkills();
+      const next = dedupeById(typeof updater === "function" ? updater(current) : updater);
+      setSkillsState(next);
+      writeStoredSkills(next);
     },
     [],
   );
