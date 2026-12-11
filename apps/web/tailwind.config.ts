@@ -86,7 +86,7 @@ export default {
         menu: "var(--shadow-menu)",
       },
       maxWidth: {
-        message: "720px",
+        message: "var(--message-max-width, 720px)",
       },
       keyframes: {
         "fade-in": {

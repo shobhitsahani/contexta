@@ -11,17 +11,18 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #0b0b0f;
-  --surface: #121218;
-  --surface-2: #1a1a22;
-  --border: #26262f;
-  --text: #ececf1;
-  --text-muted: #9a9aa8;
+  --bg: #212121;
+  --sidebar: #171717;
+  --surface: #2f2f2f;
+  --surface-2: #3a3a3a;
+  --border: #3d3d3d;
+  --text: #ececec;
+  --text-muted: #9b9b9b;
   --accent: #8b5cf6;
   --accent-strong: #7c3aed;
   --accent-text: #a78bfa;
   --accent-soft: rgba(139, 92, 246, 0.14);
-  --user-bubble: #1c1a2b;
+  --user-bubble: #2f2f2f;
   --web-bg: rgba(245, 158, 11, 0.1);
   --web-border: rgba(245, 158, 11, 0.35);
   --web-label: #fcd34d;
@@ -34,9 +35,9 @@
   --danger-soft: rgba(239, 68, 68, 0.12);
   --warning: #f59e0b;
   --warning-soft: rgba(245, 158, 11, 0.12);
-  --code-bg: #16161d;
-  --code-fg: #ececf1;
-  --code-border: #2a2a34;
+  --code-bg: #171717;
+  --code-fg: #ececec;
+  --code-border: #333333;
   --overlay: rgba(0, 0, 0, 0.62);
   --shadow-dialog: none;
   --shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -54,21 +55,21 @@
   --shadow-soft: none;
 
   /* shadcn/ui compatible HSL channels */
-  --background: 240 18% 5%;
-  --foreground: 240 20% 94%;
-  --card: 240 15% 8%;
-  --card-foreground: 240 20% 94%;
-  --popover: 240 15% 8%;
-  --popover-foreground: 240 20% 94%;
+  --background: 0 0% 13%;
+  --foreground: 0 0% 93%;
+  --card: 0 0% 18%;
+  --card-foreground: 0 0% 93%;
+  --popover: 0 0% 18%;
+  --popover-foreground: 0 0% 93%;
   --primary: 262 83% 58%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 240 12% 12%;
-  --secondary-foreground: 240 20% 94%;
-  --muted: 240 12% 12%;
-  --muted-foreground: 240 8% 64%;
+  --secondary: 0 0% 23%;
+  --secondary-foreground: 0 0% 93%;
+  --muted: 0 0% 23%;
+  --muted-foreground: 0 0% 61%;
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
-  --input: 240 12% 16%;
+  --input: 0 0% 24%;
   --ring: 262 83% 72%;
   --radius: 12px;
 }
@@ -77,6 +78,7 @@
   color-scheme: light;
 
   --bg: #ffffff;
+  --sidebar: #f7f7f9;
   --surface: #f7f7f9;
   --surface-2: #efeff4;
   --border: #e4e4eb;

@@ -4,6 +4,15 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/app-context";
 
+export type SettingsTab =
+  | "general"
+  | "chat"
+  | "speech"
+  | "data"
+  | "memories"
+  | "account"
+  | "about";
+
 interface UiContextValue {
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (value: boolean) => void;
@@ -16,6 +25,11 @@ interface UiContextValue {
   setApiKeyOpen: (value: boolean) => void;
   outOfQuestionsOpen: boolean;
   setOutOfQuestionsOpen: (value: boolean) => void;
+  settingsOpen: boolean;
+  setSettingsOpen: (value: boolean) => void;
+  settingsTab: SettingsTab;
+  setSettingsTab: (tab: SettingsTab) => void;
+  openSettings: (tab?: SettingsTab) => void;
   newChat: () => void;
 }
 
@@ -40,6 +54,13 @@ export function UiProvider({ children }: { children: React.ReactNode }) {
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
   const [apiKeyOpen, setApiKeyOpen] = React.useState(false);
   const [outOfQuestionsOpen, setOutOfQuestionsOpen] = React.useState(false);
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [settingsTab, setSettingsTab] = React.useState<SettingsTab>("general");
+
+  const openSettings = React.useCallback((tab?: SettingsTab) => {
+    if (tab) setSettingsTab(tab);
+    setSettingsOpen(true);
+  }, []);
 
   const toggleSidebar = React.useCallback(() => {
     if (window.matchMedia("(min-width: 1024px)").matches) {
@@ -102,9 +123,25 @@ export function UiProvider({ children }: { children: React.ReactNode }) {
       setApiKeyOpen,
       outOfQuestionsOpen,
       setOutOfQuestionsOpen,
+      settingsOpen,
+      setSettingsOpen,
+      settingsTab,
+      setSettingsTab,
+      openSettings,
       newChat,
     }),
-    [sidebarCollapsed, toggleSidebar, mobileSidebarOpen, shortcutsOpen, apiKeyOpen, outOfQuestionsOpen, newChat],
+    [
+      sidebarCollapsed,
+      toggleSidebar,
+      mobileSidebarOpen,
+      shortcutsOpen,
+      apiKeyOpen,
+      outOfQuestionsOpen,
+      settingsOpen,
+      settingsTab,
+      openSettings,
+      newChat,
+    ],
   );
 
   return <UiContext.Provider value={value}>{children}</UiContext.Provider>;

@@ -7,6 +7,7 @@ import { OfflineBanner } from "@/components/banners";
 import { KeyboardShortcutsDialog } from "@/components/dialogs/keyboard-shortcuts-dialog";
 import { ApiKeyDialog } from "@/components/dialogs/api-key-dialog";
 import { OutOfQuestionsDialog } from "@/components/dialogs/out-of-questions-dialog";
+import { SettingsDialog } from "@/components/dialogs/settings-dialog";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -25,6 +26,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <KeyboardShortcutsDialog />
         <ApiKeyDialog />
         <OutOfQuestionsDialog />
+        <SettingsDialog />
       </UiProvider>
     </AppProvider>
   );
