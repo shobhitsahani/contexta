@@ -667,8 +667,8 @@ export function ModelSelector({
       const all = Array.from(
         new Set([
           ...(savedModel ? [savedModel] : []),
-          ...fetched,
           ...provider.models,
+          ...fetched,
           ...apiSuggestions,
         ]),
       );
