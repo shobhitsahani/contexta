@@ -9,18 +9,19 @@ import {
   type MessageSource,
   type WebSource,
 } from "@contexta/shared";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, FileUp, KeyRound, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import {
   accountApi,
   documentsApi,
   messagesApi,
+  settingsApi,
   usageApi,
   type MessageSendOptions,
 } from "@/lib/api";
 import { useApp } from "@/context/app-context";
 import { useUi } from "@/components/ui-context";
-import { ChatMessage } from "@/components/chat/chat-message";
+import { ChatMessage, KeyRequiredCard } from "@/components/chat/chat-message";
 import { Composer, type PendingFile } from "@/components/chat/composer";
 import { DropOverlay } from "@/components/chat/drop-overlay";
 import { MessageSkeleton } from "@/components/chat/skeletons";
@@ -111,6 +112,7 @@ export function Workspace() {
     createChat,
     createChatOnServer,
     renameChat,
+    togglePinChat,
     updateChatDocuments,
     addDocument,
     replaceDocument,
@@ -118,7 +120,7 @@ export function Workspace() {
     discardDocument,
     simulateIngestion,
   } = useApp();
-  const { setOutOfQuestionsOpen } = useUi();
+  const { setApiKeyOpen, setOutOfQuestionsOpen } = useUi();
 
   React.useEffect(() => {
     if (routeChatId) setCurrentChatId(routeChatId);
@@ -191,6 +193,8 @@ export function Workspace() {
   // Usage and quota ----------------------------------------------------
   const [usage, setUsage] = React.useState<UsageState | null>(null);
   const [serverBusy, setServerBusy] = React.useState(false);
+  const [activeModelLabel, setActiveModelLabel] = React.useState("gemini-2.5-flash");
+  const [providerLabel, setProviderLabel] = React.useState("Google");
 
   const refreshUsage = React.useCallback(() => {
     usageApi
@@ -205,6 +209,29 @@ export function Workspace() {
           serverStatus: res.serverStatus,
         });
         if (res.serverStatus === "busy") setServerBusy(true);
+        if (res.hasOwnKey) {
+          settingsApi
+            .getLlmKey()
+            .then((llm) => {
+              const first = llm.keys?.[0];
+              if (first?.model) setActiveModelLabel(first.model);
+              if (first?.provider) {
+                const map: Record<string, string> = {
+                  gemini: "Google",
+                  openai: "OpenAI",
+                  anthropic: "Anthropic",
+                  openai_compatible: "OpenAI-compatible",
+                };
+                setProviderLabel(map[first.provider] ?? first.provider);
+              }
+            })
+            .catch(() => {
+              // Keep default label if key list fails.
+            });
+        } else {
+          setActiveModelLabel("gemini-2.5-flash");
+          setProviderLabel("Google");
+        }
       })
       .catch(() => {
         // Offline: leave the last known quota in place.
@@ -541,6 +568,7 @@ export function Workspace() {
   );
   const [webSearchingId, setWebSearchingId] = React.useState<string | null>(null);
   const [failedIds, setFailedIds] = React.useState<Set<string>>(() => new Set());
+  const [keyRequiredIds, setKeyRequiredIds] = React.useState<Set<string>>(() => new Set());
   const abortRef = React.useRef<AbortController | null>(null);
 
   const patchMessage = React.useCallback(
@@ -578,6 +606,23 @@ export function Workspace() {
     });
   }, []);
 
+  const markKeyRequired = React.useCallback((id: string) => {
+    setKeyRequiredIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }, []);
+
+  const clearKeyRequired = React.useCallback((id: string) => {
+    setKeyRequiredIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+
   const simulateLocalStream = React.useCallback(
     async (chatId: string, assistantId: string, content: string, sources: MessageSource[]) => {
       const words = content.split(/(\s+)/);
@@ -606,6 +651,7 @@ export function Workspace() {
       abortRef.current = controller;
       setStreamingMessageId(assistantId);
       clearFailed(assistantId);
+      clearKeyRequired(assistantId);
 
       const opts: MessageSendOptions = {
         signal: controller.signal,
@@ -653,14 +699,13 @@ export function Workspace() {
           } else if (event.type === "error") {
             const text = messageForCode(event.code, event.message);
             if (isByokRequired(event.code)) {
-              setMessagesByChat((prev) => ({
-                ...prev,
-                [chatId]: (prev[chatId] ?? []).filter(
-                  (message) => !(message.id === assistantId && !message.content),
-                ),
-              }));
               if (event.code === "SERVER_BUSY_TRY_BYOK") setServerBusy(true);
-              setOutOfQuestionsOpen(true);
+              patchMessage(chatId, assistantId, (message) => ({
+                ...message,
+                content: `Add your own ${providerLabel} API key to send messages.`,
+              }));
+              markKeyRequired(assistantId);
+              refreshUsage();
             } else {
               patchMessage(chatId, assistantId, (message) => ({
                 ...message,
@@ -684,14 +729,13 @@ export function Workspace() {
           } | null;
 
           if (isByokRequired(appError?.code) || appError?.status === 402) {
-            setMessagesByChat((prev) => ({
-              ...prev,
-              [chatId]: (prev[chatId] ?? []).filter(
-                (message) => !(message.id === assistantId && !message.content),
-              ),
-            }));
             if (appError?.code === "SERVER_BUSY_TRY_BYOK") setServerBusy(true);
-            setOutOfQuestionsOpen(true);
+            patchMessage(chatId, assistantId, (message) => ({
+              ...message,
+              content: `Add your own ${providerLabel} API key to send messages.`,
+            }));
+            markKeyRequired(assistantId);
+            refreshUsage();
             finishStream();
             return;
           }
@@ -1147,6 +1191,9 @@ export function Workspace() {
         documentsCount={attachedDocs.length}
         documentsOpen={documentsPanelOpen}
         onToggleDocuments={() => setDocumentsPanelOpen((value) => !value)}
+        modelLabel={activeModelLabel}
+        isPinned={Boolean(activeChat?.pinned)}
+        onTogglePin={activeChat ? () => togglePinChat(activeChat.id) : undefined}
       />
 
       <ServerBusyBanner active={serverBusy} onAddKey={() => setOutOfQuestionsOpen(true)} />
@@ -1166,10 +1213,54 @@ export function Workspace() {
                 <MessageSkeleton />
               </div>
             ) : empty ? (
-              <div className="flex flex-1 items-center justify-center py-10">
-                <h1 className="max-w-[520px] text-center text-[24px] font-semibold tracking-tight text-[var(--text-muted)] sm:text-[28px]">
-                  AI that understands your context
-                </h1>
+              <div className="flex flex-1 flex-col items-center justify-center py-10">
+                {keyBlocked ? (
+                  <div className="w-full max-w-[440px]">
+                    <div className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold text-[var(--text)]">
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                      >
+                        <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      </span>
+                      <span>Contexta</span>
+                    </div>
+                    <KeyRequiredCard
+                      promptText={`Add your own ${providerLabel} API key to send messages.`}
+                      onAddKey={() => setApiKeyOpen(true)}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--accent-text)] shadow-sm">
+                      <Sparkles className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <h1 className="max-w-[520px] text-center text-[23px] font-semibold tracking-tight text-[var(--text)] sm:text-[26px]">
+                      AI that understands your context
+                    </h1>
+                    <p className="mt-1.5 text-center text-[13.5px] text-[var(--text-muted)]">
+                      Upload PDF, DOCX, or TXT files and ask questions grounded strictly in your documents.
+                    </p>
+                    <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={openUploadPicker}
+                        className="ring-focus inline-flex h-9 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--text)] transition-colors duration-150 hover:border-[var(--accent)]/50 hover:bg-[var(--surface-2)]"
+                      >
+                        <FileUp className="h-3.5 w-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+                        <span>Add documents</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setApiKeyOpen(true)}
+                        className="ring-focus inline-flex h-9 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>API key &amp; models</span>
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <div className="space-y-7">
@@ -1185,6 +1276,8 @@ export function Workspace() {
                         : webParents.has(message.id)
                     }
                     failed={failedIds.has(message.id)}
+                    keyRequired={keyRequiredIds.has(message.id)}
+                    onAddKey={() => setApiKeyOpen(true)}
                     onSearchWeb={
                       isPersistedUuid(message.id)
                         ? (target) => void handleWebSearch(target)
@@ -1234,6 +1327,8 @@ export function Workspace() {
             blockedReason={blockedReason}
             hasReadyDocument={hasReadyDocument}
             canAttach={attachedDocs.length < documentsLimit && !keyBlocked}
+            modelLabel={hasOwnKey ? activeModelLabel : "Auto"}
+            onOpenModelSettings={() => setApiKeyOpen(true)}
           />
           <div className="mx-auto mt-2 w-full max-w-message px-4 sm:px-0">
             <QuotaChip
