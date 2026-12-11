@@ -28,6 +28,11 @@ import {
 } from "../../services/ingestion/summary.js";
 import { parseDocument, type ParsedDocument } from "../../services/ingestion/parse.js";
 import { getStorageService, type StorageService } from "../../services/storage.js";
+import {
+  getVectorStoreFromEnv,
+  resolveVectorNamespace,
+  type VectorStore,
+} from "../../services/vector/index.js";
 import type { JobQueue } from "../../queue/queue.js";
 import { PgQueue } from "../../queue/pgQueue.js";
 import type { LLMProvider } from "../../services/llm/index.js";
@@ -70,6 +75,7 @@ function handleUploadFile(req: Request, res: Response, next: NextFunction): void
 export interface DocumentsDeps {
   db?: any;
   storage?: StorageService;
+  vectorStore?: VectorStore | null;
   queue?: JobQueue;
   embedder?: Embedder;
   llm?: LLMProvider;
@@ -367,7 +373,13 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
         });
       }
 
-      // Remove from object storage
+      // Remove external vectors (if Pinecone enabled) + object storage
+      const vectorStore =
+        deps.vectorStore !== undefined ? deps.vectorStore : getVectorStoreFromEnv();
+      if (vectorStore) {
+        const ns = resolveVectorNamespace(doc.userId, doc.isDemo);
+        await vectorStore.deleteDocument(ns, docId).catch(() => undefined);
+      }
       await storage.delete(doc.storageKey);
 
       // Remove chunks and summaries

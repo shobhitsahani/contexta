@@ -29,6 +29,10 @@ import {
   getStorageService,
   type StorageService,
 } from '../../services/storage.js';
+import {
+  getVectorStoreFromEnv,
+  type VectorStore,
+} from '../../services/vector/index.js';
 
 const deleteAccountSchema = z.object({
   password: z.string().max(128).optional(),
@@ -40,17 +44,20 @@ export interface MeRouterDependencies {
   db: Db;
   emailSender?: EmailSender;
   storage?: StorageService;
+  vectorStore?: VectorStore | null;
 }
 
 /**
  * Account self-service. Deleting the `user` row cascades sessions, accounts,
- * documents, chunks, chats, messages, keys and usage. Stored files are removed
- * after the database commit; a failed file delete never blocks deletion.
+ * documents, chunks, chats, messages, keys and usage. Stored files and external
+ * vector namespaces are removed after the database commit; failed external
+ * deletes never block account deletion.
  */
 export function createMeRouter({
   db,
   emailSender,
   storage = getStorageService(),
+  vectorStore,
 }: MeRouterDependencies): Router {
   const router = Router();
 
@@ -309,6 +316,12 @@ export function createMeRouter({
 
       for (const file of files) {
         await storage.delete(file.storageKey).catch(() => undefined);
+      }
+
+      const activeVectorStore =
+        vectorStore !== undefined ? vectorStore : getVectorStoreFromEnv();
+      if (activeVectorStore) {
+        await activeVectorStore.deleteNamespace(user.id).catch(() => undefined);
       }
 
       if (emailSender) {
