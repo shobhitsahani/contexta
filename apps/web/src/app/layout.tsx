@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/lib/theme";
 import { AppToaster } from "@/components/app-toaster";
@@ -15,6 +15,20 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   variable: "--font-mono",
+  display: "swap",
+});
+
+const geistSans = Geist({
+  subsets: ["latin"],
+  weight: "variable",
+  variable: "--font-geist-sans",
+  display: "swap",
+});
+
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  weight: "variable",
+  variable: "--font-geist-mono",
   display: "swap",
 });
 
@@ -61,7 +75,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script id="contexta-theme-init" dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className={`${inter.variable} ${jetbrainsMono.variable} font-sans antialiased`}>
+      <body
+        className={`${inter.variable} ${jetbrainsMono.variable} ${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
+      >
         <ThemeProvider>
           {children}
           <AppToaster />
