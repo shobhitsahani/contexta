@@ -120,10 +120,10 @@ export function LandingAuthModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[420px] rounded-[8px] border-[var(--lp-edge-strong)] bg-[var(--lp-panel-solid)] p-0 text-[var(--lp-ink)]">
-        <div className="flex items-center gap-2.5 border-b border-[var(--lp-edge)] px-5 py-4 pr-12">
+      <DialogContent className="max-w-[420px] rounded-xl border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-2xl">
+        <div className="flex items-center gap-2.5 border-b border-[var(--border)] px-5 py-4 pr-12">
           <ContextaEmblem size="sm" />
-          <DialogTitle className="font-mono text-[14px] font-semibold text-[var(--lp-ink)]">
+          <DialogTitle className="font-mono text-[14px] font-semibold text-[var(--text)]">
             {verificationSent
               ? "Check your email"
               : isSignup
@@ -141,14 +141,14 @@ export function LandingAuthModal({
               >
                 <CheckCircle2 className="h-5 w-5" />
               </span>
-              <DialogDescription className="mt-3 text-[13.5px] text-[var(--lp-ink-sec)]">
+              <DialogDescription className="mt-3 text-[13.5px] text-[var(--text-muted)]">
                 We sent a verification code to{" "}
-                <strong className="font-medium text-[var(--lp-ink)]">{email}</strong>.
+                <strong className="font-medium text-[var(--text)]">{email}</strong>.
               </DialogDescription>
               <div className="mt-5 flex flex-col gap-2">
                 <Link
                   href={`/verify?email=${encodeURIComponent(email.trim())}`}
-                  className="lp-btn-primary w-full"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent-strong)] px-4 text-[13.5px] font-semibold text-white transition hover:brightness-110"
                   onClick={() => onOpenChange(false)}
                 >
                   <span>Enter verification code</span>
@@ -192,7 +192,7 @@ export function LandingAuthModal({
               <Button
                 type="button"
                 variant="outline"
-                className="w-full rounded-[4px] border-[var(--lp-edge-strong)] bg-transparent text-[var(--lp-ink)] hover:bg-[var(--lp-edge)]"
+                className="w-full rounded-lg border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--accent-soft)]"
                 onClick={() => void handleGoogle()}
                 aria-disabled={loading || googleLoading}
               >
@@ -201,8 +201,8 @@ export function LandingAuthModal({
               </Button>
 
               <div className="relative my-4 flex items-center justify-center">
-                <div className="w-full border-t border-[var(--lp-edge)]" />
-                <span className="relative z-10 bg-[var(--lp-panel-solid)] px-3 font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--lp-ink-muted)]">
+                <div className="w-full border-t border-[var(--border)]" />
+                <span className="relative z-10 bg-[var(--surface)] px-3 font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                   or
                 </span>
               </div>
@@ -211,7 +211,7 @@ export function LandingAuthModal({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="lp-auth-email"
-                    className="block font-mono text-[12px] text-[var(--lp-ink-sec)]"
+                    className="block font-mono text-[12px] text-[var(--text-muted)]"
                   >
                     Work or personal email
                   </label>
@@ -223,7 +223,7 @@ export function LandingAuthModal({
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     required
-                    className="rounded-[4px] border-[var(--lp-edge-strong)] bg-[var(--lp-ground)] text-[var(--lp-ink)]"
+                    className="rounded-lg border-[var(--border)] bg-[var(--bg)] text-[var(--text)]"
                   />
                 </div>
 
@@ -231,7 +231,7 @@ export function LandingAuthModal({
                   <div className="flex items-center justify-between">
                     <label
                       htmlFor="lp-auth-password"
-                      className="block font-mono text-[12px] text-[var(--lp-ink-sec)]"
+                      className="block font-mono text-[12px] text-[var(--text-muted)]"
                     >
                       Password
                     </label>
@@ -239,7 +239,7 @@ export function LandingAuthModal({
                       <Link
                         href="/forgot-password"
                         onClick={() => onOpenChange(false)}
-                        className="font-mono text-[11.5px] text-[var(--lp-doc-bright)] hover:underline"
+                        className="font-mono text-[11.5px] text-[var(--accent-text)] hover:underline"
                       >
                         Forgot password?
                       </Link>
@@ -254,14 +254,14 @@ export function LandingAuthModal({
                     onChange={(event) => setPassword(event.target.value)}
                     minLength={isSignup ? 8 : 1}
                     required
-                    className="rounded-[4px] border-[var(--lp-edge-strong)] bg-[var(--lp-ground)] text-[var(--lp-ink)]"
+                    className="rounded-lg border-[var(--border)] bg-[var(--bg)] text-[var(--text)]"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="lp-btn-primary w-full disabled:opacity-60"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent-strong)] px-4 font-mono text-[13.5px] font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
                 >
                   {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                   {isSignup ? "Start free, no card" : "Sign in"}
@@ -272,14 +272,14 @@ export function LandingAuthModal({
                 <button
                   type="button"
                   onClick={() => onModeChange(isSignup ? "signin" : "signup")}
-                  className="lp-text-btn"
+                  className="rounded-full px-3 py-1.5 text-[13px] font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
                 >
                   {isSignup ? "Already have an account? Sign in" : "Need an account? Sign up free"}
                 </button>
                 <Link
                   href={isSignup ? "/signup" : "/login"}
                   onClick={() => onOpenChange(false)}
-                  className="font-mono text-[11.5px] text-[var(--lp-ink-muted)] hover:underline"
+                  className="font-mono text-[11.5px] text-[var(--text-muted)] hover:underline"
                 >
                   Open full {isSignup ? "sign up" : "sign in"} page
                 </Link>
