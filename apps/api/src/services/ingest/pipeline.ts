@@ -24,6 +24,11 @@ import {
 } from '../ingestion/summary.js';
 import type { LLMProvider } from '../llm/index.js';
 import { getStorageService, type StorageService } from '../storage.js';
+import {
+  getVectorStoreFromEnv,
+  resolveVectorNamespace,
+  type VectorStore,
+} from '../vector/index.js';
 import { parseDocx } from './docx.js';
 import { parsePdfText, mergeTextPages } from './pdf.js';
 import { parseTxt } from './text.js';
@@ -46,6 +51,7 @@ export interface IngestDependencies extends IngestOptions {
    * Pass `null` in tests that only exercise parsing and page storage.
    */
   embedder?: Embedder | null;
+  vectorStore?: VectorStore | null;
   masterKey?: Buffer;
   llm?: LLMProvider;
   generateSummary?: boolean;
@@ -63,6 +69,7 @@ export interface IngestResult {
 interface DocumentRowLike {
   id: string;
   userId: string | null;
+  isDemo?: boolean | null;
   mime: string;
   storageKey: string;
   status: string;
@@ -139,12 +146,31 @@ export async function runIngest(
     }
 
     // The retrieval pipeline still searches `chunks`; keep it fed from the
-    // same parsed pages. Embedding happens before the transaction so a slow
-    // provider never holds a database transaction open.
+    // same parsed pages. Embedding and external vector upserts happen before
+    // the transaction so a slow provider never holds a database lock open.
+    const vectorStore =
+      deps.vectorStore !== undefined ? deps.vectorStore : getVectorStoreFromEnv();
     const chunks = deps.embedder ? chunkDocument(pages) : [];
     const embeddings = deps.embedder
       ? await embedChunks(deps.embedder, chunks)
       : [];
+
+    if (vectorStore && deps.embedder) {
+      const namespace = resolveVectorNamespace(document.userId, document.isDemo);
+      await vectorStore.deleteDocument(namespace, documentId);
+      if (chunks.length > 0) {
+        await vectorStore.upsertDocumentChunks(
+          namespace,
+          documentId,
+          chunks.map((chunk, index) => ({
+            documentId,
+            chunkIndex: chunk.chunkIndex,
+            page: chunk.page,
+            values: embeddings[index],
+          })),
+        );
+      }
+    }
 
     await db.transaction(async (tx) => {
       await tx.delete(documentPages).where(eq(documentPages.documentId, documentId));
@@ -168,7 +194,7 @@ export async function runIngest(
               page: chunk.page,
               content: chunk.content,
               tokenCount: chunk.tokenCount,
-              embedding: embeddings[index],
+              embedding: vectorStore ? null : embeddings[index],
             })),
           );
         }

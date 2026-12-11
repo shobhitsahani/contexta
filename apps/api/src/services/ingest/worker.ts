@@ -4,6 +4,7 @@ import type { Logger } from '../../lib/logger.js';
 import { JobWorker, PgQueue } from '../../queue/pgQueue.js';
 import type { Embedder } from '../embedding/embedder.js';
 import { GeminiEmbedder } from '../ingestion/embed.js';
+import { getVectorStoreFromEnv, type VectorStore } from '../vector/index.js';
 import { TesseractOcrEngine } from './ocr.js';
 import { recoverStuckIngestions, runIngest } from './pipeline.js';
 import type { OcrEngine, VisionTranscriber } from './types.js';
@@ -17,6 +18,7 @@ export interface IngestionWorkerOptions {
   ocr?: OcrEngine | null;
   /** Pass `null` to store pages without building the search index (tests). */
   embedder?: Embedder | null;
+  vectorStore?: VectorStore | null;
   masterKey?: Buffer;
 }
 
@@ -60,6 +62,9 @@ export async function startIngestionWorkers(
         ? new GeminiEmbedder()
         : null;
 
+  const vectorStore =
+    options.vectorStore !== undefined ? options.vectorStore : getVectorStoreFromEnv();
+
   const queue = new PgQueue(options.db);
   const handler = async (job: { documentId: string }) => {
     await runIngest(job.documentId, {
@@ -67,6 +72,7 @@ export async function startIngestionWorkers(
       vision,
       ocr,
       embedder,
+      vectorStore,
       masterKey: options.masterKey,
       forceOcr: env.OCR_ENGINE === 'off' ? false : undefined,
     });

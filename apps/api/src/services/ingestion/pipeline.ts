@@ -5,6 +5,11 @@ import { chunks as chunksTable, documents } from "../../db/schema.js";
 import type { Embedder } from "../embedding/embedder.js";
 import type { LLMProvider } from "../llm/index.js";
 import { getStorageService, type StorageService } from "../storage.js";
+import {
+  getVectorStoreFromEnv,
+  resolveVectorNamespace,
+  type VectorStore,
+} from "../vector/index.js";
 import { chunkDocument, type Chunk } from "./chunk.js";
 import { GeminiEmbedder, MAX_EMBEDDING_BATCH_SIZE } from "./embed.js";
 import { parseDocument, type ParsedDocument } from "./parse.js";
@@ -15,6 +20,7 @@ export interface PipelineOptions {
   db?: any;
   storage?: StorageService;
   embedder?: Embedder;
+  vectorStore?: VectorStore | null;
   llm?: LLMProvider;
   skipSummary?: boolean;
 }
@@ -49,6 +55,8 @@ export async function runIngestionPipeline(
   const db = options.db ?? defaultDb;
   const storage = options.storage ?? getStorageService();
   const embedder = options.embedder ?? new GeminiEmbedder();
+  const vectorStore =
+    options.vectorStore !== undefined ? options.vectorStore : getVectorStoreFromEnv();
 
   // 1. Fetch document record
   const docRows = await db
@@ -155,7 +163,21 @@ export async function runIngestionPipeline(
         // Generate 768-dim embeddings
         const embeddings = await embedder.embedBatch(texts);
 
-        // Insert chunk batch
+        if (vectorStore) {
+          const namespace = resolveVectorNamespace(document.userId, document.isDemo);
+          await vectorStore.upsertDocumentChunks(
+            namespace,
+            documentId,
+            missingInBatch.map((chunk, idx) => ({
+              documentId,
+              chunkIndex: chunk.chunkIndex,
+              page: chunk.page,
+              values: embeddings[idx],
+            })),
+          );
+        }
+
+        // Insert chunk batch (embedding = null in Postgres when stored in Pinecone)
         await db.insert(chunksTable).values(
           missingInBatch.map((chunk, idx) => ({
             documentId,
@@ -164,7 +186,7 @@ export async function runIngestionPipeline(
             page: chunk.page,
             content: chunk.content,
             tokenCount: chunk.tokenCount,
-            embedding: embeddings[idx],
+            embedding: vectorStore ? null : embeddings[idx],
           })),
         );
 
