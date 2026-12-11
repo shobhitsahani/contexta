@@ -1,9 +1,21 @@
 import { sql, and, eq, inArray, or } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import { chunks, documents, documentSummaries } from '../../db/schema.js';
+import {
+  DEMO_VECTOR_NAMESPACE,
+  getVectorStoreFromEnv,
+  type VectorStore,
+} from '../vector/index.js';
 import type { RetrievalDB, SearchHit, SummaryDB } from './search.js';
 
-export function createDrizzleRetrievalDB(db: Db): RetrievalDB {
+export interface DrizzleRetrievalOptions {
+  vectorStore?: VectorStore | null;
+}
+
+export function createDrizzleRetrievalDB(
+  db: Db,
+  options: DrizzleRetrievalOptions = {},
+): RetrievalDB {
   return {
     async vectorSearch(
       userId: string,
@@ -12,6 +24,79 @@ export function createDrizzleRetrievalDB(db: Db): RetrievalDB {
       limit: number,
     ): Promise<SearchHit[]> {
       if (documentIds.length === 0 || queryVec.length === 0 || limit <= 0) return [];
+
+      const vectorStore =
+        options.vectorStore !== undefined ? options.vectorStore : getVectorStoreFromEnv();
+
+      if (vectorStore) {
+        const authorizedDocs = await db
+          .select({
+            id: documents.id,
+            name: documents.name,
+            isDemo: documents.isDemo,
+          })
+          .from(documents)
+          .where(
+            and(
+              inArray(documents.id, documentIds),
+              or(eq(documents.userId, userId), eq(documents.isDemo, true)),
+            ),
+          );
+        if (authorizedDocs.length === 0) return [];
+
+        const docNameById = new Map(authorizedDocs.map((d) => [d.id, d.name]));
+        const authorizedIds = authorizedDocs.map((d) => d.id);
+        const namespaces = new Set<string>();
+        for (const doc of authorizedDocs) {
+          namespaces.add(doc.isDemo ? DEMO_VECTOR_NAMESPACE : userId);
+        }
+
+        const matches = await vectorStore.query(
+          [...namespaces],
+          authorizedIds,
+          queryVec,
+          limit,
+        );
+        if (matches.length === 0) return [];
+
+        const matchedDocIds = [...new Set(matches.map((m) => m.documentId))];
+        const matchedIndices = [...new Set(matches.map((m) => m.chunkIndex))];
+        const chunkRows = await db
+          .select({
+            chunkId: chunks.id,
+            documentId: chunks.documentId,
+            chunkIndex: chunks.chunkIndex,
+            page: chunks.page,
+            content: chunks.content,
+          })
+          .from(chunks)
+          .where(
+            and(
+              inArray(chunks.documentId, matchedDocIds),
+              inArray(chunks.chunkIndex, matchedIndices),
+            ),
+          );
+
+        const chunkByKey = new Map(
+          chunkRows.map((row) => [`${row.documentId}#${row.chunkIndex}`, row]),
+        );
+
+        const hits: SearchHit[] = [];
+        for (const match of matches) {
+          const row = chunkByKey.get(`${match.documentId}#${match.chunkIndex}`);
+          const docName = docNameById.get(match.documentId);
+          if (!row || !docName) continue;
+          hits.push({
+            chunkId: row.chunkId,
+            documentId: row.documentId,
+            documentName: docName,
+            page: row.page,
+            content: row.content,
+            score: match.score,
+          });
+        }
+        return hits;
+      }
 
       const vectorStr = `[${queryVec.join(',')}]`;
 

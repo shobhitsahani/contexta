@@ -15,6 +15,7 @@ import { getEnv } from '../../config/env.js';
 import type { QuotaService } from '../../services/quota/index.js';
 import { createDrizzleRetrievalDB, createDrizzleSummaryDB } from '../../services/retrieval/drizzleRetrieval.js';
 import type { Embedder } from '../../services/embedding/embedder.js';
+import type { VectorStore } from '../../services/vector/index.js';
 import type {
   MessagesDB,
   KeysDB,
@@ -228,6 +229,7 @@ export interface DrizzleMessagesDepsOptions {
   db: Db;
   masterKey: Buffer;
   embedder: Embedder;
+  vectorStore?: VectorStore | null;
   freeTokensCap?: number;
   quota?: QuotaService;
   onAnswerComplete?: MessagesDeps['onAnswerComplete'];
@@ -238,7 +240,7 @@ export function createDrizzleMessagesDeps(opts: DrizzleMessagesDepsOptions): Mes
   const usageService = new UsageService(opts.db, { freeTokensCap: cap });
   return {
     embedder: opts.embedder,
-    retrievalDB: createDrizzleRetrievalDB(opts.db),
+    retrievalDB: createDrizzleRetrievalDB(opts.db, { vectorStore: opts.vectorStore }),
     summaryDB: createDrizzleSummaryDB(opts.db),
     messagesDB: createDrizzleMessagesDB(opts.db),
     usageDB: {
