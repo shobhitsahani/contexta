@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { type Message } from "@contexta/shared";
-import { Check, Copy, Globe, RotateCcw } from "lucide-react";
+import { Check, Copy, Globe, RotateCcw, Sparkles } from "lucide-react";
 import {
   CitationPopoverProvider,
   FindingSources,
@@ -23,10 +23,38 @@ interface ChatMessageProps {
   webSearching: boolean;
   webAnswered: boolean;
   failed?: boolean;
+  keyRequired?: boolean;
+  onAddKey?: () => void;
   onSearchWeb?: (message: Message) => void;
   onRetry?: (message: Message) => void;
   /** Open the cited passage in the document drawer (doc answers). */
   onJumpToSource?: (source: CitationSource) => void;
+}
+
+export function KeyRequiredCard({
+  promptText = "Add your own API key to send messages.",
+  onAddKey,
+}: {
+  promptText?: string;
+  onAddKey?: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="mt-1 max-w-[380px] rounded-xl border border-red-300 bg-red-50 px-4 py-3.5 text-red-950 dark:border-[#dc2626]/45 dark:bg-[rgba(127,29,29,0.28)] dark:text-red-50"
+    >
+      <p className="text-[13.5px] leading-snug">{promptText}</p>
+      {onAddKey && (
+        <button
+          type="button"
+          onClick={onAddKey}
+          className="ring-focus mt-3 inline-flex h-8 items-center justify-center rounded-lg bg-neutral-950 px-3.5 text-[12.5px] font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-neutral-800 enabled:active:scale-[0.97] dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+        >
+          Add your key
+        </button>
+      )}
+    </div>
+  );
 }
 
 function TypingDots() {
@@ -46,6 +74,8 @@ export function ChatMessage({
   webSearching,
   webAnswered,
   failed,
+  keyRequired = false,
+  onAddKey,
   onSearchWeb,
   onRetry,
   onJumpToSource,
@@ -97,17 +127,13 @@ export function ChatMessage({
   const showSearch = notInDocument && Boolean(onSearchWeb) && !webAnswered;
 
   const copyButton = !streaming ? (
-    <div
-      className={cn(
-        "flex shrink-0 items-center gap-0.5 transition-opacity duration-150",
-        "sm:opacity-0 sm:group-hover/message:opacity-100 sm:group-focus-within/message:opacity-100",
-      )}
-    >
+    <div className="flex shrink-0 items-center gap-1 transition-opacity duration-150">
       <button
         type="button"
         onClick={() => void copy(text)}
         aria-label={copied ? "Answer copied" : "Copy answer"}
-        className="ring-focus inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[12px] text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+        title={copied ? "Copied" : "Copy"}
+        className="ring-focus inline-flex h-7 items-center gap-1.5 rounded-[6px] px-1.5 text-[12px] text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
       >
         {/* Copy -> Copied cross-fade: scale 0.25, blur 4px, opacity only
             under reduced motion. The text label is the static cue. */}
@@ -131,18 +157,41 @@ export function ChatMessage({
             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
         </span>
-        {copied ? "Copied" : "Copy"}
+        <span className="sr-only sm:not-sr-only">{copied ? "Copied" : "Copy"}</span>
       </button>
+      {onRetry && !keyRequired && (
+        <button
+          type="button"
+          onClick={() => onRetry(message)}
+          aria-label="Regenerate answer"
+          title="Regenerate"
+          className="ring-focus inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
     </div>
   ) : null;
 
   return (
     <CitationPopoverProvider>
       <article className="group/message">
+        <div className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold text-[var(--text)]">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[var(--accent-soft)] text-[var(--accent-text)]"
+          >
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+          </span>
+          <span>Contexta</span>
+        </div>
+
         {streaming && !text ? (
           <div className="py-1">
             <TypingDots />
           </div>
+        ) : keyRequired ? (
+          <KeyRequiredCard promptText={text || undefined} onAddKey={onAddKey} />
         ) : notInDocument ? (
           <div aria-live={streaming ? "polite" : undefined}>
             <p className="text-[15px] text-[var(--text)]">
@@ -191,7 +240,7 @@ export function ChatMessage({
           </div>
         )}
 
-        {showSearch && (
+        {showSearch && !keyRequired && (
           <button
             type="button"
             onClick={() => {
@@ -208,18 +257,18 @@ export function ChatMessage({
 
         {!failed && (!notInDocument || !streaming) && (
           <div className="mt-2.5">
-            {!notInDocument && streaming ? (
+            {!notInDocument && !keyRequired && streaming ? (
               <div className="flex min-h-[28px] items-center justify-between gap-3">
                 <FindingSources count={citations.length} />
               </div>
-            ) : !notInDocument && citations.length > 0 ? (
+            ) : !notInDocument && !keyRequired && citations.length > 0 ? (
               <SourcesFooter
                 citations={citations}
                 handlers={citationHandlers}
                 actions={copyButton}
               />
             ) : (
-              <div className="flex min-h-[28px] items-center justify-end gap-3">
+              <div className="flex min-h-[28px] items-center justify-start gap-3">
                 {copyButton}
               </div>
             )}
