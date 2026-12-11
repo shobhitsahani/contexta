@@ -722,6 +722,11 @@ export function LandingPage() {
                     <span>Privacy</span>
                     <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Link>
+                  <Link href="/signup" className="lp-inline-link mt-0">
+                    <Sparkles className="w-4 h-4" aria-hidden="true" />
+                    <span>Get Started</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
                 </div>
               </div>
             </div>
