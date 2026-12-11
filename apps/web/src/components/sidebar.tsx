@@ -25,7 +25,6 @@ import {
   Sparkles,
   SquarePen,
   Trash2,
-  Workflow,
   X,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
@@ -652,7 +651,7 @@ function IconRail() {
   const { sidebarCollapsed, toggleSidebar, newChat, openSettings, settingsOpen } = useUi();
 
   const onDashboard = pathname === "/dashboard" || pathname?.startsWith("/dashboard/");
-  const onDocuments = pathname === "/documents";
+  const onSkills = pathname === "/skills";
   const onSettings = pathname === "/settings";
 
   const railBtnClass = (active = false) =>
@@ -712,23 +711,13 @@ function IconRail() {
             <Folder className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => openSettings("chat")}
-            aria-label="Chat & prompt settings"
-            title="Chat & prompts"
-            className={railBtnClass(false)}
+          <Link
+            href="/skills"
+            aria-label="Saved skills & prompts"
+            title="Saved skills & prompts"
+            className={railBtnClass(onSkills)}
           >
             <ScrollText className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-          </button>
-
-          <Link
-            href="/documents"
-            aria-label="All documents"
-            title="Document library"
-            className={railBtnClass(onDocuments)}
-          >
-            <Workflow className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
           </Link>
 
           <button
