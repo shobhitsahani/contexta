@@ -9,8 +9,8 @@ import {
   PlusCircle,
 } from "lucide-react";
 import { useUi } from "@/components/ui-context";
-import { ModelSelector } from "@/components/workspace/model-selector";
-import { type ModelProviderEntry } from "@/components/workspace/model-catalog";
+import { ProviderLogo } from "@/components/landing/provider-marquee";
+import { findProviderById, type ModelProviderEntry } from "@/components/workspace/model-catalog";
 import { cn } from "@/lib/utils";
 
 interface TopBarProps {
@@ -39,14 +39,11 @@ export function TopBar({
   onToggleDocuments,
   modelLabel = "gemini-2.5-flash",
   providerId = "google",
-  savedKeys = [],
-  modelSuggestions,
-  onSelectModel,
-  onKeysChanged,
   isPinned = false,
   onTogglePin,
 }: TopBarProps) {
   const { toggleSidebar, newChat } = useUi();
+  const activeProvider = findProviderById(providerId);
   const [editing, setEditing] = React.useState(false);
   const [value, setValue] = React.useState(title);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -85,15 +82,16 @@ export function TopBar({
           <Menu className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
         </button>
 
-        {/* LibreChat-style dual-panel model & provider selector */}
-        <ModelSelector
-          selectedProviderId={providerId}
-          selectedModel={modelLabel}
-          savedKeys={savedKeys}
-          suggestions={modelSuggestions}
-          onSelectModel={(provider, model) => onSelectModel?.(provider, model)}
-          onKeysChanged={onKeysChanged}
-        />
+        {/* Active model + provider, displayed as a static label (no dropdown) */}
+        <div
+          title={`Active model: ${modelLabel}`}
+          className="inline-flex h-8 shrink-0 items-center gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[13px] font-medium text-[var(--text)]"
+        >
+          <span className="h-3.5 w-3.5 shrink-0 text-[var(--text)]" aria-hidden="true">
+            <ProviderLogo id={activeProvider.id} />
+          </span>
+          <span className="max-w-[160px] truncate">{modelLabel}</span>
+        </div>
 
         {/* Quick header action buttons beside model pill (LibreChat header bar) */}
         <div className="flex items-center gap-1.5">

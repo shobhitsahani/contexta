@@ -367,3 +367,8 @@ user-visible gain. The deviations above are product-level choices already record
   Icon plus label still carry the meaning, so color is never the only cue.
 - Updated `docs/ui-spec.md` sections 2, 6 and 13, and the locked product
   decision in `AGENTS.md`, to match.
+
+## Post-phase: static model label in the top bar (2026-12-11)
+- Request: remove the model-selector dropdown from the chat top bar.
+- The pill now shows the active model name plus the provider logo as plain text (no chevron, button role, shortcut, or flyout). model-selector.tsx stays in the codebase but is no longer mounted.
+- Model/provider switching is therefore unavailable in the UI for now; the active label still follows the saved BYOK key reported by /settings/llm-key.
