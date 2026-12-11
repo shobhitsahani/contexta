@@ -21,7 +21,7 @@ AI that understands your context. A web app where a user uploads documents (PDF,
 - Full-context reading in v1: send the full extracted text of every document in the chat with each question. No chunking, embeddings or vector database (optional Phase 13 only).
 - The model starts every answer with a status line: ANSWERED, PARTIAL or NOT_IN_DOC.
 - If PARTIAL or NOT_IN_DOC: show plainly that it is not in the document, then a Search the web button. NEVER search the web without the user clicking it.
-- Web answers go in a separate amber card with a globe icon, the label From the web, not your document, and source links. A web search counts as one extra question.
+- Web answers go in a separate ice-slate card with a globe icon, the label From the web, not your document, and source links. A web search counts as one extra question.
 - Web search tool: Gemini Google Search grounding for Gemini models, Tavily for every other provider. Send only a short standalone query to the search provider, never document text.
 - Answer length adapts to the question. No citations by default. Give page numbers only if the user asks.
 - Scanned PDFs: detect them, read with a vision LLM first, Tesseract OCR as fallback. Extract once and store.
