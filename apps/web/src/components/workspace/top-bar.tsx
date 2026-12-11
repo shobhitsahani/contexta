@@ -1,7 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { FileText, Menu, PanelLeft } from "lucide-react";
+import {
+  Bookmark,
+  ChevronDown,
+  FileText,
+  Menu,
+  PlusCircle,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
 import { useUi } from "@/components/ui-context";
 import { cn } from "@/lib/utils";
 
@@ -12,6 +20,9 @@ interface TopBarProps {
   documentsCount: number;
   documentsOpen: boolean;
   onToggleDocuments: () => void;
+  modelLabel?: string;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
 }
 
 export function TopBar({
@@ -21,8 +32,11 @@ export function TopBar({
   documentsCount,
   documentsOpen,
   onToggleDocuments,
+  modelLabel = "gemini-2.5-flash",
+  isPinned = false,
+  onTogglePin,
 }: TopBarProps) {
-  const { toggleSidebar } = useUi();
+  const { toggleSidebar, setApiKeyOpen, newChat } = useUi();
   const [editing, setEditing] = React.useState(false);
   const [value, setValue] = React.useState(title);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -49,82 +63,131 @@ export function TopBar({
   };
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-[var(--border)] px-2 sm:px-3">
-      <button
-        id="open-chats-button"
-        type="button"
-        onClick={toggleSidebar}
-        aria-label="Open chats"
-        className="ring-focus inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)] lg:hidden"
-      >
-        <Menu className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        onClick={toggleSidebar}
-        aria-label="Toggle sidebar"
-        className="ring-focus hidden h-9 w-9 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)] lg:inline-flex"
-      >
-        <PanelLeft className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-      </button>
+    <header className="flex h-13 min-h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border)]/70 px-3 sm:px-4">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <button
+          id="open-chats-button"
+          type="button"
+          onClick={toggleSidebar}
+          aria-label="Open chats"
+          className="ring-focus inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)] lg:hidden"
+        >
+          <Menu className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        </button>
 
-      <div className="min-w-0 flex-1">
-        {editing ? (
-          <input
-            ref={inputRef}
-            value={value}
-            maxLength={80}
-            name="chat-title"
-            aria-label="Chat title"
-            onChange={(event) => setValue(event.target.value)}
-            onBlur={commit}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                commit();
-              }
-              if (event.key === "Escape") {
-                event.preventDefault();
-                setEditing(false);
-                setValue(title);
-              }
-            }}
-            className="w-full max-w-[420px] rounded-[8px] border border-[var(--accent)] bg-[var(--surface)] px-2 py-1 text-[14px] font-semibold text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-          />
-        ) : (
+        {/* LibreChat-style active model pill */}
+        <button
+          type="button"
+          onClick={() => setApiKeyOpen(true)}
+          title="Configure model and API key"
+          className="ring-focus inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] font-medium text-[var(--text)] transition-[background-color,border-color,transform] duration-150 hover:border-[var(--accent)]/50 hover:bg-[var(--surface-2)] enabled:active:scale-[0.97]"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" strokeWidth={1.75} aria-hidden="true" />
+          <span className="max-w-[140px] truncate">{modelLabel}</span>
+          <ChevronDown className="h-3 w-3 text-[var(--text-muted)]" aria-hidden="true" />
+        </button>
+
+        {/* Quick header action buttons beside model pill (LibreChat header bar) */}
+        <div className="hidden sm:flex items-center gap-1">
+          {canRename && onTogglePin && (
+            <button
+              type="button"
+              onClick={onTogglePin}
+              aria-label={isPinned ? "Unpin chat" : "Pin chat"}
+              title={isPinned ? "Unpin chat" : "Bookmark / Pin chat"}
+              className={cn(
+                "ring-focus inline-flex h-8 w-8 items-center justify-center rounded-[9px] border border-[var(--border)] bg-[var(--surface)] transition-colors duration-150 hover:bg-[var(--surface-2)]",
+                isPinned ? "text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]",
+              )}
+            >
+              <Bookmark
+                className={cn("h-3.5 w-3.5", isPinned && "fill-current")}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
+          )}
           <button
             type="button"
-            onClick={startEditing}
-            aria-disabled={!canRename}
-            title={canRename ? "Rename chat" : undefined}
-            className={cn(
-              "ring-focus max-w-full truncate rounded-[6px] px-1 py-1 text-left text-[14px] font-semibold tracking-tight text-[var(--text)]",
-              canRename ? "hover:text-[var(--accent-text)]" : "cursor-default",
-            )}
+            onClick={newChat}
+            aria-label="Start new chat"
+            title="New chat"
+            className="ring-focus inline-flex h-8 w-8 items-center justify-center rounded-[9px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
           >
-            {title || "New chat"}
+            <PlusCircle className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           </button>
-        )}
+        </div>
+
+        <div className="min-w-0 flex-1 pl-1">
+          {editing ? (
+            <input
+              ref={inputRef}
+              value={value}
+              maxLength={80}
+              name="chat-title"
+              aria-label="Chat title"
+              onChange={(event) => setValue(event.target.value)}
+              onBlur={commit}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commit();
+                }
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  setEditing(false);
+                  setValue(title);
+                }
+              }}
+              className="w-full max-w-[360px] rounded-[8px] border border-[var(--accent)] bg-[var(--surface)] px-2 py-1 text-[13.5px] font-medium text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={startEditing}
+              aria-disabled={!canRename}
+              title={canRename ? "Rename chat" : undefined}
+              className={cn(
+                "ring-focus max-w-full truncate rounded-[6px] px-1.5 py-1 text-left text-[13.5px] font-medium tracking-tight text-[var(--text-muted)] transition-colors",
+                canRename ? "hover:text-[var(--text)]" : "cursor-default",
+              )}
+            >
+              {title || "New chat"}
+            </button>
+          )}
+        </div>
       </div>
 
-      <button
-        id="documents-toggle"
-        type="button"
-        onClick={onToggleDocuments}
-        aria-label={`Documents, ${documentsCount} ${documentsCount === 1 ? "document" : "documents"} in this chat`}
-        aria-expanded={documentsOpen}
-        aria-controls="documents-panel"
-        className="ring-focus inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12.5px] font-medium text-[var(--text)] transition-colors duration-150 hover:border-[var(--accent)]/50"
-      >
-        <FileText className="h-3.5 w-3.5 text-[var(--accent-text)]" strokeWidth={1.75} aria-hidden="true" />
-        <span className="hidden sm:inline">Documents</span>
-        <span
-          aria-hidden="true"
-          className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--surface-2)] px-1 text-[11px] tabular-nums text-[var(--text-muted)]"
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button
+          id="documents-toggle"
+          type="button"
+          onClick={onToggleDocuments}
+          aria-label={`Documents, ${documentsCount} ${documentsCount === 1 ? "document" : "documents"} in this chat`}
+          aria-expanded={documentsOpen}
+          aria-controls="documents-panel"
+          className="ring-focus inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] font-medium text-[var(--text)] transition-colors duration-150 hover:border-[var(--accent)]/50 hover:bg-[var(--surface-2)]"
         >
-          {documentsCount}
-        </span>
-      </button>
+          <FileText className="h-3.5 w-3.5 text-[var(--accent-text)]" strokeWidth={1.75} aria-hidden="true" />
+          <span className="hidden sm:inline">Documents</span>
+          <span
+            aria-hidden="true"
+            className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[var(--surface-2)] px-1 text-[11px] tabular-nums text-[var(--text-muted)]"
+          >
+            {documentsCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setApiKeyOpen(true)}
+          aria-label="API and model parameters"
+          title="API & model settings"
+          className="ring-focus inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </div>
     </header>
   );
 }
