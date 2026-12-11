@@ -49,7 +49,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export function UiProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { createChat } = useApp();
-  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false);
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
   const [apiKeyOpen, setApiKeyOpen] = React.useState(false);
