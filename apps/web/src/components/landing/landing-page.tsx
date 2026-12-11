@@ -73,13 +73,13 @@ const CAPABILITY_CARDS: BentoItem[] = [
   {
     title: "Scanned PDF Vision",
     desc: "Automatically detect image-only scans and read them with vision models plus OCR fallback.",
-    href: "/demo",
+    href: "#workspace",
     icon: ScanText,
   },
   {
     title: "Chat Summarization",
     desc: "Keep recent messages verbatim while summarizing older context so long threads stay sharp.",
-    href: "/demo",
+    href: "#capabilities",
     icon: Layers,
   },
   {
@@ -235,9 +235,9 @@ export function LandingPage() {
               <a href="#sources" className="lp-nav-link">
                 Sources
               </a>
-              <Link href="/demo" className="lp-nav-link">
-                Demo
-              </Link>
+              <a href="#privacy" className="lp-nav-link">
+                Privacy
+              </a>
             </nav>
           </div>
 
@@ -381,10 +381,10 @@ export function LandingPage() {
                   Read whole PDFs, DOCX files, and notes together with automatic scanned-page vision,
                   OCR fallback, and explicit web search gates.
                 </p>
-                <Link href="/demo" className="lp-inline-link">
+                <a href="#workspace" className="lp-inline-link">
                   <span>Learn more</span>
                   <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </Link>
+                </a>
               </div>
 
               <div className="lp-agent-card">
@@ -722,11 +722,6 @@ export function LandingPage() {
                     <span>Privacy</span>
                     <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Link>
-                  <Link href="/demo" className="lp-inline-link mt-0">
-                    <Sparkles className="w-4 h-4" aria-hidden="true" />
-                    <span>Live Demo</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </Link>
                 </div>
               </div>
             </div>
@@ -808,9 +803,9 @@ export function LandingPage() {
               <div className="lp-footer-col-title">Resources</div>
               <ul className="lp-footer-list">
                 <li>
-                  <Link href="/demo" className="lp-footer-link">
-                    Live Demo
-                  </Link>
+                  <a href="#workspace" className="lp-footer-link">
+                    Workspace
+                  </a>
                 </li>
                 <li>
                   <a href="#providers" className="lp-footer-link">
