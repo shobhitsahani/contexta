@@ -43,7 +43,7 @@ export const PROVIDERS_ROW_2: ProviderBrand[] = [
   { id: "vultr", name: "Vultr Cloud Inference" },
 ];
 
-function ProviderLogo({ id }: { id: string }) {
+export function ProviderLogo({ id }: { id: string }) {
   switch (id) {
     case "openai":
       return (
