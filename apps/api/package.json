@@ -23,6 +23,7 @@
     "@ai-sdk/openai": "^4.0.130",
     "@better-auth/drizzle-adapter": "^1.7.26",
     "@contexta/shared": "workspace:*",
+    "@pinecone-database/pinecone": "^9.2.0",
     "@types/multer": "^2.3.0",
     "@types/pdf-parse": "^1.1.5",
     "@types/uuid": "^11.0.0",
