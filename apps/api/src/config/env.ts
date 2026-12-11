@@ -73,6 +73,12 @@ const envSchema = z.object({
 
   // Token budget
   FREE_TOKEN_CAP: z.coerce.number().default(50000),
+  /** Free voice dictation seconds per user before AssemblyAI BYOK is required. */
+  FREE_VOICE_SECONDS_CAP: z.coerce.number().int().nonnegative().default(180),
+  ASSEMBLYAI_API_KEY: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().optional(),
+  ),
 
   // Plan v2: full-context chat, vision ingestion, BYOK
   /** 1 = send all pages of the chat's documents; 0 = vector retrieval. */

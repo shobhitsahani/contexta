@@ -1,7 +1,8 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { Router } from 'express';
 import {
   LlmKeyRequestSchema,
+  VoiceKeyRequestSchema,
   providerKeyBodySchema,
   providerKeyDeleteQuerySchema,
 } from '@contexta/shared';
@@ -30,11 +31,17 @@ import {
   UnsafeBaseUrlError,
 } from '../../services/llm/ssrf.js';
 import type { ProviderValidator } from '../../services/providerValidation.js';
+import {
+  ASSEMBLYAI_PROVIDER,
+  AssemblyAIVoiceProvider,
+  type VoiceTokenProvider,
+} from '../../services/voice/index.js';
 
 export interface SettingsRouterDependencies {
   db: Db;
   masterKey: Buffer;
   providerValidator: ProviderValidator;
+  voiceProvider?: VoiceTokenProvider;
 }
 
 /**
@@ -92,8 +99,10 @@ export function createSettingsRouter({
   db,
   masterKey,
   providerValidator,
+  voiceProvider,
 }: SettingsRouterDependencies): Router {
   const router = Router();
+  const voiceValidator = voiceProvider ?? new AssemblyAIVoiceProvider({ timeoutMs: getEnv().PROVIDER_TIMEOUT_MS });
 
   // PUT /settings/provider-key — validate before persisting, then encrypt.
   router.put(
@@ -145,7 +154,12 @@ export function createSettingsRouter({
           createdAt: providerKeys.createdAt,
         })
         .from(providerKeys)
-        .where(eq(providerKeys.userId, user.id))
+        .where(
+          and(
+            eq(providerKeys.userId, user.id),
+            ne(providerKeys.provider, ASSEMBLYAI_PROVIDER),
+          ),
+        )
         .orderBy(providerKeys.createdAt);
       res.json({
         providers: rows.map((row) => ({
@@ -168,7 +182,10 @@ export function createSettingsRouter({
             eq(providerKeys.userId, user.id),
             eq(providerKeys.provider, query.provider),
           )
-        : eq(providerKeys.userId, user.id);
+        : and(
+            eq(providerKeys.userId, user.id),
+            ne(providerKeys.provider, ASSEMBLYAI_PROVIDER),
+          );
 
       await db.delete(providerKeys).where(where);
       res.status(204).send();
@@ -292,6 +309,88 @@ export function createSettingsRouter({
             ? suggestedModels(provider as keyof typeof MODEL_SUGGESTIONS)
             : [],
       });
+    }),
+  );
+
+  // ── Voice BYOK (AssemblyAI) ──
+
+  router.get(
+    '/voice-key',
+    asyncHandler(async (req, res) => {
+      const user = getRequestUser(req);
+      const rows = await db
+        .select({ createdAt: providerKeys.createdAt })
+        .from(providerKeys)
+        .where(
+          and(
+            eq(providerKeys.userId, user.id),
+            eq(providerKeys.provider, ASSEMBLYAI_PROVIDER),
+          ),
+        )
+        .limit(1);
+      const row = rows[0];
+      res.json({
+        configured: Boolean(row),
+        createdAt: row ? row.createdAt.toISOString() : null,
+      });
+    }),
+  );
+
+  router.put(
+    '/voice-key',
+    asyncHandler(async (req, res) => {
+      const user = getRequestUser(req);
+      const body = parseOrThrow(VoiceKeyRequestSchema, req.body ?? {});
+
+      await voiceValidator.validateKey(body.apiKey);
+
+      const encrypted = encryptProviderKey(
+        body.apiKey,
+        masterKey,
+        keyAad(user.id, ASSEMBLYAI_PROVIDER),
+      );
+      const now = new Date();
+      await db
+        .insert(providerKeys)
+        .values({
+          userId: user.id,
+          provider: ASSEMBLYAI_PROVIDER,
+          ciphertext: encrypted.ciphertext,
+          iv: encrypted.iv,
+          authTag: encrypted.authTag,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [providerKeys.userId, providerKeys.provider],
+          set: {
+            ciphertext: encrypted.ciphertext,
+            iv: encrypted.iv,
+            authTag: encrypted.authTag,
+            updatedAt: now,
+          },
+        });
+
+      res.status(201).json({
+        configured: true,
+        createdAt: now.toISOString(),
+      });
+    }),
+  );
+
+  router.delete(
+    '/voice-key',
+    asyncHandler(async (req, res) => {
+      const user = getRequestUser(req);
+      await db
+        .delete(providerKeys)
+        .where(
+          and(
+            eq(providerKeys.userId, user.id),
+            eq(providerKeys.provider, ASSEMBLYAI_PROVIDER),
+          ),
+        );
+      res.status(204).send();
     }),
   );
 

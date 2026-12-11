@@ -35,6 +35,8 @@ import {
 } from './routes/messages/index.js';
 import { createSettingsRouter } from './routes/settings/index.js';
 import { createUsageRouter } from './routes/usage.js';
+import { createVoiceRouter } from './routes/voice.js';
+import type { VoiceTokenProvider } from './services/voice/index.js';
 import {
   createChatWebSearchRouter,
   createWebSearchRouter,
@@ -70,6 +72,7 @@ export interface CreateAppDependencies {
   rateLimits?: RateLimitConfig;
   masterKey: Buffer;
   providerValidator: ProviderValidator;
+  voiceProvider?: VoiceTokenProvider;
   /** Phase 7–9 services. Optional so route-level tests can omit them. */
   quota?: QuotaService;
   demoHistory?: DemoHistoryStore;
@@ -106,6 +109,7 @@ export function createApp(dependencies: CreateAppDependencies): Express {
     authHandler,
     rateLimitStore,
     providerValidator,
+    voiceProvider,
     masterKey,
     quota,
     demoHistory,
@@ -416,13 +420,26 @@ export function createApp(dependencies: CreateAppDependencies): Express {
     '/api/settings',
     auth,
     settingsLimiter,
-    createSettingsRouter({ db, masterKey, providerValidator }),
+    createSettingsRouter({ db, masterKey, providerValidator, voiceProvider }),
   );
   app.use(
     '/api/usage',
     auth,
     usageLimiter,
     createUsageRouter({ db, freeTokensCap: env.FREE_TOKEN_CAP, quota }),
+  );
+  app.use(
+    '/api/voice',
+    auth,
+    requireVerified(),
+    usageLimiter,
+    createVoiceRouter({
+      db,
+      masterKey,
+      serverApiKey: env.ASSEMBLYAI_API_KEY,
+      freeSecondsCap: env.FREE_VOICE_SECONDS_CAP,
+      voiceProvider,
+    }),
   );
 
   app.use('/api/me', auth, createMeRouter({ db, emailSender }));
