@@ -10,8 +10,13 @@ import {
   type ReactNode,
 } from "react";
 import { type Document, type DocumentStatus } from "@contexta/shared";
-import { type AppChat } from "@/lib/types";
-import { chatsApi, documentsApi } from "@/lib/api";
+import { type AppBookmark, type AppChat } from "@/lib/types";
+import {
+  bookmarksApi,
+  chatsApi,
+  documentsApi,
+  type UpdateBookmarkBody,
+} from "@/lib/api";
 import { removeLocalDocumentIndex } from "@/lib/local-doc-index";
 
 const LEGACY_MOCK_CHAT_IDS = new Set([
@@ -40,8 +45,10 @@ function isPersistedUuid(id: string): boolean {
 interface AppContextType {
   chats: AppChat[];
   documents: Document[];
+  bookmarks: AppBookmark[];
   chatsLoading: boolean;
   documentsLoading: boolean;
+  bookmarksLoading: boolean;
   currentChatId: string | null;
   setCurrentChatId: (id: string | null) => void;
   createChat: (title?: string, documentIds?: string[]) => string;
@@ -54,6 +61,15 @@ interface AppContextType {
   updateChatDocuments: (id: string, documentIds: string[]) => void;
   togglePinChat: (id: string) => void;
   deleteChat: (id: string) => void;
+  createBookmark: (input: {
+    name: string;
+    description?: string;
+    attachToChatId?: string | null;
+  }) => Promise<AppBookmark>;
+  updateBookmark: (id: string, patch: UpdateBookmarkBody) => Promise<AppBookmark>;
+  deleteBookmark: (id: string) => Promise<void>;
+  toggleChatBookmark: (chatId: string, bookmarkId: string) => void;
+  moveBookmark: (id: string, direction: -1 | 1) => void;
   addDocument: (doc: Document) => void;
   replaceDocument: (oldId: string, doc: Document) => void;
   updateDocument: (id: string, patch: Partial<Document>) => void;
@@ -101,8 +117,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
 
   const [currentChatId, setCurrentChatIdState] = useState<string | null>(null);
+  const [bookmarks, setBookmarks] = useState<AppBookmark[]>([]);
   const [chatsLoading, setChatsLoading] = useState(true);
   const [documentsLoading, setDocumentsLoading] = useState(true);
+  const [bookmarksLoading, setBookmarksLoading] = useState(true);
   const localChatSeqRef = useRef(0);
 
   // Sync to localStorage
@@ -148,6 +166,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Backend offline, keep local state
       })
       .finally(() => setDocumentsLoading(false));
+
+    bookmarksApi
+      .list()
+      .then((serverBookmarks) => {
+        if (Array.isArray(serverBookmarks)) {
+          setBookmarks(serverBookmarks);
+        }
+      })
+      .catch(() => {
+        // Bookmarks are optional until the backend answers.
+      })
+      .finally(() => setBookmarksLoading(false));
   }, []);
 
   const createChat = useCallback((title = "New conversation", documentIds: string[] = []): string => {
@@ -159,6 +189,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       userId: null,
       title,
       pinned: false,
+      bookmarkIds: [],
       documentIds,
       createdAt: now,
       updatedAt: now,
@@ -188,6 +219,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...created,
         userId: created.userId ?? null,
         documentIds: Array.isArray(created.documentIds) ? created.documentIds : documentIds,
+        bookmarkIds: Array.isArray(created.bookmarkIds) ? created.bookmarkIds : [],
       };
       setChats((prev) => [
         chat,
@@ -245,6 +277,132 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }),
     );
   }, []);
+
+  const createBookmark = useCallback(
+    async (input: {
+      name: string;
+      description?: string;
+      attachToChatId?: string | null;
+    }): Promise<AppBookmark> => {
+      const chatId =
+        input.attachToChatId && isPersistedUuid(input.attachToChatId)
+          ? input.attachToChatId
+          : undefined;
+      const created = await bookmarksApi.create({
+        name: input.name,
+        description: input.description,
+        chatId,
+      });
+      setBookmarks((prev) =>
+        [...prev.filter((bookmark) => bookmark.id !== created.id), created].sort(
+          (a, b) => a.position - b.position,
+        ),
+      );
+      if (chatId) {
+        setChats((prev) =>
+          prev.map((chat) =>
+            chat.id === chatId
+              ? {
+                  ...chat,
+                  bookmarkIds: Array.from(
+                    new Set([...(chat.bookmarkIds ?? []), created.id]),
+                  ),
+                }
+              : chat,
+          ),
+        );
+      }
+      return created;
+    },
+    [],
+  );
+
+  const updateBookmark = useCallback(
+    async (id: string, patch: UpdateBookmarkBody): Promise<AppBookmark> => {
+      const updated = await bookmarksApi.update(id, patch);
+      setBookmarks((prev) =>
+        prev
+          .map((bookmark) => (bookmark.id === id ? updated : bookmark))
+          .sort((a, b) => a.position - b.position),
+      );
+      return updated;
+    },
+    [],
+  );
+
+  const deleteBookmark = useCallback(async (id: string): Promise<void> => {
+    await bookmarksApi.remove(id);
+    setBookmarks((prev) => prev.filter((bookmark) => bookmark.id !== id));
+    setChats((prev) =>
+      prev.map((chat) => ({
+        ...chat,
+        bookmarkIds: (chat.bookmarkIds ?? []).filter(
+          (bookmarkId) => bookmarkId !== id,
+        ),
+      })),
+    );
+  }, []);
+
+  const toggleChatBookmark = useCallback(
+    (chatId: string, bookmarkId: string) => {
+      const chat = chats.find((row) => row.id === chatId);
+      const current = chat?.bookmarkIds ?? [];
+      const adding = !current.includes(bookmarkId);
+      const next = adding
+        ? [...current, bookmarkId]
+        : current.filter((id) => id !== bookmarkId);
+
+      setChats((prev) =>
+        prev.map((row) =>
+          row.id === chatId ? { ...row, bookmarkIds: next } : row,
+        ),
+      );
+      setBookmarks((prev) =>
+        prev.map((bookmark) =>
+          bookmark.id === bookmarkId
+            ? {
+                ...bookmark,
+                count: Math.max(0, bookmark.count + (adding ? 1 : -1)),
+              }
+            : bookmark,
+        ),
+      );
+
+      if (isPersistedUuid(chatId)) {
+        bookmarksApi.setChatBookmarks(chatId, next).catch(() => {});
+      }
+    },
+    [chats],
+  );
+
+  const moveBookmark = useCallback(
+    (id: string, direction: -1 | 1) => {
+      const ordered = [...bookmarks].sort((a, b) => a.position - b.position);
+      const index = ordered.findIndex((bookmark) => bookmark.id === id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= ordered.length) return;
+
+      const next = [...ordered];
+      const [moved] = next.splice(index, 1);
+      if (!moved) return;
+      next.splice(target, 0, moved);
+
+      const withPositions = next.map((bookmark, position) => ({
+        ...bookmark,
+        position,
+      }));
+      setBookmarks(withPositions);
+      for (const bookmark of withPositions) {
+        const before = bookmarks.find((row) => row.id === bookmark.id);
+        if (before && before.position !== bookmark.position) {
+          bookmarksApi
+            .update(bookmark.id, { position: bookmark.position })
+            .catch(() => {});
+        }
+      }
+    },
+    [bookmarks],
+  );
 
   const deleteChat = useCallback((id: string) => {
     setChats((prev) => prev.filter((c) => c.id !== id));
@@ -323,8 +481,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       value={{
         chats,
         documents,
+        bookmarks,
         chatsLoading,
         documentsLoading,
+        bookmarksLoading,
         currentChatId,
         setCurrentChatId: setCurrentChatIdState,
         createChat,
@@ -333,6 +493,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         updateChatDocuments,
         togglePinChat,
         deleteChat,
+        createBookmark,
+        updateBookmark,
+        deleteBookmark,
+        toggleChatBookmark,
+        moveBookmark,
         addDocument,
         replaceDocument,
         updateDocument,

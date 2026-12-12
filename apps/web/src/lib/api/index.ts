@@ -1,6 +1,7 @@
 export { authApi } from "./auth";
 export { documentsApi } from "./documents";
 export { chatsApi } from "./chats";
+export { bookmarksApi, type CreateBookmarkBody, type UpdateBookmarkBody } from "./bookmarks";
 export { messagesApi, type MessageSendOptions } from "./messages";
 export { settingsApi } from "./settings";
 export { usageApi } from "./usage";

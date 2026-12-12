@@ -1242,6 +1242,8 @@ export function Workspace() {
         onKeysChanged={refreshUsage}
         isPinned={Boolean(activeChat?.pinned)}
         onTogglePin={activeChat ? () => togglePinChat(activeChat.id) : undefined}
+        chatId={activeChat && isPersistedUuid(activeChat.id) ? activeChat.id : null}
+        bookmarkIds={activeChat?.bookmarkIds ?? []}
       />
 
       <ServerBusyBanner active={serverBusy} onAddKey={() => setOutOfQuestionsOpen(true)} />

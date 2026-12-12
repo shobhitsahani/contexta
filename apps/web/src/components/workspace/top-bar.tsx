@@ -3,14 +3,19 @@
 import * as React from "react";
 import { type LlmKey } from "@contexta/shared";
 import {
-  Copy,
   FileText,
   Menu,
+  Pin,
+  PinOff,
   PlusCircle,
 } from "lucide-react";
+import { toast } from "sonner";
+import { BookmarkDialog } from "@/components/bookmarks/bookmark-dialog";
+import { BookmarkMenu } from "@/components/bookmarks/bookmark-menu";
+import { useApp } from "@/context/app-context";
 import { useUi } from "@/components/ui-context";
-import { ProviderLogo } from "@/components/landing/provider-marquee";
-import { findProviderById, type ModelProviderEntry } from "@/components/workspace/model-catalog";
+import { ModelSelector } from "@/components/workspace/model-selector";
+import { type ModelProviderEntry } from "@/components/workspace/model-catalog";
 import { cn } from "@/lib/utils";
 
 interface TopBarProps {
@@ -28,6 +33,9 @@ interface TopBarProps {
   onKeysChanged?: () => void;
   isPinned?: boolean;
   onTogglePin?: () => void;
+  /** Persisted chat id; bookmarking is unavailable for unsaved chats. */
+  chatId?: string | null;
+  bookmarkIds?: string[];
 }
 
 export function TopBar({
@@ -39,13 +47,20 @@ export function TopBar({
   onToggleDocuments,
   modelLabel = "gemini-2.5-flash",
   providerId = "google",
+  savedKeys = [],
+  modelSuggestions,
+  onSelectModel,
+  onKeysChanged,
   isPinned = false,
   onTogglePin,
+  chatId = null,
+  bookmarkIds = [],
 }: TopBarProps) {
-  const { toggleSidebar, newChat } = useUi();
-  const activeProvider = findProviderById(providerId);
+  const { bookmarks, createBookmark, toggleChatBookmark } = useApp();
+  const { toggleSidebar, newChat, setSidebarView, setSidebarCollapsed } = useUi();
   const [editing, setEditing] = React.useState(false);
   const [value, setValue] = React.useState(title);
+  const [bookmarkOpen, setBookmarkOpen] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -82,16 +97,15 @@ export function TopBar({
           <Menu className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
         </button>
 
-        {/* Active model + provider, displayed as a static label (no dropdown) */}
-        <div
-          title={`Active model: ${modelLabel}`}
-          className="inline-flex h-8 shrink-0 items-center gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[13px] font-medium text-[var(--text)]"
-        >
-          <span className="h-3.5 w-3.5 shrink-0 text-[var(--text)]" aria-hidden="true">
-            <ProviderLogo id={activeProvider.id} />
-          </span>
-          <span className="max-w-[160px] truncate">{modelLabel}</span>
-        </div>
+        {/* LibreChat-style dual-panel model & provider selector */}
+        <ModelSelector
+          selectedProviderId={providerId}
+          selectedModel={modelLabel}
+          savedKeys={savedKeys}
+          suggestions={modelSuggestions}
+          onSelectModel={(provider, model) => onSelectModel?.(provider, model)}
+          onKeysChanged={onKeysChanged}
+        />
 
         {/* Quick header action buttons beside model pill (LibreChat header bar) */}
         <div className="flex items-center gap-1.5">
@@ -100,18 +114,30 @@ export function TopBar({
               type="button"
               onClick={onTogglePin}
               aria-label={isPinned ? "Unpin chat" : "Pin chat"}
-              title={isPinned ? "Unpin chat" : "Pin / Bookmark chat"}
+              title={isPinned ? "Unpin chat" : "Pin chat"}
               className={cn(
                 "ring-focus inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-[var(--border)] bg-[var(--surface)] transition-colors duration-150 hover:bg-[var(--surface-2)]",
                 isPinned ? "text-[var(--accent-text)]" : "text-[var(--text-muted)] hover:text-[var(--text)]",
               )}
             >
-              <Copy
-                className={cn("h-3.5 w-3.5", isPinned && "text-[var(--accent-text)]")}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
+              {isPinned ? (
+                <PinOff className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Pin className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              )}
             </button>
+          )}
+          {canRename && chatId && (
+            <BookmarkMenu
+              bookmarks={bookmarks}
+              activeIds={bookmarkIds}
+              onToggle={(bookmarkId) => toggleChatBookmark(chatId, bookmarkId)}
+              onNew={() => setBookmarkOpen(true)}
+              onManage={() => {
+                setSidebarView("bookmarks");
+                setSidebarCollapsed(false);
+              }}
+            />
           )}
           <button
             type="button"
@@ -180,6 +206,21 @@ export function TopBar({
           </span>
         </button>
       </div>
+
+      <BookmarkDialog
+        open={bookmarkOpen}
+        onOpenChange={setBookmarkOpen}
+        canAttach={Boolean(chatId)}
+        attachDefault
+        onSubmit={async (values) => {
+          await createBookmark({
+            name: values.name,
+            description: values.description,
+            attachToChatId: values.addToChat ? chatId : null,
+          });
+          toast.success(`Bookmark "${values.name}" saved.`);
+        }}
+      />
     </header>
   );
 }

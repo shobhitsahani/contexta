@@ -46,6 +46,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   DEMO_SESSION_REQUIRED: "Start a demo session first.",
   DEMO_LIMIT_REACHED: "You’ve reached the demo limit. Sign up to keep chatting.",
   ACCOUNT_DELETE_CONFIRMATION_REQUIRED: "Type DELETE to confirm account deletion.",
+  BOOKMARK_NAME_TAKEN: "You already have a bookmark with that name. Pick another.",
 };
 
 const FALLBACK = "Something went wrong. Please try again.";

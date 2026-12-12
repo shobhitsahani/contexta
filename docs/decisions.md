@@ -389,3 +389,36 @@ user-visible gain. The deviations above are product-level choices already record
 - Request: remove the model-selector dropdown from the chat top bar.
 - The pill now shows the active model name plus the provider logo as plain text (no chevron, button role, shortcut, or flyout). model-selector.tsx stays in the codebase but is no longer mounted.
 - Model/provider switching is therefore unavailable in the UI for now; the active label still follows the saved BYOK key reported by /settings/llm-key.
+
+## Post-phase: chat bookmarks (2026-12-12)
+- Request: copy LibreChat's bookmark feature. LibreChat models a bookmark as a
+  user-owned **conversation tag** (`TConversationTag`): name, optional
+  description, a drag-order position, and a count of tagged conversations,
+  attached many-to-many. Contexta copies that model, not message bookmarks.
+- Data: `bookmarks` (user-scoped, unique name per user, position) plus the
+  `chat_bookmarks` join table. Deleting a bookmark or chat cascades its links.
+  `bookmarkIds` is returned on every chat list/get/create/update response so the
+  web client can render the ribbon state without a second request.
+- API: `GET/POST/PATCH/DELETE /api/bookmarks` and
+  `PUT /api/chats/:id/bookmarks` (replace-set, matching LibreChat's tag flow).
+  Duplicate names return the new `BOOKMARK_NAME_TAKEN` code. Limits live in
+  `LIMITS`: 50 bookmarks per user, 20 per chat, name 128 chars, description
+  1048 chars.
+- UI: the header ribbon opens a menu (New bookmark, toggle list with per-tag
+  counts, Manage bookmarks). It only renders for persisted chats; the create
+  dialog's "Add to this chat" checkbox is shown there and defaults on. The
+  sidebar gets a Bookmarks view (search, create, edit, delete, up/down reorder)
+  and clicking a row filters the chat list with a removable chip.
+- Reorder uses explicit up/down buttons rather than LibreChat's drag-and-drop
+  (no new drag dependency); positions are persisted through PATCH.
+- The header pin button previously used a `Copy` glyph as a placeholder; it now
+  uses lucide `Pin`/`PinOff`. The Memories rail icon moved from `Bookmark` to
+  `Brain` so it no longer duplicates the Bookmarks `BookMarked` icon.
+- Not copied: LibreChat's bookmark permission/role matrix and its separate
+  side-panel drag session. Contexta has no roles, and the API still scopes every
+  bookmark and link by the authenticated user id.
+- Verified with 11 API tests, the existing chats suite, 85 web unit tests, and a
+  Playwright pass (create from header, toggle, panel create/rename/delete,
+  filter). The smoke account is unverified, so `/api/documents` returns 403
+  `EMAIL_NOT_VERIFIED` during the run; that gate predates bookmarks and is
+  unrelated.

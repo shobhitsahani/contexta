@@ -1,4 +1,5 @@
 import {
+  type Bookmark,
   type Chat,
   type Document,
   type Message,
@@ -18,6 +19,9 @@ export interface AppChat extends Chat {
   userId?: string | null;
   documentIds?: string[];
 }
+
+/** A saved bookmark (LibreChat-style conversation tag). */
+export type AppBookmark = Bookmark;
 
 /** A citation rendered in the UI (shared's MessageSource). */
 export type AppCitation = MessageSource;

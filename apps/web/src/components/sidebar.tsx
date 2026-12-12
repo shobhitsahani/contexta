@@ -4,6 +4,8 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Bookmark,
+  BookMarked,
+  Brain,
   Check,
   ChevronUp,
   Copy,
@@ -30,6 +32,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
 import { useUi } from "@/components/ui-context";
+import { BookmarksPanel } from "@/components/bookmarks/bookmarks-panel";
 import { usePreferences } from "@/lib/preferences";
 import {
   PROMPT_CATEGORIES,
@@ -268,13 +271,14 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const {
     chats,
+    bookmarks,
     currentChatId,
     setCurrentChatId,
     renameChat,
     togglePinChat,
     deleteChat,
   } = useApp();
-  const { setShortcutsOpen, setApiKeyOpen, openSettings, sidebarView, setCreateProjectOpen } = useUi();
+  const { setShortcutsOpen, setApiKeyOpen, openSettings, sidebarView, setSidebarView, setCreateProjectOpen } = useUi();
   const { preferences, update } = usePreferences();
   const { prompts, setPrompts } = useSavedPrompts();
   const { skills, setSkills } = useSavedSkills();
@@ -313,6 +317,13 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
 
   const [renamingId, setRenamingId] = React.useState<string | null>(null);
   const [chatToDelete, setChatToDelete] = React.useState<AppChat | null>(null);
+  const [bookmarkFilterId, setBookmarkFilterId] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (bookmarkFilterId && !bookmarks.some((bookmark) => bookmark.id === bookmarkFilterId)) {
+      setBookmarkFilterId(null);
+    }
+  }, [bookmarks, bookmarkFilterId]);
   const [userMenuOpen, setUserMenuOpen] = React.useState(false);
   const [profile, setProfile] = React.useState<{ name: string | null; email: string | null }>({
     name: null,
@@ -350,7 +361,13 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   }, [userMenuOpen]);
 
   const activeId = (pathname?.match(/^\/dashboard\/([^/]+)/)?.[1] ?? currentChatId) || null;
-  const visible = chats;
+  const activeBookmarkFilter = bookmarkFilterId
+    ? bookmarks.find((bookmark) => bookmark.id === bookmarkFilterId) ?? null
+    : null;
+  const filterActive = Boolean(bookmarkFilterId && activeBookmarkFilter);
+  const visible = filterActive
+    ? chats.filter((chat) => (chat.bookmarkIds ?? []).includes(bookmarkFilterId as string))
+    : chats;
   const pinned = visible.filter((chat) => chat.pinned);
   const grouped = React.useMemo(() => {
     const buckets: Record<string, AppChat[]> = {
@@ -499,6 +516,15 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             );
           })()}
         </div>
+      ) : sidebarView === "bookmarks" ? (
+        <BookmarksPanel
+          onNavigate={onNavigate}
+          onFilter={(bookmarkId) => {
+            setBookmarkFilterId(bookmarkId);
+            setSidebarView("chats");
+            if (!pathname?.startsWith("/dashboard")) router.push("/dashboard");
+          }}
+        />
       ) : sidebarView === "skills" ? (
         <div className="flex min-h-0 flex-1 flex-col px-3 py-3">
           <div className="flex items-center justify-between pb-2.5">
@@ -799,6 +825,27 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       ) : (
         <nav aria-label="Chats" className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+          {filterActive && activeBookmarkFilter && (
+            <div className="mb-3 flex items-center justify-between gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5">
+              <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium text-[var(--text)]">
+                <Bookmark
+                  className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <span className="truncate">{activeBookmarkFilter.name}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setBookmarkFilterId(null)}
+                aria-label="Clear bookmark filter"
+                title="Clear bookmark filter"
+                className="ring-focus shrink-0 rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text)]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <div className="mb-3 px-1">
             <p className="px-1.5 pb-1.5 text-[11.5px] font-medium text-[var(--text-muted)]">
               Projects
@@ -820,7 +867,11 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             No chats yet. Your first conversation will show up here.
           </p>
         ) : visible.length === 0 ? (
-          <p className="px-2 py-6 text-[12.5px] text-[var(--text-muted)]">No chats match that search.</p>
+          <p className="px-2 py-6 text-[12.5px] text-[var(--text-muted)]">
+            {filterActive
+              ? "No chats carry this bookmark yet."
+              : "No chats match that search."}
+          </p>
         ) : (
           <>
             {pinned.length > 0 && (
@@ -1225,6 +1276,19 @@ function IconRail() {
           <button
             type="button"
             onClick={() => {
+              setSidebarView("bookmarks");
+              setSidebarCollapsed(false);
+            }}
+            aria-label="Bookmarks"
+            title="Bookmarks"
+            className={railBtnClass(sidebarView === "bookmarks")}
+          >
+            <BookMarked className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setSidebarView("skills");
               setSidebarCollapsed(false);
               if (!onSkills) router.push("/skills");
@@ -1257,7 +1321,7 @@ function IconRail() {
             title="Saved memories"
             className={railBtnClass(false)}
           >
-            <Bookmark className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+            <Brain className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
       </div>
