@@ -50,6 +50,7 @@ export const ErrorCodeSchema = z.enum([
   "DEMO_SESSION_REQUIRED",
   "DEMO_LIMIT_REACHED",
   "ACCOUNT_DELETE_CONFIRMATION_REQUIRED",
+  "BOOKMARK_NAME_TAKEN",
   "UNKNOWN",
 ]);
 export type ErrorCodeType = z.infer<typeof ErrorCodeSchema>;
@@ -467,6 +468,11 @@ export const API_ROUTES = {
     documents: (id: string) => `/chats/${id}/documents`,
     document: (id: string, documentId: string) =>
       `/chats/${id}/documents/${documentId}`,
+    bookmarks: (id: string) => `/chats/${id}/bookmarks`,
+  },
+  bookmarks: {
+    list: "/bookmarks",
+    byId: (id: string) => `/bookmarks/${id}`,
   },
   messages: {
     webSearch: (id: string) => `/messages/${id}/web-search`,

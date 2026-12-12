@@ -26,6 +26,7 @@ import {
   type SessionResolver,
 } from './middleware/auth.js';
 import { createChatsRouter } from './routes/chats/index.js';
+import { createBookmarksRouter } from './routes/bookmarks/index.js';
 import { createDemoRouter } from './routes/demo/index.js';
 import { createDocumentsRouter } from './routes/documents/index.js';
 import { createMeRouter } from './routes/me/index.js';
@@ -415,6 +416,12 @@ export function createApp(dependencies: CreateAppDependencies): Express {
     auth,
     chatsLimiter,
     createChatsRouter({ db, quota }),
+  );
+  app.use(
+    '/api/bookmarks',
+    auth,
+    chatsLimiter,
+    createBookmarksRouter({ db }),
   );
   app.use(
     '/api/settings',

@@ -202,6 +202,43 @@ export const chatDocuments = pgTable(
   ],
 );
 
+/** LibreChat-style bookmarks: user-named tags with an optional description. */
+export const bookmarks = pgTable(
+  "bookmarks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").default("").notNull(),
+    position: integer("position").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("bookmarks_user_name_idx").on(table.userId, table.name),
+    index("bookmarks_user_position_idx").on(table.userId, table.position),
+  ],
+);
+
+/** A chat can carry several bookmarks; one bookmark tags many chats. */
+export const chatBookmarks = pgTable(
+  "chat_bookmarks",
+  {
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    bookmarkId: uuid("bookmark_id")
+      .notNull()
+      .references(() => bookmarks.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.chatId, table.bookmarkId] }),
+    index("chat_bookmarks_bookmark_idx").on(table.bookmarkId),
+  ],
+);
+
 export const messages = pgTable(
   "messages",
   {

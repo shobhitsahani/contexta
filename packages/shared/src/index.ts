@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { LIMITS } from "./limits.js";
+
 /** Stable error codes shared by the API and web client. */
 export const ERROR_CODES = [
   "BAD_REQUEST",
@@ -44,6 +46,8 @@ export const ERROR_CODES = [
   "DEMO_LIMIT_REACHED",
   // Phase 9: account deletion
   "ACCOUNT_DELETE_CONFIRMATION_REQUIRED",
+  // Post-phase: bookmarks
+  "BOOKMARK_NAME_TAKEN",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -152,6 +156,8 @@ export const chatSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   pinned: z.boolean(),
+  /** Bookmark ids attached to this chat; empty when it has none. */
+  bookmarkIds: z.array(z.uuid()).default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -171,6 +177,69 @@ export const chatListResponseSchema = z.object({
 export const chatMessagesResponseSchema = z.object({
   messages: z.array(messageSchema),
 });
+
+/* ------------------------------------------------------------------ */
+/* Bookmarks                                                          */
+/* ------------------------------------------------------------------ */
+
+export const bookmarkNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Give the bookmark a name.")
+  .max(LIMITS.BOOKMARK_NAME_MAX);
+
+export const bookmarkDescriptionSchema = z
+  .string()
+  .trim()
+  .max(LIMITS.BOOKMARK_DESCRIPTION_MAX)
+  .optional()
+  .default("");
+
+export const bookmarkSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string(),
+  position: z.number().int().nonnegative(),
+  /** How many chats carry this bookmark. */
+  count: z.number().int().nonnegative(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Bookmark = z.infer<typeof bookmarkSchema>;
+
+export const bookmarkListResponseSchema = z.object({
+  bookmarks: z.array(bookmarkSchema),
+});
+export type BookmarkListResponse = z.infer<typeof bookmarkListResponseSchema>;
+
+export const createBookmarkSchema = z.object({
+  name: bookmarkNameSchema,
+  description: bookmarkDescriptionSchema,
+  /** Attach the new bookmark to this chat after creating it. */
+  chatId: z.uuid().optional(),
+});
+export type CreateBookmarkInput = z.input<typeof createBookmarkSchema>;
+export type CreateBookmarkBody = z.output<typeof createBookmarkSchema>;
+
+export const updateBookmarkSchema = z
+  .object({
+    name: bookmarkNameSchema.optional(),
+    description: z.string().trim().max(LIMITS.BOOKMARK_DESCRIPTION_MAX).optional(),
+    position: z.number().int().nonnegative().optional(),
+  })
+  .refine(
+    (value) =>
+      value.name !== undefined ||
+      value.description !== undefined ||
+      value.position !== undefined,
+    { message: "Provide at least one of name, description or position." },
+  );
+export type UpdateBookmarkInput = z.infer<typeof updateBookmarkSchema>;
+
+export const setChatBookmarksSchema = z.object({
+  bookmarkIds: z.array(z.uuid()).max(LIMITS.BOOKMARKS_PER_CHAT),
+});
+export type SetChatBookmarksInput = z.infer<typeof setChatBookmarksSchema>;
 
 export const providerKeyBodySchema = z.object({
   provider: providerSchema,

@@ -24,6 +24,11 @@ export const LIMITS = {
   UPLOADS_PER_USER_PER_DAY: 30,
   SESSION_TTL_DAYS: 30,
   EMAIL_TOKEN_TTL_MINUTES: 60,
+  // Bookmarks (LibreChat-style conversation tags)
+  BOOKMARKS_PER_USER: 50,
+  BOOKMARKS_PER_CHAT: 20,
+  BOOKMARK_NAME_MAX: 128,
+  BOOKMARK_DESCRIPTION_MAX: 1048,
 } as const;
 
 export type Limits = typeof LIMITS;

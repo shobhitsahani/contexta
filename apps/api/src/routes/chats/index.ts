@@ -13,12 +13,15 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   createChatSchema,
+  setChatBookmarksSchema,
   updateChatSchema,
   LIMITS,
   type MessageSource,
 } from '@contexta/shared';
 import type { Db } from '../../db/client.js';
 import {
+  bookmarks,
+  chatBookmarks,
   chatDocuments,
   chats,
   documents,
@@ -27,6 +30,7 @@ import {
 import { AppError, asyncHandler } from '../../lib/errors.js';
 import { parseOrThrow } from '../../lib/validate.js';
 import { getRequestUser } from '../../middleware/auth.js';
+import { getChatBookmarkIds } from '../bookmarks/index.js';
 import type { QuotaService } from '../../services/quota/index.js';
 import { getStorageService, type StorageService } from '../../services/storage.js';
 import { v4 as uuid } from 'uuid';
@@ -213,6 +217,7 @@ export function createChatsRouter({
       res.status(201).json({
         ...toChatResponse(chat),
         documentIds,
+        bookmarkIds: [],
       });
     }),
   );
@@ -263,11 +268,28 @@ export function createChatsRouter({
         documentIdsByChat.set(link.chatId, list);
       }
 
+      const bookmarkLinks = ids.length
+        ? await db
+            .select({
+              chatId: chatBookmarks.chatId,
+              bookmarkId: chatBookmarks.bookmarkId,
+            })
+            .from(chatBookmarks)
+            .where(inArray(chatBookmarks.chatId, ids))
+        : [];
+      const bookmarkIdsByChat = new Map<string, string[]>();
+      for (const link of bookmarkLinks) {
+        const list = bookmarkIdsByChat.get(link.chatId) ?? [];
+        list.push(link.bookmarkId);
+        bookmarkIdsByChat.set(link.chatId, list);
+      }
+
       const last = page[page.length - 1];
       res.json({
         chats: page.map((chat) => ({
           ...toChatResponse(chat),
           documentIds: documentIdsByChat.get(chat.id) ?? [],
+          bookmarkIds: bookmarkIdsByChat.get(chat.id) ?? [],
         })),
         nextCursor: hasMore && last ? encodeCursor(last) : null,
       });
@@ -298,6 +320,7 @@ export function createChatsRouter({
       res.json({
         ...toChatResponse(chat),
         documentIds,
+        bookmarkIds: await getChatBookmarkIds(db, chatId),
         documents: documentRows,
       });
     }),
@@ -354,7 +377,48 @@ export function createChatsRouter({
       if (!chat) {
         throw AppError.notFound('Chat not found.');
       }
-      res.json(toChatResponse(chat));
+      res.json({
+        ...toChatResponse(chat),
+        bookmarkIds: await getChatBookmarkIds(db, chatId),
+      });
+    }),
+  );
+
+  // PUT /chats/:id/bookmarks — replace the bookmark ids attached to this chat.
+  router.put(
+    '/:id/bookmarks',
+    asyncHandler(async (req, res) => {
+      const user = getRequestUser(req);
+      const chatId = parseChatId(req.params.id);
+      await getOwnedChat(db, chatId, user.id);
+      const body = parseOrThrow(setChatBookmarksSchema, req.body ?? {});
+      const bookmarkIds = [...new Set(body.bookmarkIds)];
+
+      if (bookmarkIds.length > 0) {
+        const owned = await db
+          .select({ id: bookmarks.id })
+          .from(bookmarks)
+          .where(
+            and(
+              inArray(bookmarks.id, bookmarkIds),
+              eq(bookmarks.userId, user.id),
+            ),
+          );
+        if (owned.length !== bookmarkIds.length) {
+          throw AppError.notFound('One or more bookmarks were not found.');
+        }
+      }
+
+      await db.transaction(async (tx) => {
+        await tx.delete(chatBookmarks).where(eq(chatBookmarks.chatId, chatId));
+        if (bookmarkIds.length > 0) {
+          await tx.insert(chatBookmarks).values(
+            bookmarkIds.map((bookmarkId) => ({ chatId, bookmarkId })),
+          );
+        }
+      });
+
+      res.json({ bookmarkIds });
     }),
   );
 
