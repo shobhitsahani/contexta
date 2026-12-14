@@ -113,7 +113,6 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
         }
 
         const userId = getUserId(req);
-        const isDemo = req.body?.isDemo === "true" || req.body?.isDemo === true;
 
         // Anonymous users can never upload documents (plan.md 15.3: "No uploads ... for anonymous users")
         if (!userId) {
@@ -126,52 +125,48 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
 
         // Phase 10: free-tier users must acknowledge the Gemini privacy notice
         // before their first upload. Users with their own key are exempt.
-        if (!isDemo) {
-          const [profile] = await db
-            .select({ privacyConsentAt: users.privacyConsentAt })
-            .from(users)
-            .where(eq(users.id, userId))
+        const [profile] = await db
+          .select({ privacyConsentAt: users.privacyConsentAt })
+          .from(users)
+          .where(eq(users.id, userId))
+          .limit(1);
+
+        if (profile && !profile.privacyConsentAt) {
+          const [ownKey] = await db
+            .select({ id: llmKeys.id })
+            .from(llmKeys)
+            .where(and(eq(llmKeys.userId, userId), eq(llmKeys.isActive, true)))
             .limit(1);
+          const [legacyKey] = ownKey
+            ? []
+            : await db
+                .select({ id: providerKeys.id })
+                .from(providerKeys)
+                .where(eq(providerKeys.userId, userId))
+                .limit(1);
 
-          if (profile && !profile.privacyConsentAt) {
-            const [ownKey] = await db
-              .select({ id: llmKeys.id })
-              .from(llmKeys)
-              .where(and(eq(llmKeys.userId, userId), eq(llmKeys.isActive, true)))
-              .limit(1);
-            const [legacyKey] = ownKey
-              ? []
-              : await db
-                  .select({ id: providerKeys.id })
-                  .from(providerKeys)
-                  .where(eq(providerKeys.userId, userId))
-                  .limit(1);
-
-            if (!ownKey && !legacyKey) {
-              throw new ContextaError({
-                code: "PRIVACY_ACK_REQUIRED",
-                message:
-                  "Please read and accept the privacy notice before uploading your first document.",
-                status: 403,
-              });
-            }
+          if (!ownKey && !legacyKey) {
+            throw new ContextaError({
+              code: "PRIVACY_ACK_REQUIRED",
+              message:
+                "Please read and accept the privacy notice before uploading your first document.",
+              status: 403,
+            });
           }
         }
 
         // Check document count limit for authenticated users (plan.md 14.4)
-        if (!isDemo) {
-          const userDocs = await db
-            .select()
-            .from(documentsTable)
-            .where(eq(documentsTable.userId, userId));
+        const userDocs = await db
+          .select()
+          .from(documentsTable)
+          .where(eq(documentsTable.userId, userId));
 
-          if (userDocs.length >= MAX_DOCUMENTS_PER_USER) {
-            throw new ContextaError({
-              code: "VALIDATION_ERROR",
-              message: `Maximum limit of ${MAX_DOCUMENTS_PER_USER} documents reached`,
-              status: 400,
-            });
-          }
+        if (userDocs.length >= MAX_DOCUMENTS_PER_USER) {
+          throw new ContextaError({
+            code: "VALIDATION_ERROR",
+            message: `Maximum limit of ${MAX_DOCUMENTS_PER_USER} documents reached`,
+            status: 400,
+          });
         }
 
         // Validate file type, size, and magic bytes
@@ -189,17 +184,17 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
           // Upload original file to Object Storage
           await storage.upload(storageKey, file.buffer, mime);
 
-          // Create document record in database
+          // Create document record in database; demo docs are only seeded server-side.
           await db.insert(documentsTable).values({
             id: docId,
-            userId: isDemo ? null : userId,
+            userId,
             name: file.originalname,
             mime,
             sizeBytes: file.size,
             storageKey,
             status: "uploaded",
             summaryStatus: "pending",
-            isDemo,
+            isDemo: false,
           });
 
           // Enqueue background ingestion job

@@ -255,6 +255,43 @@ describe("Documents Route Handlers", () => {
     expect(res.body.error.code).toBe("UNAUTHORIZED");
   });
 
+  it("POST /documents ignores client-sent isDemo=true, enforces quota, and creates a normal deletable doc", async () => {
+    const { app, fakeDb } = createTestApp();
+    const txtBuffer = createTestTxtBuffer("Attempted demo bypass");
+
+    const uploadRes = await request(app)
+      .post("/documents")
+      .set("x-user-id", "user-123")
+      .field("isDemo", "true")
+      .attach("file", txtBuffer, "not-demo.txt");
+
+    expect(uploadRes.status).toBe(201);
+    const created = fakeDb.docs.find((d: any) => d.id === uploadRes.body.id);
+    expect(created).toBeDefined();
+    expect(created.isDemo).toBe(false);
+    expect(created.userId).toBe("user-123");
+
+    // Still subject to quota limit even when isDemo=true is sent
+    const cappedDocs = Array.from({ length: 5 }, (_, i) => ({
+      id: `doc-${i}`,
+      userId: "user-capped",
+      name: `file-${i}.txt`,
+    }));
+    const capped = createTestApp(cappedDocs);
+    const blockedRes = await request(capped.app)
+      .post("/documents")
+      .set("x-user-id", "user-capped")
+      .field("isDemo", "true")
+      .attach("file", txtBuffer, "sixth.txt");
+    expect(blockedRes.status).toBe(400);
+
+    // Owner can delete the document
+    const delRes = await request(app)
+      .delete(`/documents/${uploadRes.body.id}`)
+      .set("x-user-id", "user-123");
+    expect(delRes.status).toBe(204);
+  });
+
   it("POST /documents/:id/summary rejects document that is not ready with 400 DOCUMENT_NOT_READY", async () => {
     const notReadyDoc = {
       id: "doc-not-ready",
