@@ -228,7 +228,13 @@ async function resolveSafeTarget(
     throw new UnsafeBaseUrlError('The base URL must use https.');
   }
 
-  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const hostname = url.hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '');
+  if (!hostname) {
+    throw new UnsafeBaseUrlError('Enter a valid base URL, for example https://api.example.com/v1.');
+  }
   const localhost =
     hostname === 'localhost' || hostname === '::1' || hostname === '127.0.0.1';
 

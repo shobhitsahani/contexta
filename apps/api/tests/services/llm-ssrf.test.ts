@@ -21,7 +21,11 @@ describe('SSRF guard for BYOK base URLs', () => {
   it.each([
     'http://api.example.com/v1',
     'https://localhost/v1',
+    'https://localhost./v1',
+    'https://metadata.google.internal./v1',
+    'https://foo.local./v1',
     'https://127.0.0.1/v1',
+    'https://127.0.0.1./v1',
     'https://10.0.0.5/v1',
     'https://192.168.1.20/v1',
     'https://169.254.169.254/latest',
@@ -29,10 +33,12 @@ describe('SSRF guard for BYOK base URLs', () => {
     'https://user:pass@api.example.com/v1',
     'https://api.example.com/v1?key=secret',
     'https://api.example.com/v1#fragment',
-  ])('rejects %s', async (url) => {
+  ])('rejects %s without invoking DNS resolution', async (url) => {
+    const resolve = vi.fn(publicResolve);
     await expect(
-      assertSafeBaseUrl(url, { resolve: publicResolve }),
+      assertSafeBaseUrl(url, { resolve }),
     ).rejects.toBeInstanceOf(UnsafeBaseUrlError);
+    expect(resolve).not.toHaveBeenCalled();
   });
 
   it('rejects a public hostname that resolves to a private address', async () => {
@@ -80,7 +86,11 @@ describe('SSRF guard for BYOK base URLs', () => {
       'https://172.16.0.5/v1/chat/completions',
       'https://192.168.1.10/v1/chat/completions',
       'https://127.0.0.1/v1/chat/completions',
+      'https://127.0.0.1./v1/chat/completions',
       'https://localhost/v1/chat/completions',
+      'https://localhost./v1/chat/completions',
+      'https://metadata.google.internal./v1/chat/completions',
+      'https://foo.local./v1/chat/completions',
       'http://localhost:11434/v1/chat/completions',
       'https://169.254.169.254/latest/meta-data/',
       'https://[::1]/v1/chat/completions',
