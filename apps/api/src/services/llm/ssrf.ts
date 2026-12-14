@@ -8,6 +8,7 @@
  */
 
 import { lookup } from 'node:dns/promises';
+import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 import { Readable, type Transform } from 'node:stream';
@@ -45,9 +46,11 @@ export interface PinnedRequestParams {
 }
 
 export interface SafeFetchOptions {
+  /** Allow http/https localhost targets (dev-only opt-in). Defaults to false. */
+  allowInsecureLocalhost?: boolean | (() => boolean);
   /** Injectable DNS resolver for tests; defaults to dns.promises.lookup. */
   resolve?: (hostname: string) => Promise<string[]>;
-  /** Injectable transport for unit tests; defaults to Node https.request pinned to resolvedIp. */
+  /** Injectable transport for unit tests; defaults to Node http/https request pinned to resolvedIp. */
   sendRequest?: (params: PinnedRequestParams) => Promise<Response>;
 }
 
@@ -377,11 +380,12 @@ function maybeDecompressResponse(res: Readable, responseHeaders: Headers): Reada
   return current;
 }
 
-async function sendPinnedHttpsRequest(params: PinnedRequestParams): Promise<Response> {
+async function sendPinnedRequest(params: PinnedRequestParams): Promise<Response> {
   return await new Promise<Response>((resolveResponse, rejectResponse) => {
+    const isHttp = params.url.protocol === 'http:';
     const port = params.url.port
       ? Number(params.url.port)
-      : params.url.protocol === 'http:'
+      : isHttp
         ? 80
         : 443;
     const path = `${params.url.pathname}${params.url.search}`;
@@ -401,61 +405,75 @@ async function sendPinnedHttpsRequest(params: PinnedRequestParams): Promise<Resp
       rejectResponse(error);
     };
 
-    const req = httpsRequest(
-      {
-        host: params.resolvedIp,
-        port,
-        path,
-        method: params.method,
-        family: params.family,
-        servername: isIP(params.hostname) ? undefined : params.hostname,
-        headers,
-        signal: params.signal,
-        // Never allow Node to run another DNS lookup between check and connect.
-        lookup: (_host, opts, cb) => {
-          if (opts && (opts as { all?: boolean }).all) {
-            cb(null, [{ address: params.resolvedIp, family: params.family }]);
-          } else {
-            cb(null, params.resolvedIp, params.family);
-          }
-        },
-      },
-      (res) => {
-        const status = res.statusCode ?? 500;
-        if (REDIRECT_STATUS_CODES.has(status)) {
-          res.resume();
-          req.destroy();
-          fail(new UnsafeBaseUrlError('Redirects are not allowed for custom endpoints.'));
-          return;
+    const pinnedLookup = (
+      _host: string,
+      opts: { all?: boolean },
+      cb: (...args: unknown[]) => void,
+    ) => {
+      if (opts && opts.all) {
+        cb(null, [{ address: params.resolvedIp, family: params.family }]);
+      } else {
+        cb(null, params.resolvedIp, params.family);
+      }
+    };
+
+    const onResponse = (res: IncomingMessage) => {
+      const status = res.statusCode ?? 500;
+      if (REDIRECT_STATUS_CODES.has(status)) {
+        res.resume();
+        req.destroy();
+        fail(new UnsafeBaseUrlError('Redirects are not allowed for custom endpoints.'));
+        return;
+      }
+
+      const responseHeaders = new Headers();
+      for (const [key, value] of Object.entries(res.headers)) {
+        if (value === undefined) continue;
+        if (Array.isArray(value)) {
+          for (const entry of value) responseHeaders.append(key, entry);
+        } else {
+          responseHeaders.set(key, value);
         }
+      }
 
-        const responseHeaders = new Headers();
-        for (const [key, value] of Object.entries(res.headers)) {
-          if (value === undefined) continue;
-          if (Array.isArray(value)) {
-            for (const entry of value) responseHeaders.append(key, entry);
-          } else {
-            responseHeaders.set(key, value);
-          }
-        }
+      const webBody =
+        params.method === 'HEAD' || status === 204 || status === 304
+          ? null
+          : (Readable.toWeb(
+              maybeDecompressResponse(res, responseHeaders),
+            ) as ReadableStream<Uint8Array>);
 
-        const webBody =
-          params.method === 'HEAD' || status === 204 || status === 304
-            ? null
-            : (Readable.toWeb(
-                maybeDecompressResponse(res, responseHeaders),
-              ) as ReadableStream<Uint8Array>);
+      settled = true;
+      resolveResponse(
+        new Response(webBody, {
+          status,
+          statusText: res.statusMessage ?? '',
+          headers: responseHeaders,
+        }),
+      );
+    };
 
-        settled = true;
-        resolveResponse(
-          new Response(webBody, {
-            status,
-            statusText: res.statusMessage ?? '',
-            headers: responseHeaders,
-          }),
+    const baseRequestOptions = {
+      host: params.resolvedIp,
+      port,
+      path,
+      method: params.method,
+      family: params.family,
+      headers,
+      signal: params.signal,
+      // Never allow Node to run another DNS lookup between check and connect.
+      lookup: pinnedLookup as never,
+    };
+
+    const req = isHttp
+      ? httpRequest(baseRequestOptions, onResponse)
+      : httpsRequest(
+          {
+            ...baseRequestOptions,
+            servername: isIP(params.hostname) ? undefined : params.hostname,
+          },
+          onResponse,
         );
-      },
-    );
 
     req.on('error', fail);
     if (params.body && params.body.byteLength > 0) {
@@ -471,7 +489,7 @@ async function sendPinnedHttpsRequest(params: PinnedRequestParams): Promise<Resp
  * and rejects redirects.
  */
 export function createSafeFetch(options: SafeFetchOptions = {}): typeof fetch {
-  const sendRequest = options.sendRequest ?? sendPinnedHttpsRequest;
+  const sendRequest = options.sendRequest ?? sendPinnedRequest;
 
   return async (
     input: string | URL | Request,
@@ -484,7 +502,13 @@ export function createSafeFetch(options: SafeFetchOptions = {}): typeof fetch {
           ? input.toString()
           : input.url;
 
+    const allowInsecureLocalhost =
+      typeof options.allowInsecureLocalhost === 'function'
+        ? options.allowInsecureLocalhost()
+        : Boolean(options.allowInsecureLocalhost);
+
     const target = await resolveSafeTarget(requestUrl, {
+      allowInsecureLocalhost,
       resolve: options.resolve,
       allowQueryOrHash: true,
     });

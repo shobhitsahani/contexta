@@ -6,11 +6,12 @@ import {
   providerKeyBodySchema,
   providerKeyDeleteQuerySchema,
 } from '@contexta/shared';
-import { getEnv } from '../../config/env.js';
+import { getEnv, isLocalLlmUrlsAllowed, type Env } from '../../config/env.js';
 import type { Db } from '../../db/client.js';
 import { providerKeys } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
 import { asyncHandler } from '../../lib/errors.js';
+import type { Logger } from '../../lib/logger.js';
 import { parseOrThrow } from '../../lib/validate.js';
 import { getRequestUser } from '../../middleware/auth.js';
 import {
@@ -43,13 +44,39 @@ export interface SettingsRouterDependencies {
   masterKey: Buffer;
   providerValidator: ProviderValidator;
   voiceProvider?: VoiceTokenProvider;
+  logger?: Logger;
 }
 
 /**
  * A tiny read-only call to the user's endpoint proves the key and URL work
  * before we store them. 429 means the key was accepted but throttled.
  */
-const safeEndpointFetch = createSafeFetch();
+const safeEndpointFetch = createSafeFetch({
+  allowInsecureLocalhost: () => isLocalLlmUrlsAllowed(getEnv()),
+});
+
+function resolveAllowLocalhostUrls(env: Env, logger?: Logger): boolean {
+  if (!env.ALLOW_LOCAL_LLM_URLS) return false;
+  if (env.NODE_ENV === 'production') {
+    const fields = {
+      setting: 'ALLOW_LOCAL_LLM_URLS',
+      nodeEnv: env.NODE_ENV,
+    };
+    if (logger) {
+      logger.warn(
+        'ALLOW_LOCAL_LLM_URLS=true is ignored when NODE_ENV=production.',
+        fields,
+      );
+    } else {
+      console.warn(
+        'ALLOW_LOCAL_LLM_URLS=true is ignored when NODE_ENV=production.',
+        fields,
+      );
+    }
+    return false;
+  }
+  return true;
+}
 
 async function validateCompatibleEndpoint(
   baseUrl: string,
@@ -107,8 +134,10 @@ export function createSettingsRouter({
   masterKey,
   providerValidator,
   voiceProvider,
+  logger,
 }: SettingsRouterDependencies): Router {
   const router = Router();
+  resolveAllowLocalhostUrls(getEnv(), logger);
   const voiceValidator = voiceProvider ?? new AssemblyAIVoiceProvider({ timeoutMs: getEnv().PROVIDER_TIMEOUT_MS });
 
   // PUT /settings/provider-key — validate before persisting, then encrypt.
@@ -209,8 +238,11 @@ export function createSettingsRouter({
     const env = getEnv();
     let baseUrl: string | undefined;
     if (body.provider === 'openai_compatible') {
+      const allowInsecureLocalhost = resolveAllowLocalhostUrls(env, logger);
       try {
-        baseUrl = await assertSafeBaseUrl(body.baseUrl!);
+        baseUrl = await assertSafeBaseUrl(body.baseUrl!, {
+          allowInsecureLocalhost,
+        });
       } catch (error) {
         if (error instanceof UnsafeBaseUrlError) {
           throw new AppError(400, 'VALIDATION_ERROR', error.message);

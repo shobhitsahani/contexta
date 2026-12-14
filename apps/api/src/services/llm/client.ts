@@ -10,7 +10,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { generateText, streamText, type LanguageModel } from 'ai';
-import type { Env } from '../../config/env.js';
+import { getEnv, isLocalLlmUrlsAllowed, type Env } from '../../config/env.js';
 import { normalizeUsage } from '../../lib/tokens.js';
 import type {
   LlmClient,
@@ -26,7 +26,11 @@ export class AiSdkLlmClient implements LlmClient {
   private readonly safeFetch: typeof fetch;
 
   constructor(options: { fetch?: typeof fetch } = {}) {
-    this.safeFetch = options.fetch ?? createSafeFetch();
+    this.safeFetch =
+      options.fetch ??
+      createSafeFetch({
+        allowInsecureLocalhost: () => isLocalLlmUrlsAllowed(getEnv()),
+      });
   }
 
   private modelFor(credentials: ResolvedChatCredentials): LanguageModel {

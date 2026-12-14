@@ -4,6 +4,16 @@ import { z } from 'zod';
 const emptyStringToUndefined = (value: unknown): unknown =>
   typeof value === 'string' && value.trim() === '' ? undefined : value;
 
+const parseStrictBoolean = (value: unknown): unknown => {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const trimmed = value.trim().toLowerCase();
+    if (trimmed === 'true') return true;
+    if (trimmed === 'false' || trimmed === '') return false;
+  }
+  return value;
+};
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(3001),
@@ -31,6 +41,10 @@ const envSchema = z.object({
 
   // Provider key validation
   PROVIDER_TIMEOUT_MS: z.coerce.number().int().positive().default(8000),
+  ALLOW_LOCAL_LLM_URLS: z.preprocess(
+    parseStrictBoolean,
+    z.boolean().default(false),
+  ),
   OPENAI_DEFAULT_MODEL: z.string().default('gpt-4.1-mini'),
   ANTHROPIC_DEFAULT_MODEL: z.string().default('claude-sonnet-4-5'),
   GEMINI_DEFAULT_MODEL: z.string().default('gemini-3.5-flash-lite'),
@@ -144,6 +158,11 @@ export function hasUsableFreeChatKey(env: Env): boolean {
   const key = env.FREE_CHAT_API_KEY?.trim() ?? '';
   if (!key) return false;
   return key !== 'test-key' || env.NODE_ENV === 'test';
+}
+
+/** Localhost BYOK URLs are opt-in and strictly forbidden in production. */
+export function isLocalLlmUrlsAllowed(env: Env): boolean {
+  return Boolean(env.ALLOW_LOCAL_LLM_URLS && env.NODE_ENV !== 'production');
 }
 
 let _env: Env | undefined;

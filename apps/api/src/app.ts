@@ -477,7 +477,13 @@ export function createApp(dependencies: CreateAppDependencies): Express {
     '/api/settings',
     auth,
     settingsLimiter,
-    createSettingsRouter({ db, masterKey, providerValidator, voiceProvider }),
+    createSettingsRouter({
+      db,
+      masterKey,
+      providerValidator,
+      voiceProvider,
+      logger,
+    }),
   );
   app.use(
     '/api/usage',

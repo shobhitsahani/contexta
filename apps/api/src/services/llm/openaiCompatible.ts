@@ -8,6 +8,7 @@
 
 import { createOpenAI } from '@ai-sdk/openai';
 import { streamText } from 'ai';
+import { getEnv, isLocalLlmUrlsAllowed } from '../../config/env.js';
 import { normalizeUsage } from '../../lib/tokens.js';
 import { mapLlmError } from './errors.js';
 import { createSafeFetch } from './ssrf.js';
@@ -22,7 +23,11 @@ export class OpenAICompatibleProvider implements LLMProvider {
   private readonly safeFetch: typeof fetch;
 
   constructor(options: { fetch?: typeof fetch } = {}) {
-    this.safeFetch = options.fetch ?? createSafeFetch();
+    this.safeFetch =
+      options.fetch ??
+      createSafeFetch({
+        allowInsecureLocalhost: () => isLocalLlmUrlsAllowed(getEnv()),
+      });
   }
 
   async *stream(request: LLMStreamRequest): AsyncIterable<LLMStreamChunk> {

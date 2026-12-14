@@ -48,4 +48,17 @@ describe("config/env", () => {
     setEnv({ FREE_CHAT_API_KEY: "real-server-key" });
     expect(hasUsableFreeChatKey(getEnv())).toBe(true);
   });
+
+  it("parses ALLOW_LOCAL_LLM_URLS with default false and strict boolean coercion", () => {
+    delete process.env.ALLOW_LOCAL_LLM_URLS;
+    expect(getEnv().ALLOW_LOCAL_LLM_URLS).toBe(false);
+
+    (setEnv as any)(undefined);
+    process.env.ALLOW_LOCAL_LLM_URLS = "false";
+    expect(getEnv().ALLOW_LOCAL_LLM_URLS).toBe(false);
+
+    (setEnv as any)(undefined);
+    process.env.ALLOW_LOCAL_LLM_URLS = "true";
+    expect(getEnv().ALLOW_LOCAL_LLM_URLS).toBe(true);
+  });
 });
