@@ -200,6 +200,28 @@ describe('chat management', () => {
       .expect(404);
   });
 
+  it('does not expose another user document name when detaching an unowned document id', async () => {
+    const chat = await createChat('Isolation');
+    const secretDoc = await seedDocument(database.db, otherUser.id, {
+      status: 'ready',
+      name: 'secret-roadmap.pdf',
+    });
+
+    await request(app)
+      .delete(`/api/chats/${chat.id}/documents/${secretDoc.id}`)
+      .set('Origin', 'http://localhost:3000')
+      .set(authHeader(user.id))
+      .expect(204);
+
+    const notices = await database.db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.chatId, chat.id), eq(messages.kind, 'notice')));
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.content).toBe('Document removed: document');
+    expect(notices[0]?.content).not.toContain('secret-roadmap.pdf');
+  });
+
   it('deletes unshared documents and their files, but keeps shared ones', async () => {
     const shared = await seedDocument(database.db, user.id, {
       status: 'ready',

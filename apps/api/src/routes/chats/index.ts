@@ -523,7 +523,7 @@ export function createChatsRouter({
       const rows = await db
         .select({ name: documents.name })
         .from(documents)
-        .where(eq(documents.id, documentId))
+        .where(and(eq(documents.id, documentId), eq(documents.userId, user.id)))
         .limit(1);
       await db
         .delete(chatDocuments)
