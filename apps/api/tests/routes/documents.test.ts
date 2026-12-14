@@ -143,4 +143,42 @@ describe("documents router (summary)", () => {
 
     expect(res.status).toBe(401);
   });
+
+  it("allows GET /:id/summary on a demo doc but rejects POST /:id/summary without ownership", async () => {
+    docStore = [
+      {
+        id: "demo-1",
+        userId: null,
+        name: "demo.txt",
+        mime: "text/plain",
+        status: "ready",
+        summaryStatus: "ready",
+        storageKey: "demo://handbook",
+        pageCount: 1,
+        isDemo: true,
+        createdAt: new Date(),
+      },
+    ];
+    summaryStore.push({
+      documentId: "demo-1",
+      level: 0,
+      ordinal: 0,
+      title: "Overview",
+      pageStart: 1,
+      pageEnd: 1,
+      text: JSON.stringify({ overview: "Demo overview.", keyPoints: ["k1"] }),
+    });
+
+    const app = makeApp();
+    const getRes = await request(app)
+      .get("/documents/demo-1/summary")
+      .set("x-test-user-id", "u1");
+    expect(getRes.status).toBe(200);
+    expect(getRes.body.overview).toBe("Demo overview.");
+
+    const postRes = await request(app)
+      .post("/documents/demo-1/summary")
+      .set("x-test-user-id", "u1");
+    expect(postRes.status).toBe(404);
+  });
 });

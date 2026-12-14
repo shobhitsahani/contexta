@@ -491,15 +491,13 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
       }
 
       const doc = rows[0];
-      if (!doc.isDemo) {
-        if (doc.userId !== userId) {
-          return res.status(404).json({
-            error: {
-              code: "NOT_FOUND",
-              message: "Document not found",
-            },
-          });
-        }
+      if (doc.isDemo || doc.userId !== userId) {
+        return res.status(404).json({
+          error: {
+            code: "NOT_FOUND",
+            message: "Document not found",
+          },
+        });
       }
 
       if (doc.status !== "ready") {
@@ -555,7 +553,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
         : await resolveSummaryCredentials({
             db,
             masterKey: deps.masterKey,
-            userId: doc.userId ?? userId,
+            userId,
           });
 
       if (deps.llm || creds) {
