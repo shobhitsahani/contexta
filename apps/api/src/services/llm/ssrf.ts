@@ -8,7 +8,9 @@
  */
 
 import { lookup } from 'node:dns/promises';
+import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
+import { Readable } from 'node:stream';
 
 export class UnsafeBaseUrlError extends Error {
   constructor(message: string) {
@@ -18,10 +20,36 @@ export class UnsafeBaseUrlError extends Error {
 }
 
 export interface SafeBaseUrlOptions {
-  /** Allow plain http only for localhost (development). Defaults to false. */
+  /** Allow plain http only for localhost (explicit opt-in for unit tests). Defaults to false. */
   allowInsecureLocalhost?: boolean;
   /** Injectable for tests; defaults to dns.promises.lookup. */
   resolve?: (hostname: string) => Promise<string[]>;
+}
+
+export interface PinnedRequestParams {
+  url: URL;
+  hostname: string;
+  resolvedIp: string;
+  family: 4 | 6;
+  method: string;
+  headers: Record<string, string>;
+  body?: Buffer;
+  signal?: AbortSignal;
+  redirect: 'error';
+}
+
+export interface SafeFetchOptions {
+  /** Injectable DNS resolver for tests; defaults to dns.promises.lookup. */
+  resolve?: (hostname: string) => Promise<string[]>;
+  /** Injectable transport for unit tests; defaults to Node https.request pinned to resolvedIp. */
+  sendRequest?: (params: PinnedRequestParams) => Promise<Response>;
+}
+
+interface SafeOutboundTarget {
+  url: URL;
+  hostname: string;
+  resolvedIp: string;
+  family: 4 | 6;
 }
 
 const BLOCKED_HOSTNAMES = new Set([
@@ -62,19 +90,106 @@ export function isPrivateIpv4(address: string): boolean {
   return false;
 }
 
-export function isPrivateIpv6(address: string): boolean {
-  const value = address.toLowerCase().split('%')[0];
+function ipv4ToHex(parts: number[]): [number, number] {
+  return [((parts[0]! << 8) | parts[1]!) >>> 0, ((parts[2]! << 8) | parts[3]!) >>> 0];
+}
 
-  if (value === '::' || value === '::1') return true;
-  if (value.startsWith('fe8') || value.startsWith('fe9') || value.startsWith('fea') || value.startsWith('feb')) {
-    return true; // link-local fe80::/10
+function parseIpv6ToHextets(address: string): number[] | null {
+  const withoutZone = address.toLowerCase().split('%')[0] ?? '';
+  if (!withoutZone) return null;
+
+  let head = withoutZone;
+  let embedded: [number, number] | null = null;
+  if (withoutZone.includes('.')) {
+    const lastColon = withoutZone.lastIndexOf(':');
+    if (lastColon === -1) return null;
+    const ipv4Parts = parseIpv4(withoutZone.slice(lastColon + 1));
+    if (!ipv4Parts) return null;
+    embedded = ipv4ToHex(ipv4Parts);
+    head = withoutZone.slice(0, lastColon);
+    if (head.endsWith(':')) {
+      head += '0';
+      const halves = withoutZone.slice(0, lastColon + 1).split('::');
+      if (halves.length !== 2) return null;
+      const left = halves[0] ? halves[0].split(':') : [];
+      const right = halves[1] ? halves[1].split(':').filter(Boolean) : [];
+      const totalGroups = left.length + right.length + 2;
+      if (totalGroups > 8) return null;
+      const parsed: number[] = [];
+      for (const g of left) {
+        if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+        parsed.push(parseInt(g, 16));
+      }
+      for (let i = 0; i < 8 - totalGroups; i += 1) parsed.push(0);
+      for (const g of right) {
+        if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+        parsed.push(parseInt(g, 16));
+      }
+      parsed.push(embedded[0], embedded[1]);
+      return parsed;
+    }
   }
-  if (value.startsWith('fc') || value.startsWith('fd')) return true; // unique local
-  if (value.startsWith('ff')) return true; // multicast
 
-  // IPv4-mapped (::ffff:127.0.0.1) and IPv4-compatible forms.
-  const mapped = value.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return isPrivateIpv4(mapped[1]);
+  const targetLen = embedded ? 6 : 8;
+  const halves = head.split('::');
+  if (halves.length > 2) return null;
+
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  if (halves.length === 1 && left.length !== targetLen) return null;
+  const missing = targetLen - (left.length + right.length);
+  if (halves.length === 2 && missing < 0) return null;
+
+  const hextets: number[] = [];
+  for (const g of left) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    hextets.push(parseInt(g, 16));
+  }
+  if (halves.length === 2) {
+    for (let i = 0; i < missing; i += 1) hextets.push(0);
+  }
+  for (const g of right) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    hextets.push(parseInt(g, 16));
+  }
+  if (embedded) hextets.push(embedded[0], embedded[1]);
+  return hextets.length === 8 ? hextets : null;
+}
+
+function hextetsToIpv4(hi: number, lo: number): string {
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+}
+
+export function isPrivateIpv6(address: string): boolean {
+  const h = parseIpv6ToHextets(address);
+  if (!h) {
+    const value = address.toLowerCase().split('%')[0] ?? '';
+    return value === '::' || value === '::1';
+  }
+
+  const allZeroPrefix5 = h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0;
+  // :: (unspecified) and ::1 (loopback)
+  if (allZeroPrefix5 && h[5] === 0 && h[6] === 0 && (h[7] === 0 || h[7] === 1)) {
+    return true;
+  }
+  // fe80::/10 link-local
+  if ((h[0]! & 0xffc0) === 0xfe80) return true;
+  // fc00::/7 unique local (ULA)
+  if ((h[0]! & 0xfe00) === 0xfc00) return true;
+  // ff00::/8 multicast
+  if ((h[0]! & 0xff00) === 0xff00) return true;
+  // IPv4-mapped (::ffff:0:0/96) and IPv4-compatible (::/96)
+  if (allZeroPrefix5 && (h[5] === 0xffff || h[5] === 0)) {
+    return isPrivateIpv4(hextetsToIpv4(h[6]!, h[7]!));
+  }
+  // IPv4-translated (::ffff:0:0:0/96)
+  if (h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0 && h[4] === 0xffff && h[5] === 0) {
+    return isPrivateIpv4(hextetsToIpv4(h[6]!, h[7]!));
+  }
+  // NAT64 (64:ff9b::/96)
+  if (h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) {
+    return isPrivateIpv4(hextetsToIpv4(h[6]!, h[7]!));
+  }
   return false;
 }
 
@@ -90,14 +205,12 @@ async function defaultResolve(hostname: string): Promise<string[]> {
   return results.map((result) => result.address);
 }
 
-/**
- * Validates and normalizes a base URL. Throws `UnsafeBaseUrlError` with a
- * user-safe message. Returns the URL without a trailing slash.
- */
-export async function assertSafeBaseUrl(
+const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
+
+async function resolveSafeTarget(
   raw: string,
-  options: SafeBaseUrlOptions = {},
-): Promise<string> {
+  options: SafeBaseUrlOptions & { allowQueryOrHash?: boolean } = {},
+): Promise<SafeOutboundTarget> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -113,19 +226,17 @@ export async function assertSafeBaseUrl(
   const localhost =
     hostname === 'localhost' || hostname === '::1' || hostname === '127.0.0.1';
 
-  if (url.protocol === 'http:') {
-    if (!(options.allowInsecureLocalhost && localhost)) {
-      throw new UnsafeBaseUrlError('The base URL must use https.');
-    }
+  const allowLocal = Boolean(options.allowInsecureLocalhost && localhost);
+  if (url.protocol === 'http:' && !allowLocal) {
+    throw new UnsafeBaseUrlError('The base URL must use https.');
   }
 
   if (url.username || url.password) {
     throw new UnsafeBaseUrlError('Do not put credentials in the base URL.');
   }
-  if (url.search || url.hash) {
+  if (!options.allowQueryOrHash && (url.search || url.hash)) {
     throw new UnsafeBaseUrlError('The base URL cannot contain a query string or fragment.');
   }
-  const allowLocal = Boolean(options.allowInsecureLocalhost && localhost);
   if (
     !allowLocal &&
     (BLOCKED_HOSTNAMES.has(hostname) ||
@@ -136,29 +247,230 @@ export async function assertSafeBaseUrl(
   }
 
   if (allowLocal) {
-    // Development-only Ollama/LM Studio endpoint. Production never sets this.
-  } else if (isIP(hostname)) {
+    const resolvedIp = hostname === 'localhost' ? '127.0.0.1' : hostname;
+    return {
+      url,
+      hostname,
+      resolvedIp,
+      family: isIP(resolvedIp) === 6 ? 6 : 4,
+    };
+  }
+
+  const directFamily = isIP(hostname);
+  if (directFamily) {
     if (isPrivateAddress(hostname)) {
       throw new UnsafeBaseUrlError('Private and loopback addresses are not allowed.');
     }
-  } else {
-    if (!hostname.includes('.')) {
-      throw new UnsafeBaseUrlError('Use a public hostname.');
-    }
-    let addresses: string[];
-    try {
-      addresses = await (options.resolve ?? defaultResolve)(hostname);
-    } catch {
-      throw new UnsafeBaseUrlError('That host could not be resolved.');
-    }
-    if (addresses.length === 0) {
-      throw new UnsafeBaseUrlError('That host could not be resolved.');
-    }
-    if (addresses.some((address) => isPrivateAddress(address))) {
-      throw new UnsafeBaseUrlError('That host resolves to a private address.');
-    }
+    return {
+      url,
+      hostname,
+      resolvedIp: hostname,
+      family: directFamily === 6 ? 6 : 4,
+    };
   }
 
+  if (!hostname.includes('.')) {
+    throw new UnsafeBaseUrlError('Use a public hostname.');
+  }
+
+  let addresses: string[];
+  try {
+    addresses = await (options.resolve ?? defaultResolve)(hostname);
+  } catch {
+    throw new UnsafeBaseUrlError('That host could not be resolved.');
+  }
+  if (addresses.length === 0) {
+    throw new UnsafeBaseUrlError('That host could not be resolved.');
+  }
+  if (addresses.some((address) => isPrivateAddress(address))) {
+    throw new UnsafeBaseUrlError('That host resolves to a private address.');
+  }
+
+  const resolvedIp = addresses[0]!;
+  const resolvedFamily = isIP(resolvedIp);
+  if (!resolvedFamily) {
+    throw new UnsafeBaseUrlError('That host could not be resolved.');
+  }
+  return {
+    url,
+    hostname,
+    resolvedIp,
+    family: resolvedFamily === 6 ? 6 : 4,
+  };
+}
+
+/**
+ * Validates and normalizes a base URL. Throws `UnsafeBaseUrlError` with a
+ * user-safe message. Returns the URL without a trailing slash.
+ */
+export async function assertSafeBaseUrl(
+  raw: string,
+  options: SafeBaseUrlOptions = {},
+): Promise<string> {
+  const { url } = await resolveSafeTarget(raw, {
+    ...options,
+    allowQueryOrHash: false,
+  });
   const normalized = url.toString();
   return normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
+}
+
+async function sendPinnedHttpsRequest(params: PinnedRequestParams): Promise<Response> {
+  return await new Promise<Response>((resolveResponse, rejectResponse) => {
+    const port = params.url.port ? Number(params.url.port) : 443;
+    const path = `${params.url.pathname}${params.url.search}`;
+    const headers: Record<string, string> = {
+      ...params.headers,
+      host: params.url.host,
+    };
+    if (params.body && !headers['content-length']) {
+      headers['content-length'] = String(params.body.byteLength);
+    }
+
+    let settled = false;
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      rejectResponse(error);
+    };
+
+    const req = httpsRequest(
+      {
+        host: params.resolvedIp,
+        port,
+        path,
+        method: params.method,
+        family: params.family,
+        servername: isIP(params.hostname) ? undefined : params.hostname,
+        headers,
+        signal: params.signal,
+        // Never allow Node to run another DNS lookup between check and connect.
+        lookup: (_host, opts, cb) => {
+          if (opts && (opts as { all?: boolean }).all) {
+            cb(null, [{ address: params.resolvedIp, family: params.family }]);
+          } else {
+            cb(null, params.resolvedIp, params.family);
+          }
+        },
+      },
+      (res) => {
+        const status = res.statusCode ?? 500;
+        if (REDIRECT_STATUS_CODES.has(status)) {
+          res.resume();
+          req.destroy();
+          fail(new UnsafeBaseUrlError('Redirects are not allowed for custom endpoints.'));
+          return;
+        }
+
+        const responseHeaders = new Headers();
+        for (const [key, value] of Object.entries(res.headers)) {
+          if (value === undefined) continue;
+          if (Array.isArray(value)) {
+            for (const entry of value) responseHeaders.append(key, entry);
+          } else {
+            responseHeaders.set(key, value);
+          }
+        }
+
+        const webBody =
+          params.method === 'HEAD' || status === 204 || status === 304
+            ? null
+            : (Readable.toWeb(res) as ReadableStream<Uint8Array>);
+
+        settled = true;
+        resolveResponse(
+          new Response(webBody, {
+            status,
+            statusText: res.statusMessage ?? '',
+            headers: responseHeaders,
+          }),
+        );
+      },
+    );
+
+    req.on('error', fail);
+    if (params.body && params.body.byteLength > 0) {
+      req.write(params.body);
+    }
+    req.end();
+  });
+}
+
+/**
+ * Returns a `fetch`-compatible function for outbound BYOK requests that validates
+ * the target, resolves DNS on every call, pins TCP connection to the resolved IP,
+ * and rejects redirects.
+ */
+export function createSafeFetch(options: SafeFetchOptions = {}): typeof fetch {
+  const sendRequest = options.sendRequest ?? sendPinnedHttpsRequest;
+
+  return async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ): Promise<Response> => {
+    const requestUrl =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+
+    const target = await resolveSafeTarget(requestUrl, {
+      resolve: options.resolve,
+      allowQueryOrHash: true,
+    });
+
+    const method = (
+      init?.method ??
+      (input instanceof Request ? input.method : 'GET')
+    ).toUpperCase();
+
+    const mergedHeaders = new Headers(
+      input instanceof Request ? input.headers : undefined,
+    );
+    if (init?.headers) {
+      new Headers(init.headers).forEach((value, key) => {
+        mergedHeaders.set(key, value);
+      });
+    }
+
+    const headers: Record<string, string> = {};
+    mergedHeaders.forEach((value, key) => {
+      headers[key] = value;
+    });
+
+    let body: Buffer | undefined;
+    const rawBody =
+      init?.body !== undefined
+        ? init.body
+        : input instanceof Request
+          ? input.body
+          : undefined;
+    if (rawBody != null && method !== 'GET' && method !== 'HEAD') {
+      body =
+        typeof rawBody === 'string'
+          ? Buffer.from(rawBody, 'utf8')
+          : Buffer.from(await new Response(rawBody).arrayBuffer());
+    }
+
+    const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+
+    const response = await sendRequest({
+      url: target.url,
+      hostname: target.hostname,
+      resolvedIp: target.resolvedIp,
+      family: target.family,
+      method,
+      headers,
+      body,
+      signal,
+      redirect: 'error',
+    });
+
+    if (REDIRECT_STATUS_CODES.has(response.status)) {
+      throw new UnsafeBaseUrlError('Redirects are not allowed for custom endpoints.');
+    }
+
+    return response;
+  };
 }

@@ -10,6 +10,7 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { streamText } from 'ai';
 import { normalizeUsage } from '../../lib/tokens.js';
 import { mapLlmError } from './errors.js';
+import { createSafeFetch } from './ssrf.js';
 import type {
   LLMProvider,
   LLMStreamChunk,
@@ -18,12 +19,18 @@ import type {
 
 export class OpenAICompatibleProvider implements LLMProvider {
   readonly id = 'openai_compatible';
+  private readonly safeFetch: typeof fetch;
+
+  constructor(options: { fetch?: typeof fetch } = {}) {
+    this.safeFetch = options.fetch ?? createSafeFetch();
+  }
 
   async *stream(request: LLMStreamRequest): AsyncIterable<LLMStreamChunk> {
     try {
       const provider = createOpenAI({
         apiKey: request.apiKey,
         baseURL: request.baseUrl,
+        fetch: this.safeFetch,
       });
       const result = streamText({
         model: provider(request.model),

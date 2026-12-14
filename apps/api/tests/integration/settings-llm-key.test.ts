@@ -95,4 +95,31 @@ describe('settings llm-key routes', () => {
       .expect(200);
     expect(get.body.keys).toEqual([]);
   });
+
+  it('rejects private IPs, localhost and metadata URLs for openai_compatible endpoints', async () => {
+    const user = await seedUser(database.db);
+    for (const baseUrl of [
+      'https://10.0.0.1/v1',
+      'https://127.0.0.1/v1',
+      'https://localhost/v1',
+      'http://localhost:11434/v1',
+      'https://169.254.169.254/latest',
+      'https://[::1]/v1',
+      'https://[fe80::1]/v1',
+    ]) {
+      const res = await request(app)
+        .post('/api/settings/llm-key/test')
+        .set('Origin', 'http://localhost:3000')
+        .set(authHeader(user.id))
+        .send({
+          provider: 'openai_compatible',
+          model: 'test-model',
+          apiKey: 'sk-test-secret-1234',
+          baseUrl,
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    }
+  });
 });

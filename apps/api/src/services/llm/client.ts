@@ -20,8 +20,15 @@ import type {
 } from './aiTypes.js';
 import { mapLlmError, redactLlmError } from './errors.js';
 import type { ResolvedChatCredentials } from './resolver.js';
+import { createSafeFetch } from './ssrf.js';
 
 export class AiSdkLlmClient implements LlmClient {
+  private readonly safeFetch: typeof fetch;
+
+  constructor(options: { fetch?: typeof fetch } = {}) {
+    this.safeFetch = options.fetch ?? createSafeFetch();
+  }
+
   private modelFor(credentials: ResolvedChatCredentials): LanguageModel {
     switch (credentials.provider) {
       case 'gemini':
@@ -43,6 +50,7 @@ export class AiSdkLlmClient implements LlmClient {
         return createOpenAI({
           apiKey: credentials.apiKey,
           baseURL: credentials.baseUrl,
+          fetch: this.safeFetch,
         })(credentials.model);
       default:
         throw mapLlmError(

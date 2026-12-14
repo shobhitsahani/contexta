@@ -28,6 +28,7 @@ import {
 } from '../../services/llm/models.js';
 import {
   assertSafeBaseUrl,
+  createSafeFetch,
   UnsafeBaseUrlError,
 } from '../../services/llm/ssrf.js';
 import type { ProviderValidator } from '../../services/providerValidation.js';
@@ -48,14 +49,17 @@ export interface SettingsRouterDependencies {
  * A tiny read-only call to the user's endpoint proves the key and URL work
  * before we store them. 429 means the key was accepted but throttled.
  */
+const safeEndpointFetch = createSafeFetch();
+
 async function validateCompatibleEndpoint(
   baseUrl: string,
   apiKey: string,
   timeoutMs: number,
+  fetchFn: typeof fetch = safeEndpointFetch,
 ): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(`${baseUrl}/models`, {
+    response = await fetchFn(`${baseUrl}/models`, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -65,7 +69,10 @@ async function validateCompatibleEndpoint(
       redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof UnsafeBaseUrlError) {
+      throw new AppError(400, 'VALIDATION_ERROR', error.message);
+    }
     throw new AppError(
       400,
       'LLM_PROVIDER_DOWN',
@@ -203,9 +210,7 @@ export function createSettingsRouter({
     let baseUrl: string | undefined;
     if (body.provider === 'openai_compatible') {
       try {
-        baseUrl = await assertSafeBaseUrl(body.baseUrl!, {
-          allowInsecureLocalhost: env.NODE_ENV !== 'production',
-        });
+        baseUrl = await assertSafeBaseUrl(body.baseUrl!);
       } catch (error) {
         if (error instanceof UnsafeBaseUrlError) {
           throw new AppError(400, 'VALIDATION_ERROR', error.message);
