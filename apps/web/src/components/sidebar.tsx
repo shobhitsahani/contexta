@@ -61,6 +61,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { authApi, accountApi } from "@/lib/api";
+import { clearContextaStorage } from "@/lib/storage";
 import { type AppChat } from "@/lib/types";
 import { chatDateGroup, initialsOf } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -395,6 +396,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
     } catch {
       // Offline sign-out still clears the local view.
     }
+    clearContextaStorage();
     router.push("/login");
   };
 

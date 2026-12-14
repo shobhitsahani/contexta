@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { accountApi, authApi, settingsApi, usageApi, voiceApi } from "@/lib/api";
+import { clearContextaStorage } from "@/lib/storage";
 import type { VoiceUsage } from "@contexta/shared";
 import { Button } from "@/components/ui/button";
 import {
@@ -303,6 +304,7 @@ export function SettingsDialog() {
     } catch {
       // Session may already be cleared.
     }
+    clearContextaStorage();
     setSettingsOpen(false);
     router.push("/login");
   };
@@ -313,6 +315,7 @@ export function SettingsDialog() {
     setDeleting(true);
     try {
       await accountApi.deleteAccount({ confirm: deleteConfirm.trim() });
+      clearContextaStorage();
       toast.success("Your account has been deleted.");
       setDeleteOpen(false);
       setSettingsOpen(false);

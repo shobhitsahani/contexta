@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { accountApi, authApi, usageApi } from "@/lib/api";
+import { clearContextaStorage } from "@/lib/storage";
 import { ApiKeyForm } from "@/components/api-key-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,6 +93,7 @@ export default function SettingsPage() {
     } catch {
       // The local session may already be gone.
     }
+    clearContextaStorage();
     router.push("/login");
   };
 
@@ -122,6 +124,7 @@ export default function SettingsPage() {
     setDeleting(true);
     try {
       await accountApi.deleteAccount({ confirm: deleteConfirm.trim() });
+      clearContextaStorage();
       toast.success("Your account has been deleted.");
       router.push("/");
     } catch (error) {

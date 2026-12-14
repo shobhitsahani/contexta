@@ -1,5 +1,9 @@
 "use client";
 
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { accountApi } from "@/lib/api";
+import { useSessionGuard } from "@/lib/session-guard";
 import { AppProvider } from "@/context/app-context";
 import { Sidebar } from "@/components/sidebar";
 import { UiProvider } from "@/components/ui-context";
@@ -11,6 +15,16 @@ import { SettingsDialog } from "@/components/dialogs/settings-dialog";
 import { CreateProjectDialog } from "@/components/dialogs/create-project-dialog";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const redirectToLogin = React.useCallback(() => {
+    router.replace("/login");
+  }, [router]);
+  const authStatus = useSessionGuard(redirectToLogin, accountApi.me);
+
+  if (authStatus !== "ready") {
+    return <div className="h-[100dvh] w-full bg-[var(--bg)]" />;
+  }
+
   return (
     <AppProvider>
       <UiProvider>
