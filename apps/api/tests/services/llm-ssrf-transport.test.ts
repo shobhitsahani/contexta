@@ -254,4 +254,36 @@ describe('SSRF safeFetch default HTTPS pinned transport', () => {
     }
     expect(rest).toContain('data: {"delta":"two"}');
   });
+
+  it('defaults port to 443 for https URLs without an explicit port', async () => {
+    let capturedPort: unknown;
+
+    httpsRequestMock.mockImplementation((options: Record<string, unknown>, onResponse: (res: unknown) => void) => {
+      capturedPort = options.port;
+      const req = new EventEmitter() as EventEmitter & {
+        write: ReturnType<typeof vi.fn>;
+        end: () => void;
+        destroy: ReturnType<typeof vi.fn>;
+      };
+      req.write = vi.fn();
+      req.destroy = vi.fn();
+      req.end = () => {
+        const res = Object.assign(new PassThrough(), {
+          statusCode: 200,
+          statusMessage: 'OK',
+          headers: { 'content-type': 'application/json' },
+        });
+        onResponse(res);
+        res.end('{"ok":true}');
+      };
+      return req;
+    });
+
+    const safeFetch = createSafeFetch({
+      resolve: async () => ['93.184.216.34'],
+    });
+    const response = await safeFetch('https://api.example.com/v1/models');
+    expect(response.status).toBe(200);
+    expect(capturedPort).toBe(443);
+  });
 });

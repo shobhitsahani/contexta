@@ -114,7 +114,6 @@ function parseIpv6ToHextets(address: string): number[] | null {
     embedded = ipv4ToHex(ipv4Parts);
     head = withoutZone.slice(0, lastColon);
     if (head.endsWith(':')) {
-      head += '0';
       const halves = withoutZone.slice(0, lastColon + 1).split('::');
       if (halves.length !== 2) return null;
       const left = halves[0] ? halves[0].split(':') : [];
@@ -380,7 +379,11 @@ function maybeDecompressResponse(res: Readable, responseHeaders: Headers): Reada
 
 async function sendPinnedHttpsRequest(params: PinnedRequestParams): Promise<Response> {
   return await new Promise<Response>((resolveResponse, rejectResponse) => {
-    const port = params.url.port ? Number(params.url.port) : 443;
+    const port = params.url.port
+      ? Number(params.url.port)
+      : params.url.protocol === 'http:'
+        ? 80
+        : 443;
     const path = `${params.url.pathname}${params.url.search}`;
     const headers: Record<string, string> = {
       ...params.headers,

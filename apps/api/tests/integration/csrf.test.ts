@@ -22,8 +22,10 @@ describe('CSRF origin verification middleware', () => {
 
   it('rejects mutating /api requests with a foreign Origin with 403', async () => {
     for (const method of ['post', 'put', 'patch', 'delete'] as const) {
-      const res = await request(app)
-        [method]('/api/chats/00000000-0000-4000-8000-000000000001')
+      const agent = request(app);
+      const res = await agent[method](
+        '/api/chats/00000000-0000-4000-8000-000000000001',
+      )
         .set(authHeader(user.id))
         .set('Origin', 'https://evil.example')
         .send({ title: 'Attack' });

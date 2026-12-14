@@ -39,8 +39,16 @@ describe('FallbackWebSearchStrategy', () => {
   it('uses the fallback when the primary fails before yielding', async () => {
     const primary: WebSearchStrategy = {
       id: 'primary',
-      async *answer() {
-        throw AppError.searchRateLimited();
+      answer() {
+        return {
+          [Symbol.asyncIterator]() {
+            return {
+              async next() {
+                throw AppError.searchRateLimited();
+              },
+            };
+          },
+        };
       },
     };
     const fallback: WebSearchStrategy = {
