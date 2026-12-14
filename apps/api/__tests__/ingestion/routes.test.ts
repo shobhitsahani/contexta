@@ -485,4 +485,11 @@ describe("Documents Route Handlers", () => {
       .set("x-user-id", "alice-id");
     expect(delRes.status).toBe(401);
   });
+
+  it("POST /documents checks getRequestUser before file validation", async () => {
+    const { app } = createTestApp();
+    const res = await request(app).post("/documents");
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe("UNAUTHORIZED");
+  });
 });

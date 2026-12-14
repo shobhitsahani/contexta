@@ -243,6 +243,7 @@ export function createSettingsRouter({
   router.post(
     '/llm-key/test',
     asyncHandler(async (req, res) => {
+      getRequestUser(req);
       const body = parseOrThrow(LlmKeyRequestSchema, req.body ?? {});
       await validateLlmKeyInput(body);
       res.json({ ok: true });

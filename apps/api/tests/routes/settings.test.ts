@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import express from "express";
 import request from "supertest";
 import { eq } from "drizzle-orm";
 import {
@@ -7,6 +8,9 @@ import {
   keyAad,
 } from "../../src/services/keys.js";
 import { providerKeys } from "../../src/db/schema.js";
+import { createSettingsRouter } from "../../src/routes/settings/index.js";
+import { createErrorHandler } from "../../src/lib/errors.js";
+import { createSilentLogger } from "../../src/lib/logger.js";
 import { createTestDatabase, type TestDatabase } from "../helpers/testDb.js";
 import { createTestApp } from "../helpers/app.js";
 import { seedUser, authHeader } from "../helpers/seed.js";
@@ -108,5 +112,24 @@ describe("settings router (BYOK)", () => {
       .from(providerKeys)
       .where(eq(providerKeys.userId, user.id));
     expect(rows.length).toBe(0);
+  });
+
+  it("POST /llm-key/test explicitly enforces getRequestUser (401 without req.user)", async () => {
+    const standaloneApp = express();
+    standaloneApp.use(express.json());
+    standaloneApp.use(
+      "/settings",
+      createSettingsRouter({
+        db: database.db,
+        masterKey,
+        providerValidator: { validate: async () => undefined },
+      }),
+    );
+    standaloneApp.use(createErrorHandler(createSilentLogger()));
+
+    const res = await request(standaloneApp)
+      .post("/settings/llm-key/test")
+      .send({ provider: "gemini", apiKey: "sk-test-12345" });
+    expect(res.statusCode).toBe(401);
   });
 });

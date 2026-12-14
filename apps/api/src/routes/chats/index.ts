@@ -118,7 +118,7 @@ async function deleteChatAndFiles(options: {
     .select({ id: documents.id, storageKey: documents.storageKey })
     .from(documents)
     .innerJoin(chatDocuments, eq(chatDocuments.documentId, documents.id))
-    .where(eq(chatDocuments.chatId, chatId));
+    .where(and(eq(chatDocuments.chatId, chatId), eq(documents.userId, userId)));
 
   const documentIds = linked.map((row) => row.id);
   let deletableIds: string[] = [];
@@ -138,7 +138,14 @@ async function deleteChatAndFiles(options: {
 
   await db.transaction(async (tx) => {
     if (deletableIds.length > 0) {
-      await tx.delete(documents).where(inArray(documents.id, deletableIds));
+      await tx
+        .delete(documents)
+        .where(
+          and(
+            inArray(documents.id, deletableIds),
+            eq(documents.userId, userId),
+          ),
+        );
     }
     await tx.delete(chats).where(and(eq(chats.id, chatId), eq(chats.userId, userId)));
   });
@@ -315,7 +322,7 @@ export function createChatsRouter({
               sizeBytes: documents.sizeBytes,
             })
             .from(documents)
-            .where(inArray(documents.id, documentIds))
+            .where(and(inArray(documents.id, documentIds), eq(documents.userId, user.id)))
         : [];
       res.json({
         ...toChatResponse(chat),
@@ -347,7 +354,7 @@ export function createChatsRouter({
               sizeBytes: documents.sizeBytes,
             })
             .from(documents)
-            .where(inArray(documents.id, documentIds))
+            .where(and(inArray(documents.id, documentIds), eq(documents.userId, user.id)))
         : [];
       res.json({ documents: rows });
     }),

@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import {
   chatDocuments,
   chats,
+  documents,
   messages,
 } from '../../src/db/schema.js';
 import { createTestDatabase, type TestDatabase } from '../helpers/testDb.js';
@@ -326,5 +327,43 @@ describe('chat management', () => {
         { title: 'Refund policy', url: 'https://example.com/refunds' },
       ],
     });
+  });
+
+  it('scopes document reads and delete cleanup in chats to current userId (defense in depth)', async () => {
+    const chat = await createChat('Defense');
+    const foreignDoc = await seedDocument(database.db, otherUser.id, {
+      status: 'ready',
+      name: 'other-user-doc.pdf',
+    });
+    await storage.upload(foreignDoc.storageKey, Buffer.from('foreign secret'), 'text/plain');
+    await database.db.insert(chatDocuments).values({
+      chatId: chat.id,
+      documentId: foreignDoc.id,
+    });
+
+    const chatRes = await request(app)
+      .get(`/api/chats/${chat.id}`)
+      .set(authHeader(user.id))
+      .expect(200);
+    expect(chatRes.body.documents).toEqual([]);
+
+    const docsRes = await request(app)
+      .get(`/api/chats/${chat.id}/documents`)
+      .set(authHeader(user.id))
+      .expect(200);
+    expect(docsRes.body.documents).toEqual([]);
+
+    await request(app)
+      .delete(`/api/chats/${chat.id}`)
+      .set('Origin', 'http://localhost:3000')
+      .set(authHeader(user.id))
+      .expect(204);
+
+    const remainingForeign = await database.db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, foreignDoc.id));
+    expect(remainingForeign).toHaveLength(1);
+    expect(await storage.exists(foreignDoc.storageKey)).toBe(true);
   });
 });

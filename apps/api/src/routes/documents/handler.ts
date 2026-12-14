@@ -73,6 +73,15 @@ function handleUploadFile(req: Request, res: Response, next: NextFunction): void
   });
 }
 
+function requireUploadUser(req: Request, _res: Response, next: NextFunction): void {
+  try {
+    getRequestUser(req);
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
 export interface DocumentsDeps {
   db?: any;
   storage?: StorageService;
@@ -92,9 +101,11 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
   // ── POST /documents — Upload document ──
   router.post(
     "/",
+    requireUploadUser,
     handleUploadFile,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
+        const userId = getRequestUser(req).id;
         const file = req.file;
         if (!file) {
           throw new ContextaError({
@@ -103,8 +114,6 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
             status: 400,
           });
         }
-
-        const userId = getRequestUser(req).id;
 
         // Phase 10: free-tier users must acknowledge the Gemini privacy notice
         // before their first upload. Users with their own key are exempt.
@@ -368,11 +377,6 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
     try {
       const docId = String(req.params.id);
       const userId = getRequestUser(req).id;
-      if (!userId) {
-        return res.status(401).json({
-          error: { code: "UNAUTHORIZED", message: "Authentication required" },
-        });
-      }
 
       const rows = await db
         .select()
