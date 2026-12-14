@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import express from "express";
 import request from "supertest";
 import { createDocumentsRouter } from "../../src/routes/documents/index.js";
+import { createErrorHandler } from "../../src/lib/errors.js";
+import { createLogger } from "../../src/lib/logger.js";
 
 describe("documents router (summary)", () => {
   let docStore: any[];
@@ -28,6 +30,18 @@ describe("documents router (summary)", () => {
   function makeApp() {
     const app = express();
     app.use(express.json());
+    app.use((req, _res, next) => {
+      const testUserId = req.header("x-test-user-id");
+      if (testUserId) {
+        req.user = {
+          id: testUserId,
+          email: `${testUserId}@example.com`,
+          name: testUserId,
+          emailVerified: true,
+        };
+      }
+      next();
+    });
 
     const fakeDb = {
       select: vi.fn().mockImplementation(() => ({
@@ -67,6 +81,7 @@ describe("documents router (summary)", () => {
     });
 
     app.use("/documents", router);
+    app.use(createErrorHandler(createLogger({ level: "error" })));
     return app;
   }
 
@@ -84,7 +99,7 @@ describe("documents router (summary)", () => {
     const app = makeApp();
     const res = await request(app)
       .get("/documents/doc-1/summary")
-      .set("x-user-id", "u1");
+      .set("x-test-user-id", "u1");
 
     expect(res.status).toBe(200);
     expect(res.body.overview).toBe("A doc about things.");
@@ -95,7 +110,7 @@ describe("documents router (summary)", () => {
     const app = makeApp();
     const res = await request(app)
       .get("/documents/doc-1/summary")
-      .set("x-user-id", "u1");
+      .set("x-test-user-id", "u1");
 
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe("NOT_FOUND");
@@ -105,7 +120,7 @@ describe("documents router (summary)", () => {
     const app = makeApp();
     const res = await request(app)
       .get("/documents/doc-1/summary")
-      .set("x-user-id", "u2"); // not the owner
+      .set("x-test-user-id", "u2"); // not the owner
 
     expect(res.status).toBe(404);
   });
@@ -115,8 +130,17 @@ describe("documents router (summary)", () => {
     const app = makeApp();
     const res = await request(app)
       .get("/documents/nope/summary")
-      .set("x-user-id", "u1");
+      .set("x-test-user-id", "u1");
 
     expect(res.status).toBe(404);
+  });
+
+  it("GET /:id/summary returns 401 when only x-user-id header is provided", async () => {
+    const app = makeApp();
+    const res = await request(app)
+      .get("/documents/doc-1/summary")
+      .set("x-user-id", "u1");
+
+    expect(res.status).toBe(401);
   });
 });

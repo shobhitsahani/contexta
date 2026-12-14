@@ -2,6 +2,8 @@ import express from "express";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createDocumentsRouter } from "../../src/routes/documents/handler.js";
+import { createErrorHandler } from "../../src/lib/errors.js";
+import { createLogger } from "../../src/lib/logger.js";
 import { MemoryStorageService } from "../../src/services/storage.js";
 import { MemoryJobQueue } from "../../src/queue/index.js";
 import {
@@ -12,6 +14,18 @@ describe("Documents Route Handlers", () => {
   function createTestApp(customDocs: any[] = [], queue = new MemoryJobQueue(), storage = new MemoryStorageService()) {
     const app = express();
     app.use(express.json());
+    app.use((req, _res, next) => {
+      const testUserId = req.header("x-test-user-id");
+      if (testUserId) {
+        req.user = {
+          id: testUserId,
+          email: `${testUserId}@example.com`,
+          name: testUserId,
+          emailVerified: true,
+        };
+      }
+      next();
+    });
 
     const docs = [...customDocs];
 
@@ -51,6 +65,7 @@ describe("Documents Route Handlers", () => {
     });
 
     app.use("/documents", router);
+    app.use(createErrorHandler(createLogger({ level: "error" })));
     return { app, fakeDb, queue, storage };
   }
 
@@ -60,7 +75,7 @@ describe("Documents Route Handlers", () => {
 
     const res = await request(app)
       .post("/documents")
-      .set("x-user-id", "user-123")
+      .set("x-test-user-id", "user-123")
       .attach("file", txtBuffer, "manual.txt");
 
     expect(res.status).toBe(201);
@@ -81,7 +96,7 @@ describe("Documents Route Handlers", () => {
 
     const res = await request(app)
       .post("/documents")
-      .set("x-user-id", "user-123");
+      .set("x-test-user-id", "user-123");
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("VALIDATION_ERROR");
@@ -93,7 +108,7 @@ describe("Documents Route Handlers", () => {
 
     const res = await request(app)
       .post("/documents")
-      .set("x-user-id", "user-123")
+      .set("x-test-user-id", "user-123")
       .attach("file", fakeExe, "program.exe");
 
     expect(res.status).toBe(415);
@@ -112,7 +127,7 @@ describe("Documents Route Handlers", () => {
 
     const res = await request(app)
       .post("/documents")
-      .set("x-user-id", "user-limit-test")
+      .set("x-test-user-id", "user-limit-test")
       .attach("file", txtBuffer, "sixth.txt");
 
     expect(res.status).toBe(400);
@@ -125,7 +140,7 @@ describe("Documents Route Handlers", () => {
 
     const res = await request(app)
       .post("/documents")
-      .set("x-user-id", "user-123")
+      .set("x-test-user-id", "user-123")
       .attach("file", largeBuffer, "large.txt");
 
     expect(res.status).toBe(413);
@@ -149,7 +164,7 @@ describe("Documents Route Handlers", () => {
 
     const res = await request(app)
       .get("/documents")
-      .set("x-user-id", "user-a");
+      .set("x-test-user-id", "user-a");
 
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body)).toBe(true);
@@ -180,7 +195,7 @@ describe("Documents Route Handlers", () => {
 
     const res = await request(app)
       .get("/documents/doc-find-1")
-      .set("x-user-id", "user-a");
+      .set("x-test-user-id", "user-a");
 
     expect(res.status).toBe(200);
     expect(res.body.id).toBe("doc-find-1");
@@ -198,7 +213,7 @@ describe("Documents Route Handlers", () => {
 
     const res = await request(app)
       .get("/documents/non-existent-id")
-      .set("x-user-id", "user-a");
+      .set("x-test-user-id", "user-a");
 
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe("NOT_FOUND");
@@ -224,7 +239,7 @@ describe("Documents Route Handlers", () => {
 
     const res = await request(app)
       .delete("/documents/doc-del-1")
-      .set("x-user-id", "user-a");
+      .set("x-test-user-id", "user-a");
 
     expect(res.status).toBe(204);
     expect(await storage.exists(doc.storageKey)).toBe(false);
@@ -261,7 +276,7 @@ describe("Documents Route Handlers", () => {
 
     const uploadRes = await request(app)
       .post("/documents")
-      .set("x-user-id", "user-123")
+      .set("x-test-user-id", "user-123")
       .field("isDemo", "true")
       .attach("file", txtBuffer, "not-demo.txt");
 
@@ -280,7 +295,7 @@ describe("Documents Route Handlers", () => {
     const capped = createTestApp(cappedDocs);
     const blockedRes = await request(capped.app)
       .post("/documents")
-      .set("x-user-id", "user-capped")
+      .set("x-test-user-id", "user-capped")
       .field("isDemo", "true")
       .attach("file", txtBuffer, "sixth.txt");
     expect(blockedRes.status).toBe(400);
@@ -288,7 +303,7 @@ describe("Documents Route Handlers", () => {
     // Owner can delete the document
     const delRes = await request(app)
       .delete(`/documents/${uploadRes.body.id}`)
-      .set("x-user-id", "user-123");
+      .set("x-test-user-id", "user-123");
     expect(delRes.status).toBe(204);
   });
 
@@ -311,13 +326,13 @@ describe("Documents Route Handlers", () => {
 
     const res = await request(app)
       .post("/documents/doc-not-ready/summary")
-      .set("x-user-id", "user-a");
+      .set("x-test-user-id", "user-a");
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("DOCUMENT_NOT_READY");
   });
 
-  it("GET /documents/:id rejects unauthenticated and cross-user access to private documents (404)", async () => {
+  it("GET /documents/:id rejects unauthenticated (401) and cross-user access to private documents (404)", async () => {
     const privateDoc = {
       id: "doc-private-1",
       userId: "alice-id",
@@ -338,18 +353,18 @@ describe("Documents Route Handlers", () => {
 
     // Anonymous request
     const unauthRes = await request(app).get("/documents/doc-private-1");
-    expect(unauthRes.status).toBe(404);
+    expect(unauthRes.status).toBe(401);
 
     // Cross-user request (Bob)
     const bobRes = await request(app)
       .get("/documents/doc-private-1")
-      .set("x-user-id", "bob-id");
+      .set("x-test-user-id", "bob-id");
     expect(bobRes.status).toBe(404);
 
     // Owner request (Alice)
     const aliceRes = await request(app)
       .get("/documents/doc-private-1")
-      .set("x-user-id", "alice-id");
+      .set("x-test-user-id", "alice-id");
     expect(aliceRes.status).toBe(200);
     expect(aliceRes.body.id).toBe("doc-private-1");
   });
@@ -375,13 +390,13 @@ describe("Documents Route Handlers", () => {
 
     const res = await request(app)
       .delete("/documents/demo-doc-1")
-      .set("x-user-id", "any-user");
+      .set("x-test-user-id", "any-user");
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe("FORBIDDEN");
   });
 
-  it("DELETE /documents/:id rejects unauthenticated and cross-user deletion (404)", async () => {
+  it("DELETE /documents/:id rejects unauthenticated (401) and cross-user deletion (404)", async () => {
     const privateDoc = {
       id: "doc-del-alice",
       userId: "alice-id",
@@ -399,12 +414,51 @@ describe("Documents Route Handlers", () => {
 
     // Unauthenticated
     const unauthRes = await request(app).delete("/documents/doc-del-alice");
-    expect(unauthRes.status).toBe(404);
+    expect(unauthRes.status).toBe(401);
 
     // Cross-user (Bob)
     const bobRes = await request(app)
       .delete("/documents/doc-del-alice")
-      .set("x-user-id", "bob-id");
+      .set("x-test-user-id", "bob-id");
     expect(bobRes.status).toBe(404);
+  });
+
+  it("ignores client-sent x-user-id header fallback and returns 401 without req.user", async () => {
+    const privateDoc = {
+      id: "doc-spoof-1",
+      userId: "alice-id",
+      name: "secret.txt",
+      mime: "text/plain",
+      sizeBytes: 100,
+      storageKey: "documents/doc-spoof-1/key",
+      status: "ready",
+      summaryStatus: "ready",
+      isDemo: false,
+      createdAt: new Date(),
+    };
+    const { app } = createTestApp([privateDoc]);
+    const txtBuffer = createTestTxtBuffer("Spoofed upload");
+
+    const postRes = await request(app)
+      .post("/documents")
+      .set("x-user-id", "alice-id")
+      .attach("file", txtBuffer, "spoof.txt");
+    expect(postRes.status).toBe(401);
+    expect(postRes.body.error.code).toBe("UNAUTHORIZED");
+
+    const listRes = await request(app)
+      .get("/documents")
+      .set("x-user-id", "alice-id");
+    expect(listRes.status).toBe(401);
+
+    const getRes = await request(app)
+      .get("/documents/doc-spoof-1")
+      .set("x-user-id", "alice-id");
+    expect(getRes.status).toBe(401);
+
+    const delRes = await request(app)
+      .delete("/documents/doc-spoof-1")
+      .set("x-user-id", "alice-id");
+    expect(delRes.status).toBe(401);
   });
 });

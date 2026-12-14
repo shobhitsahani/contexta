@@ -118,11 +118,19 @@ describe('ingestion summary & pdf corruption detection', () => {
 
     const app = express();
     app.use(express.json());
+    app.use((req, _res, next) => {
+      req.user = {
+        id: user.id,
+        email: user.email,
+        name: user.name ?? 'User',
+        emailVerified: true,
+      };
+      next();
+    });
     app.use('/documents', createDocumentsRouter({ db: database.db, storage }));
 
     const res = await request(app)
-      .post(`/documents/${document.id}/summary`)
-      .set('x-user-id', user.id);
+      .post(`/documents/${document.id}/summary`);
 
     expect(res.status).toBe(200);
     expect(res.body.overview).toContain('Full Stack Engineering Roadmap');

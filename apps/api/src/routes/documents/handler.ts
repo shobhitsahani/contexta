@@ -35,6 +35,7 @@ import {
 } from "../../services/vector/index.js";
 import type { JobQueue } from "../../queue/queue.js";
 import { PgQueue } from "../../queue/pgQueue.js";
+import { getRequestUser } from "../../middleware/auth.js";
 import type { LLMProvider } from "../../services/llm/index.js";
 
 const uploadMiddleware = multer({
@@ -88,15 +89,6 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
   const storage = deps.storage ?? getStorageService();
   const queue = deps.queue ?? new PgQueue(db);
 
-  function getUserId(req: Request): string | null {
-    // Better Auth session, custom header for testing/internal, or null
-    return (
-      (req as any).user?.id ||
-      (req.headers["x-user-id"] as string) ||
-      null
-    );
-  }
-
   // ── POST /documents — Upload document ──
   router.post(
     "/",
@@ -112,16 +104,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
           });
         }
 
-        const userId = getUserId(req);
-
-        // Anonymous users can never upload documents (plan.md 15.3: "No uploads ... for anonymous users")
-        if (!userId) {
-          throw new ContextaError({
-            code: "UNAUTHORIZED",
-            message: "Authentication required to upload documents",
-            status: 401,
-          });
-        }
+        const userId = getRequestUser(req).id;
 
         // Phase 10: free-tier users must acknowledge the Gemini privacy notice
         // before their first upload. Users with their own key are exempt.
@@ -233,23 +216,13 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
   // ── GET /documents — List user documents ──
   router.get("/", async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const userId = getUserId(req);
+      const userId = getRequestUser(req).id;
 
-      let rows: any[];
-      if (userId) {
-        rows = await db
-          .select()
-          .from(documentsTable)
-          .where(eq(documentsTable.userId, userId))
-          .orderBy(desc(documentsTable.createdAt));
-      } else {
-        // Unauthenticated can only list demo docs
-        rows = await db
-          .select()
-          .from(documentsTable)
-          .where(eq(documentsTable.isDemo, true))
-          .orderBy(desc(documentsTable.createdAt));
-      }
+      const rows: any[] = await db
+        .select()
+        .from(documentsTable)
+        .where(eq(documentsTable.userId, userId))
+        .orderBy(desc(documentsTable.createdAt));
 
       return res.json(
         rows.map((doc) => ({
@@ -275,7 +248,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
   router.get("/:id", async (req: Request, res: Response, next: NextFunction) => {
     try {
       const docId = String(req.params.id);
-      const userId = getUserId(req);
+      const userId = getRequestUser(req).id;
 
       const rows = await db
         .select()
@@ -295,7 +268,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
 
       // Scoped check: demo documents are public, private docs require owner (plan.md 13.5 & 15.3)
       if (!doc.isDemo) {
-        if (!userId || doc.userId !== userId) {
+        if (doc.userId !== userId) {
           return res.status(404).json({
             error: {
               code: "NOT_FOUND",
@@ -332,7 +305,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
   router.delete("/:id", async (req: Request, res: Response, next: NextFunction) => {
     try {
       const docId = String(req.params.id);
-      const userId = getUserId(req);
+      const userId = getRequestUser(req).id;
 
       const rows = await db
         .select()
@@ -359,7 +332,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
         });
       }
 
-      if (!userId || doc.userId !== userId) {
+      if (doc.userId !== userId) {
         return res.status(404).json({
           error: {
             code: "NOT_FOUND",
@@ -394,7 +367,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
   router.post("/:id/retry", async (req: Request, res: Response, next: NextFunction) => {
     try {
       const docId = String(req.params.id);
-      const userId = getUserId(req);
+      const userId = getRequestUser(req).id;
       if (!userId) {
         return res.status(401).json({
           error: { code: "UNAUTHORIZED", message: "Authentication required" },
@@ -452,7 +425,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
   router.get("/:id/summary", async (req: Request, res: Response, next: NextFunction) => {
     try {
       const docId = String(req.params.id);
-      const userId = getUserId(req);
+      const userId = getRequestUser(req).id;
 
       const rows = await db
         .select()
@@ -470,7 +443,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
 
       const doc = rows[0];
       if (!doc.isDemo) {
-        if (!userId || doc.userId !== userId) {
+        if (doc.userId !== userId) {
           return res.status(404).json({
             error: {
               code: "NOT_FOUND",
@@ -501,7 +474,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
   router.post("/:id/summary", async (req: Request, res: Response, next: NextFunction) => {
     try {
       const docId = String(req.params.id);
-      const userId = getUserId(req);
+      const userId = getRequestUser(req).id;
 
       const rows = await db
         .select()
@@ -519,7 +492,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
 
       const doc = rows[0];
       if (!doc.isDemo) {
-        if (!userId || doc.userId !== userId) {
+        if (doc.userId !== userId) {
           return res.status(404).json({
             error: {
               code: "NOT_FOUND",
