@@ -38,6 +38,7 @@ describe("settings router (BYOK)", () => {
   it("PUT encrypts and stores the key, returns 204", async () => {
     const res = await request(app)
       .put("/api/settings/provider-key")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user.id))
       .send({ provider: "gemini", apiKey: "sk-test-12345" });
     expect(res.statusCode).toBe(204);
@@ -58,10 +59,12 @@ describe("settings router (BYOK)", () => {
   it("PUT upserts (same user+provider replaces)", async () => {
     await request(app)
       .put("/api/settings/provider-key")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user.id))
       .send({ provider: "openai", apiKey: "key-one-secret" });
     await request(app)
       .put("/api/settings/provider-key")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user.id))
       .send({ provider: "openai", apiKey: "key-two-secret" });
 
@@ -75,6 +78,7 @@ describe("settings router (BYOK)", () => {
   it("GET returns provider metadata only, never plaintext", async () => {
     await request(app)
       .put("/api/settings/provider-key")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user.id))
       .send({ provider: "gemini", apiKey: "secret-gemini-key" });
 
@@ -89,11 +93,13 @@ describe("settings router (BYOK)", () => {
   it("DELETE removes a provider key", async () => {
     await request(app)
       .put("/api/settings/provider-key")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user.id))
       .send({ provider: "gemini", apiKey: "secret-gemini-key" });
 
     const res = await request(app)
       .delete("/api/settings/provider-key?provider=gemini")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user.id));
     expect(res.statusCode).toBe(204);
 

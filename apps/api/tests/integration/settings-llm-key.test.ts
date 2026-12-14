@@ -23,6 +23,7 @@ describe('settings llm-key routes', () => {
   it('requires a session', async () => {
     await request(app)
       .put('/api/settings/llm-key')
+      .set('Origin', 'http://localhost:3000')
       .send({ provider: 'gemini', model: 'gemini-2.5-flash', apiKey: 'AIza-test' })
       .expect(401);
   });
@@ -32,6 +33,7 @@ describe('settings llm-key routes', () => {
 
     const put = await request(app)
       .put('/api/settings/llm-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({
         provider: 'gemini',
@@ -62,6 +64,7 @@ describe('settings llm-key routes', () => {
     const user = await seedUser(database.db);
     await request(app)
       .put('/api/settings/llm-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ provider: 'gemini', apiKey: 'short' })
       .expect(400);
@@ -71,6 +74,7 @@ describe('settings llm-key routes', () => {
     const user = await seedUser(database.db);
     await request(app)
       .put('/api/settings/llm-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({
         provider: 'openai',
@@ -81,6 +85,7 @@ describe('settings llm-key routes', () => {
 
     await request(app)
       .delete('/api/settings/llm-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .expect(204);
 

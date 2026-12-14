@@ -55,6 +55,7 @@ describe('account deletion and export', () => {
 
     const missing = await request(app)
       .delete('/api/me')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({});
     expect(missing.status).toBe(400);
@@ -62,6 +63,7 @@ describe('account deletion and export', () => {
 
     const wrong = await request(app)
       .delete('/api/me')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ password: 'not the password' });
     expect(wrong.status).toBe(403);
@@ -99,6 +101,7 @@ describe('account deletion and export', () => {
 
     const res = await request(app)
       .delete('/api/me')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ password });
     expect(res.status).toBe(204);
@@ -124,6 +127,7 @@ describe('account deletion and export', () => {
 
     const wrong = await request(app)
       .delete('/api/me')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ confirm: 'not-my-email@example.com' });
     expect(wrong.status).toBe(400);
@@ -131,6 +135,7 @@ describe('account deletion and export', () => {
 
     const right = await request(app)
       .delete('/api/me')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ confirm: 'google@example.com' });
     expect(right.status).toBe(204);

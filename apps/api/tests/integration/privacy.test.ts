@@ -24,7 +24,11 @@ describe('Phase 10 privacy acknowledgement', () => {
   });
 
   it('requires a session', async () => {
-    await request(app).post('/api/me/privacy-ack').send({}).expect(401);
+    await request(app)
+      .post('/api/me/privacy-ack')
+      .set('Origin', 'http://localhost:3000')
+      .send({})
+      .expect(401);
   });
 
   it('records consent and returns the notice metadata', async () => {
@@ -39,6 +43,7 @@ describe('Phase 10 privacy acknowledgement', () => {
 
     const ack = await request(app)
       .post('/api/me/privacy-ack')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({})
       .expect(200);
@@ -61,6 +66,7 @@ describe('Phase 10 privacy acknowledgement', () => {
 
     const res = await request(app)
       .post('/api/documents')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .attach('file', Buffer.from('Contexta privacy test document.'), 'notes.txt')
       .expect(403);
@@ -72,6 +78,7 @@ describe('Phase 10 privacy acknowledgement', () => {
     const user = await seedUser(database.db);
     const res = await request(app)
       .post('/api/documents')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .attach('file', Buffer.from('Contexta upload after consent.'), 'notes.txt')
       .expect(201);

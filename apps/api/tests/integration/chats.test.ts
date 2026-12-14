@@ -62,6 +62,7 @@ describe('chat routes', () => {
   it('creates a chat with owned ready documents', async () => {
     const response = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ documentIds: [readyDocument.id], title: '  My chat  ' });
 
@@ -76,6 +77,7 @@ describe('chat routes', () => {
     const bobDocument = await seedDocument(database.db, bob.id);
     const response = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ documentIds: [bobDocument.id] });
 
@@ -86,6 +88,7 @@ describe('chat routes', () => {
   it('rejects a document that is still processing', async () => {
     const response = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ documentIds: [queuedDocument.id] });
 
@@ -96,6 +99,7 @@ describe('chat routes', () => {
   it('rejects malformed document ids', async () => {
     const response = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ documentIds: ['not-a-uuid'] });
 
@@ -106,19 +110,23 @@ describe('chat routes', () => {
   it('lists only the current user chats with pinned first', async () => {
     const first = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ title: 'First' });
     const second = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ title: 'Second' });
     await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(bob.id))
       .send({ title: "Bob's chat" });
 
     await request(app)
       .patch(`/api/chats/${first.body.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ pinned: true })
       .expect(200);
@@ -137,6 +145,7 @@ describe('chat routes', () => {
   it('gets, renames and pins an owned chat', async () => {
     const created = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ documentIds: [readyDocument.id] });
     const chatId = created.body.id;
@@ -149,6 +158,7 @@ describe('chat routes', () => {
 
     const patched = await request(app)
       .patch(`/api/chats/${chatId}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ title: 'Renamed', pinned: true });
     expect(patched.status).toBe(200);
@@ -157,6 +167,7 @@ describe('chat routes', () => {
 
     const invalid = await request(app)
       .patch(`/api/chats/${chatId}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({});
     expect(invalid.status).toBe(400);
@@ -165,6 +176,7 @@ describe('chat routes', () => {
   it('never allows cross-user reads or writes', async () => {
     const created = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ title: 'Private' });
     const chatId = created.body.id;
@@ -175,11 +187,13 @@ describe('chat routes', () => {
       .expect(404);
     await request(app)
       .patch(`/api/chats/${chatId}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(bob.id))
       .send({ title: 'Stolen' })
       .expect(404);
     await request(app)
       .delete(`/api/chats/${chatId}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(bob.id))
       .expect(404);
     await request(app)
@@ -191,6 +205,7 @@ describe('chat routes', () => {
   it('returns message history in ascending order with sources', async () => {
     const created = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({});
     const chatId = created.body.id;
@@ -241,6 +256,7 @@ describe('chat routes', () => {
   it('deletes a chat and cascades messages', async () => {
     const created = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({});
     const chatId = created.body.id;
@@ -253,6 +269,7 @@ describe('chat routes', () => {
 
     await request(app)
       .delete(`/api/chats/${chatId}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .expect(204);
 

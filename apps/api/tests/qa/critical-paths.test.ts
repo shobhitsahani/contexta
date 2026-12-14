@@ -40,6 +40,7 @@ describe('QA critical paths', () => {
     try {
       const response = await request(app)
         .post('/api/chats')
+        .set('Origin', 'http://localhost:3000')
         .set(authHeader(user.id))
         .send({ documentIds: 'not-an-array' });
       expect(response.status).toBe(400);

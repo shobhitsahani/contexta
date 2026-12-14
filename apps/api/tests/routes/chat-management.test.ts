@@ -37,6 +37,7 @@ describe('chat management', () => {
   async function createChat(title: string, documentIds: string[] = []) {
     const res = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ title, documentIds });
     expect(res.status).toBe(201);
@@ -50,6 +51,7 @@ describe('chat management', () => {
 
     await request(app)
       .patch(`/api/chats/${first.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ pinned: true })
       .expect(200);
@@ -57,6 +59,7 @@ describe('chat management', () => {
     // Touch the second chat so it is more recent than the third.
     await request(app)
       .patch(`/api/chats/${second.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ title: 'Second updated' })
       .expect(200);
@@ -109,18 +112,21 @@ describe('chat management', () => {
 
     await request(app)
       .patch(`/api/chats/${chat.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ title: 'x'.repeat(81) })
       .expect(400);
 
     await request(app)
       .patch(`/api/chats/${chat.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ title: 'bad\u0000title' })
       .expect(400);
 
     const pinned = await request(app)
       .patch(`/api/chats/${chat.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ title: 'New title', pinned: true })
       .expect(200);
@@ -130,6 +136,7 @@ describe('chat management', () => {
 
     const unpinned = await request(app)
       .patch(`/api/chats/${chat.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ pinned: false })
       .expect(200);
@@ -146,6 +153,7 @@ describe('chat management', () => {
 
     const added = await request(app)
       .post(`/api/chats/${chat.id}/documents`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .send({ documentIds: [document.id] })
       .expect(200);
@@ -160,6 +168,7 @@ describe('chat management', () => {
 
     await request(app)
       .delete(`/api/chats/${chat.id}/documents/${document.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .expect(204);
 
@@ -179,12 +188,14 @@ describe('chat management', () => {
 
     await request(app)
       .post(`/api/chats/${chat.id}/documents`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(otherUser.id))
       .send({ documentIds: [document.id] })
       .expect(404);
 
     await request(app)
       .delete(`/api/chats/${chat.id}/documents/${document.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(otherUser.id))
       .expect(404);
   });
@@ -206,6 +217,7 @@ describe('chat management', () => {
 
     await request(app)
       .delete(`/api/chats/${first.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .expect(204);
 
@@ -223,10 +235,12 @@ describe('chat management', () => {
     const chat = await createChat('Delete me');
     await request(app)
       .delete(`/api/chats/${chat.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .expect(204);
     await request(app)
       .delete(`/api/chats/${chat.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(user.id))
       .expect(204);
 

@@ -42,6 +42,7 @@ describe("chats router (CRUD + isolation)", () => {
   it("POST creates a chat with ready documents only", async () => {
     const res = await request(app)
       .post("/api/chats")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user1.id))
       .send({ documentIds: [readyDoc1.id] });
     expect(res.statusCode).toBe(201);
@@ -57,6 +58,7 @@ describe("chats router (CRUD + isolation)", () => {
   it("POST rejects non-ready documents", async () => {
     const res = await request(app)
       .post("/api/chats")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user1.id))
       .send({ documentIds: [procDoc1.id] });
     expect(res.statusCode).toBe(409);
@@ -66,6 +68,7 @@ describe("chats router (CRUD + isolation)", () => {
   it("POST rejects documents owned by another user (isolation)", async () => {
     const res = await request(app)
       .post("/api/chats")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user1.id))
       .send({ documentIds: [otherDoc.id] });
     expect(res.statusCode).toBe(404);
@@ -74,10 +77,12 @@ describe("chats router (CRUD + isolation)", () => {
   it("GET lists only the requesting user's chats", async () => {
     await request(app)
       .post("/api/chats")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user1.id))
       .send({ title: "A", documentIds: [] });
     await request(app)
       .post("/api/chats")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user2.id))
       .send({ title: "B", documentIds: [] });
 
@@ -92,6 +97,7 @@ describe("chats router (CRUD + isolation)", () => {
   it("GET /:id returns chat + documentIds", async () => {
     const created = await request(app)
       .post("/api/chats")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user1.id))
       .send({ title: "A", documentIds: [readyDoc1.id] });
 
@@ -105,11 +111,13 @@ describe("chats router (CRUD + isolation)", () => {
   it("PATCH /:id renames and pins (owner only)", async () => {
     const created = await request(app)
       .post("/api/chats")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user1.id))
       .send({ title: "Old", documentIds: [] });
 
     const res = await request(app)
       .patch(`/api/chats/${created.body.id}`)
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user1.id))
       .send({ title: "New", pinned: true });
     expect(res.statusCode).toBe(200);
@@ -120,11 +128,13 @@ describe("chats router (CRUD + isolation)", () => {
   it("DELETE /:id removes the chat", async () => {
     const created = await request(app)
       .post("/api/chats")
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user1.id))
       .send({ title: "A", documentIds: [] });
 
     const res = await request(app)
       .delete(`/api/chats/${created.body.id}`)
+      .set("Origin", "http://localhost:3000")
       .set(authHeader(user1.id));
     expect(res.statusCode).toBe(204);
 

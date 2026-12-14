@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import type { Env } from './config/env.js';
 import type { Db } from './db/client.js';
 import {
+  AppError,
   createErrorHandler,
   notFoundHandler,
 } from './lib/errors.js';
@@ -199,6 +200,55 @@ export function createApp(dependencies: CreateAppDependencies): Express {
       authHandler,
     );
   }
+
+  const expectedOrigin = (() => {
+    try {
+      return new URL(env.WEB_ORIGIN).origin;
+    } catch {
+      return env.WEB_ORIGIN;
+    }
+  })();
+
+  const mutatingMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+  app.use('/api', (req, _res, next) => {
+    if (!mutatingMethods.has(req.method.toUpperCase())) {
+      next();
+      return;
+    }
+    if (req.path === '/auth' || req.path.startsWith('/auth/')) {
+      next();
+      return;
+    }
+
+    const origin = req.get('origin');
+    if (origin !== undefined) {
+      if (origin === expectedOrigin || origin === env.WEB_ORIGIN) {
+        next();
+        return;
+      }
+      next(AppError.forbidden('Invalid request origin.'));
+      return;
+    }
+
+    const referer = req.get('referer');
+    if (referer) {
+      try {
+        const refererOrigin = new URL(referer).origin;
+        if (
+          refererOrigin === expectedOrigin ||
+          refererOrigin === env.WEB_ORIGIN
+        ) {
+          next();
+          return;
+        }
+      } catch {
+        // Malformed Referer fails closed below.
+      }
+    }
+
+    next(AppError.forbidden('Invalid request origin.'));
+  });
 
   app.use(express.json({ limit: '1mb' }));
 

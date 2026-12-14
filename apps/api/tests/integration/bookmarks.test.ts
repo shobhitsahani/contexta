@@ -29,6 +29,7 @@ describe('bookmark routes', () => {
   async function createChat(userId: string, title = 'Chat'): Promise<string> {
     const response = await request(app)
       .post('/api/chats')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(userId))
       .send({ title });
     expect(response.status).toBe(201);
@@ -44,6 +45,7 @@ describe('bookmark routes', () => {
   it('creates a bookmark and lists it with a chat count', async () => {
     const created = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: '  Research  ', description: 'Papers to revisit' });
 
@@ -66,6 +68,7 @@ describe('bookmark routes', () => {
 
     const created = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: 'Key decisions', chatId });
 
@@ -86,11 +89,13 @@ describe('bookmark routes', () => {
   it('rejects a duplicate name for the same user only', async () => {
     await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: 'Research' });
 
     const duplicate = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: 'Research' });
     expect(duplicate.status).toBe(409);
@@ -98,6 +103,7 @@ describe('bookmark routes', () => {
 
     const otherUser = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(bob.id))
       .send({ name: 'Research' });
     expect(otherUser.status).toBe(201);
@@ -107,6 +113,7 @@ describe('bookmark routes', () => {
     const bobChat = await createChat(bob.id);
     const response = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: 'Mine', chatId: bobChat });
 
@@ -117,15 +124,18 @@ describe('bookmark routes', () => {
   it('updates and reorders a bookmark', async () => {
     const first = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: 'First' });
     const second = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: 'Second' });
 
     const updated = await request(app)
       .patch(`/api/bookmarks/${first.body.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: 'First renamed', description: 'Now described', position: 5 });
 
@@ -146,17 +156,20 @@ describe('bookmark routes', () => {
   it('does not let another user update or delete a bookmark', async () => {
     const created = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: 'Private' });
 
     const patched = await request(app)
       .patch(`/api/bookmarks/${created.body.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(bob.id))
       .send({ name: 'Hijacked' });
     expect(patched.status).toBe(404);
 
     await request(app)
       .delete(`/api/bookmarks/${created.body.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(bob.id));
 
     const list = await request(app)
@@ -169,15 +182,18 @@ describe('bookmark routes', () => {
     const chatId = await createChat(alice.id);
     const first = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: 'One' });
     const second = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: 'Two' });
 
     const setOnce = await request(app)
       .put(`/api/chats/${chatId}/bookmarks`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ bookmarkIds: [first.body.id, second.body.id] });
     expect(setOnce.status).toBe(200);
@@ -185,6 +201,7 @@ describe('bookmark routes', () => {
 
     const setTwice = await request(app)
       .put(`/api/chats/${chatId}/bookmarks`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ bookmarkIds: [second.body.id] });
     expect(setTwice.status).toBe(200);
@@ -200,11 +217,13 @@ describe('bookmark routes', () => {
     const chatId = await createChat(alice.id);
     const bobBookmark = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(bob.id))
       .send({ name: "Bob's" });
 
     const response = await request(app)
       .put(`/api/chats/${chatId}/bookmarks`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ bookmarkIds: [bobBookmark.body.id] });
 
@@ -215,6 +234,7 @@ describe('bookmark routes', () => {
   it('validates the request body', async () => {
     const empty = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: '   ' });
     expect(empty.status).toBe(400);
@@ -222,6 +242,7 @@ describe('bookmark routes', () => {
 
     const nothing = await request(app)
       .patch(`/api/bookmarks/${crypto.randomUUID()}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({});
     expect(nothing.status).toBe(400);
@@ -232,11 +253,13 @@ describe('bookmark routes', () => {
     const chatId = await createChat(alice.id);
     const created = await request(app)
       .post('/api/bookmarks')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ name: 'Temporary', chatId });
 
     const removed = await request(app)
       .delete(`/api/bookmarks/${created.body.id}`)
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id));
     expect(removed.status).toBe(204);
 

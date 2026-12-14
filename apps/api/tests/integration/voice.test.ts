@@ -84,7 +84,11 @@ describe('AssemblyAI Voice Input (Tiny Free Cap + BYOK)', () => {
     const { app, database } = await createVoiceHarness();
     try {
       await request(app).get('/api/voice/usage').expect(401);
-      await request(app).post('/api/voice/token').send({}).expect(401);
+      await request(app)
+        .post('/api/voice/token')
+        .set('Origin', 'http://localhost:3000')
+        .send({})
+        .expect(401);
       await request(app).get('/api/settings/voice-key').expect(401);
     } finally {
       await database.close();
@@ -110,6 +114,7 @@ describe('AssemblyAI Voice Input (Tiny Free Cap + BYOK)', () => {
       // 2. Issue token using server key
       const tokenRes = await request(app)
         .post('/api/voice/token')
+        .set('Origin', 'http://localhost:3000')
         .set('x-test-user', 'alice')
         .send({})
         .expect(200);
@@ -120,6 +125,7 @@ describe('AssemblyAI Voice Input (Tiny Free Cap + BYOK)', () => {
       // 3. Record 180s usage -> cap exhausted
       const afterUse = await request(app)
         .post('/api/voice/usage')
+        .set('Origin', 'http://localhost:3000')
         .set('x-test-user', 'alice')
         .send({ secondsUsed: 180 })
         .expect(200);
@@ -129,6 +135,7 @@ describe('AssemblyAI Voice Input (Tiny Free Cap + BYOK)', () => {
       // 4. Next token request returns 402 KEY_REQUIRED
       const blocked = await request(app)
         .post('/api/voice/token')
+        .set('Origin', 'http://localhost:3000')
         .set('x-test-user', 'alice')
         .send({})
         .expect(402);
@@ -144,6 +151,7 @@ describe('AssemblyAI Voice Input (Tiny Free Cap + BYOK)', () => {
       // 6. Alice saves her own AssemblyAI BYOK key
       const saveRes = await request(app)
         .put('/api/settings/voice-key')
+        .set('Origin', 'http://localhost:3000')
         .set('x-test-user', 'alice')
         .send({ apiKey: 'byok-assemblyai-secret-9999' })
         .expect(201);
@@ -153,6 +161,7 @@ describe('AssemblyAI Voice Input (Tiny Free Cap + BYOK)', () => {
       // 7. Token now issues via BYOK even with 0 free seconds remaining
       const byokToken = await request(app)
         .post('/api/voice/token')
+        .set('Origin', 'http://localhost:3000')
         .set('x-test-user', 'alice')
         .send({})
         .expect(200);
@@ -167,6 +176,7 @@ describe('AssemblyAI Voice Input (Tiny Free Cap + BYOK)', () => {
       // 8. Delete BYOK key returns to keyRequired state
       await request(app)
         .delete('/api/settings/voice-key')
+        .set('Origin', 'http://localhost:3000')
         .set('x-test-user', 'alice')
         .expect(204);
 

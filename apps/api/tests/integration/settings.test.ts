@@ -50,6 +50,7 @@ describe('BYOK settings routes', () => {
   it('requires authentication', async () => {
     await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .send({ provider: 'openai', apiKey: API_KEY })
       .expect(401);
     await request(app).get('/api/settings/provider-key').expect(401);
@@ -58,6 +59,7 @@ describe('BYOK settings routes', () => {
   it('validates, encrypts and stores a key', async () => {
     const response = await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ provider: 'openai', apiKey: API_KEY });
 
@@ -98,6 +100,7 @@ describe('BYOK settings routes', () => {
   it('never returns key material or plaintext', async () => {
     await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ provider: 'gemini', apiKey: API_KEY })
       .expect(204);
@@ -121,6 +124,7 @@ describe('BYOK settings routes', () => {
 
     const response = await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ provider: 'anthropic', apiKey: API_KEY });
 
@@ -135,6 +139,7 @@ describe('BYOK settings routes', () => {
 
     const response = await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ provider: 'openai', apiKey: API_KEY });
 
@@ -146,6 +151,7 @@ describe('BYOK settings routes', () => {
   it('upserts by user and provider without duplicating rows', async () => {
     await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ provider: 'openai', apiKey: API_KEY })
       .expect(204);
@@ -153,6 +159,7 @@ describe('BYOK settings routes', () => {
     const updatedKey = 'sk-updated-key-0987654321';
     await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ provider: 'openai', apiKey: updatedKey })
       .expect(204);
@@ -178,17 +185,20 @@ describe('BYOK settings routes', () => {
   it('deletes one provider or all providers', async () => {
     await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ provider: 'openai', apiKey: API_KEY })
       .expect(204);
     await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ provider: 'gemini', apiKey: API_KEY })
       .expect(204);
 
     await request(app)
       .delete('/api/settings/provider-key?provider=openai')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .expect(204);
 
@@ -200,6 +210,7 @@ describe('BYOK settings routes', () => {
 
     await request(app)
       .delete('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .expect(204);
 
@@ -213,6 +224,7 @@ describe('BYOK settings routes', () => {
   it('isolates provider metadata between users', async () => {
     await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ provider: 'openai', apiKey: API_KEY })
       .expect(204);
@@ -226,11 +238,13 @@ describe('BYOK settings routes', () => {
   it('rejects malformed bodies and providers', async () => {
     await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ provider: 'openai' })
       .expect(400);
     await request(app)
       .put('/api/settings/provider-key')
+      .set('Origin', 'http://localhost:3000')
       .set(authHeader(alice.id))
       .send({ provider: 'not-a-provider', apiKey: API_KEY })
       .expect(400);
