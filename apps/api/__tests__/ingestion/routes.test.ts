@@ -70,7 +70,7 @@ describe("Documents Route Handlers", () => {
   }
 
   it("POST /documents uploads a valid TXT file and enqueues job", async () => {
-    const { app, queue, storage } = createTestApp();
+    const { app, fakeDb, queue, storage } = createTestApp();
     const txtBuffer = createTestTxtBuffer("Contexta test document text content");
 
     const res = await request(app)
@@ -86,9 +86,33 @@ describe("Documents Route Handlers", () => {
     const claimed = await queue.claimNextJob();
     expect(claimed?.documentId).toBe(res.body.id);
 
-    // Verify file in storage
-    const storageKey = `documents/${res.body.id}/manual.txt`;
-    expect(await storage.exists(storageKey)).toBe(true);
+    // Verify random UUID storage key in storage while keeping originalname in Postgres
+    const uploadedDoc = fakeDb.docs.find((d: any) => d.id === res.body.id);
+    expect(uploadedDoc).toBeDefined();
+    expect(uploadedDoc.name).toBe("manual.txt");
+    expect(uploadedDoc.storageKey).toMatch(
+      new RegExp(`^documents/${res.body.id}/[0-9a-f-]{36}$`),
+    );
+    expect(uploadedDoc.storageKey).not.toContain("manual.txt");
+    expect(await storage.exists(uploadedDoc.storageKey)).toBe(true);
+    expect(await storage.exists(`documents/${res.body.id}/manual.txt`)).toBe(false);
+  });
+
+  it("POST /documents keeps client filename only in Postgres, never in storage key", async () => {
+    const { app, fakeDb, storage } = createTestApp();
+    const txtBuffer = createTestTxtBuffer("Safe payload");
+
+    const res = await request(app)
+      .post("/documents")
+      .set("x-test-user-id", "user-123")
+      .attach("file", txtBuffer, "secret-notes.txt");
+
+    expect(res.status).toBe(201);
+    const uploadedDoc = fakeDb.docs.find((d: any) => d.id === res.body.id);
+    expect(uploadedDoc.name).toBe("secret-notes.txt");
+    expect(uploadedDoc.storageKey).not.toContain("secret-notes");
+    expect(uploadedDoc.storageKey).toMatch(/^documents\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/);
+    expect(await storage.exists(uploadedDoc.storageKey)).toBe(true);
   });
 
   it("POST /documents rejects request without a file", async () => {

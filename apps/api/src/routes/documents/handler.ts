@@ -161,7 +161,7 @@ export function createDocumentsRouter(deps: DocumentsDeps = {}): Router {
         });
 
         const docId = uuid();
-        const storageKey = `documents/${docId}/${file.originalname}`;
+        const storageKey = `documents/${docId}/${uuid()}`;
 
         try {
           // Upload original file to Object Storage
