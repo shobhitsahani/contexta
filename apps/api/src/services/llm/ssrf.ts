@@ -10,7 +10,13 @@
 import { lookup } from 'node:dns/promises';
 import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
-import { Readable } from 'node:stream';
+import { Readable, type Transform } from 'node:stream';
+import {
+  constants as zlibConstants,
+  createBrotliDecompress,
+  createGunzip,
+  createInflate,
+} from 'node:zlib';
 
 export class UnsafeBaseUrlError extends Error {
   constructor(message: string) {
@@ -315,6 +321,57 @@ export async function assertSafeBaseUrl(
   return normalized.endsWith('/') ? normalized.slice(0, -1) : normalized;
 }
 
+function createDecoderForEncoding(encoding: string): Transform | null {
+  switch (encoding) {
+    case 'gzip':
+    case 'x-gzip':
+      return createGunzip({ flush: zlibConstants.Z_SYNC_FLUSH });
+    case 'deflate':
+      return createInflate({ flush: zlibConstants.Z_SYNC_FLUSH });
+    case 'br':
+      return createBrotliDecompress();
+    default:
+      return null;
+  }
+}
+
+function maybeDecompressResponse(res: Readable, responseHeaders: Headers): Readable {
+  const rawEncoding = responseHeaders.get('content-encoding');
+  if (!rawEncoding) return res;
+
+  const encodings = rawEncoding
+    .split(',')
+    .map((token) => token.trim().toLowerCase())
+    .filter((token) => token.length > 0 && token !== 'identity');
+  if (encodings.length === 0) return res;
+
+  const decoders: Transform[] = [];
+  for (const encoding of [...encodings].reverse()) {
+    const decoder = createDecoderForEncoding(encoding);
+    if (!decoder) {
+      for (const created of decoders) created.destroy();
+      return res;
+    }
+    decoders.push(decoder);
+  }
+
+  let current: Readable = res;
+  for (const decoder of decoders) {
+    const upstream = current;
+    upstream.on('error', (err) => {
+      if (!decoder.destroyed) decoder.destroy(err);
+    });
+    decoder.on('close', () => {
+      if (!upstream.destroyed) upstream.destroy();
+    });
+    current = upstream.pipe(decoder);
+  }
+
+  responseHeaders.delete('content-encoding');
+  responseHeaders.delete('content-length');
+  return current;
+}
+
 async function sendPinnedHttpsRequest(params: PinnedRequestParams): Promise<Response> {
   return await new Promise<Response>((resolveResponse, rejectResponse) => {
     const port = params.url.port ? Number(params.url.port) : 443;
@@ -322,6 +379,7 @@ async function sendPinnedHttpsRequest(params: PinnedRequestParams): Promise<Resp
     const headers: Record<string, string> = {
       ...params.headers,
       host: params.url.host,
+      'accept-encoding': 'identity',
     };
     if (params.body && !headers['content-length']) {
       headers['content-length'] = String(params.body.byteLength);
@@ -375,7 +433,9 @@ async function sendPinnedHttpsRequest(params: PinnedRequestParams): Promise<Resp
         const webBody =
           params.method === 'HEAD' || status === 204 || status === 304
             ? null
-            : (Readable.toWeb(res) as ReadableStream<Uint8Array>);
+            : (Readable.toWeb(
+                maybeDecompressResponse(res, responseHeaders),
+              ) as ReadableStream<Uint8Array>);
 
         settled = true;
         resolveResponse(
