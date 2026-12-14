@@ -1,12 +1,13 @@
 /**
  * BYOK storage on top of `llm_keys`.
  *
- * One active key per user in v1. The plaintext key exists only in memory for
- * the duration of a request; the database stores AES-256-GCM ciphertext, the
- * IV, the auth tag and the last four characters for display.
+ * One key per provider per user. The model picker chooses which provider (and
+ * therefore which key) answers a message. The plaintext key exists only in
+ * memory for the duration of a request; the database stores AES-256-GCM
+ * ciphertext, the IV, the auth tag and the last four characters for display.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import type { LlmProvider } from '@contexta/shared';
 import type { Db } from '../../db/client.js';
 import { llmKeys, providerKeys } from '../../db/schema.js';
@@ -66,11 +67,16 @@ export async function saveLlmKey(
   const baseUrl = input.baseUrl?.trim() || null;
 
   return db.transaction(async (tx) => {
-    // The partial unique index allows only one active row per user.
+    // One row per provider: saving a new key replaces that provider's key and
+    // leaves every other provider's key untouched.
     await tx
-      .update(llmKeys)
-      .set({ isActive: false })
-      .where(and(eq(llmKeys.userId, userId), eq(llmKeys.isActive, true)));
+      .delete(llmKeys)
+      .where(
+        and(
+          eq(llmKeys.userId, userId),
+          eq(llmKeys.provider, input.provider),
+        ),
+      );
 
     const [row] = await tx
       .insert(llmKeys)
@@ -107,6 +113,56 @@ export async function getActiveLlmKey(
     .select()
     .from(llmKeys)
     .where(and(eq(llmKeys.userId, userId), eq(llmKeys.isActive, true)))
+    .orderBy(desc(llmKeys.createdAt))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+
+  try {
+    const apiKey = decryptProviderKey(
+      {
+        ciphertext: row.keyCiphertext,
+        iv: row.keyIv,
+        authTag: row.keyTag,
+      },
+      masterKey,
+      llmKeyAad(userId, row.provider),
+    );
+    return {
+      provider: row.provider as LlmProvider,
+      model: row.model,
+      apiKey,
+      baseUrl: row.baseUrl,
+      keyLast4: row.keyLast4,
+      source: 'llm_key',
+    };
+  } catch {
+    // A rotated master key must not crash chat. Treat the key as absent.
+    return null;
+  }
+}
+
+/**
+ * The key the model picker selected. Returns null when that provider has no
+ * saved key, so the caller can ask the user for one instead of silently
+ * answering with a different model.
+ */
+export async function getLlmKeyForProvider(
+  db: Db,
+  masterKey: Buffer,
+  userId: string,
+  provider: string,
+): Promise<StoredLlmKey | null> {
+  const rows = await db
+    .select()
+    .from(llmKeys)
+    .where(
+      and(
+        eq(llmKeys.userId, userId),
+        eq(llmKeys.provider, provider),
+        eq(llmKeys.isActive, true),
+      ),
+    )
     .limit(1);
   const row = rows[0];
   if (!row) return null;
@@ -189,7 +245,8 @@ export async function listLlmKeys(
       lastUsedAt: llmKeys.lastUsedAt,
     })
     .from(llmKeys)
-    .where(and(eq(llmKeys.userId, userId), eq(llmKeys.isActive, true)));
+    .where(and(eq(llmKeys.userId, userId), eq(llmKeys.isActive, true)))
+    .orderBy(desc(llmKeys.createdAt));
 
   return rows.map((row) => ({
     provider: row.provider as LlmProvider,
@@ -201,8 +258,18 @@ export async function listLlmKeys(
   }));
 }
 
-export async function deleteLlmKeys(db: Db, userId: string): Promise<void> {
-  await db.delete(llmKeys).where(eq(llmKeys.userId, userId));
+export async function deleteLlmKeys(
+  db: Db,
+  userId: string,
+  provider?: string,
+): Promise<void> {
+  await db
+    .delete(llmKeys)
+    .where(
+      provider
+        ? and(eq(llmKeys.userId, userId), eq(llmKeys.provider, provider))
+        : eq(llmKeys.userId, userId),
+    );
 }
 
 export async function markLlmKeyUsed(

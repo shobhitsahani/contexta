@@ -11,6 +11,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { DemoBanner } from "@/components/banners";
 import { ChatMessage } from "@/components/chat/chat-message";
 import { Composer } from "@/components/chat/composer";
+import { UiProvider } from "@/components/ui-context";
+import { AppProvider } from "@/context/app-context";
 import { DocumentTextDrawer } from "@/components/documents/document-text-drawer";
 import { type CitationSource } from "@/lib/citations";
 import { isWebSearchRequest } from "@/lib/message-content";
@@ -363,7 +365,9 @@ export default function DemoPage() {
   const showPrompts = messages.length <= 1 && !streamingMessageId;
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+    <AppProvider>
+      <UiProvider>
+      <div className="flex h-dvh flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
@@ -474,7 +478,9 @@ export default function DemoPage() {
         highlightText={drawerHighlight}
         onClose={() => setDrawerOpen(false)}
       />
-    </div>
+      </div>
+      </UiProvider>
+    </AppProvider>
   );
 }
 

@@ -15,7 +15,6 @@ import {
   bigint,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
 
 export const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -396,9 +395,7 @@ export const llmKeys = pgTable(
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   },
   (table) => [
-    uniqueIndex("llm_keys_one_active_per_user_idx")
-      .on(table.userId)
-      .where(sql`${table.isActive}`),
+    uniqueIndex("llm_keys_user_provider_idx").on(table.userId, table.provider),
   ],
 );
 

@@ -5,7 +5,6 @@ import {
   AlertCircle,
   ArrowUp,
   Check,
-  ChevronDown,
   FileText,
   Globe,
   Loader2,
@@ -75,8 +74,7 @@ export function Composer({
   hasReadyDocument,
   canAttach = true,
   placeholder = "Message Contexta",
-  modelLabel = "Auto",
-  onOpenModelSettings,
+  modelLabel = "gemini-2.5-flash",
   webSearchEnabled = false,
   onToggleWebSearch,
 }: ComposerProps) {
@@ -604,16 +602,13 @@ export function Composer({
             </div>
 
             <div className="flex items-center gap-1.5">
-              {onOpenModelSettings && (
-                <button
-                  type="button"
-                  onClick={onOpenModelSettings}
-                  title="Configure AI provider or BYOK key"
-                  className="ring-focus inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+              {modelLabel && (
+                <span
+                  title={`Model: ${modelLabel}`}
+                  className="inline-flex h-8 select-none items-center px-2 text-[12px] font-medium text-[var(--text-muted)]"
                 >
-                  <span className="max-w-[120px] truncate">{modelLabel}</span>
-                  <ChevronDown className="h-3 w-3 opacity-75" aria-hidden="true" />
-                </button>
+                  <span className="max-w-[160px] truncate">{modelLabel}</span>
+                </span>
               )}
 
               <button

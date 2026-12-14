@@ -1308,7 +1308,7 @@ export function Workspace() {
                           ? `Message ${providerLabel}`
                           : "Attach a PDF, DOCX, or TXT to ask questions"
                       }
-                      modelLabel={hasOwnKey ? activeModelLabel : "Auto"}
+                      modelLabel={activeModelLabel}
                       onOpenModelSettings={() => setApiKeyOpen(true)}
                       webSearchEnabled={webSearchEnabled}
                       onToggleWebSearch={() => setWebSearchEnabled((v) => !v)}
@@ -1375,7 +1375,7 @@ export function Workspace() {
                 blockedReason={blockedReason}
                 hasReadyDocument={hasReadyDocument}
                 canAttach={attachedDocs.length < documentsLimit && !keyBlocked}
-                modelLabel={hasOwnKey ? activeModelLabel : "Auto"}
+                modelLabel={activeModelLabel}
                 onOpenModelSettings={() => setApiKeyOpen(true)}
                 webSearchEnabled={webSearchEnabled}
                 onToggleWebSearch={() => setWebSearchEnabled((v) => !v)}
