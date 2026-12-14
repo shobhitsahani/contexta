@@ -59,6 +59,7 @@ import {
 } from "@/lib/local-doc-index";
 import { validateDocumentFile } from "@/lib/file-validation";
 import { isByokRequired, messageForCode, messageForError } from "@/lib/error-messages";
+import { onContextaStorageCleared } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
 const MESSAGES_STORE_KEY = "contexta_messages_store";
@@ -144,7 +145,15 @@ export function Workspace() {
 
   const [messagesByChat, setMessagesByChat] =
     React.useState<Record<string, Message[]>>(readStoredMessages);
+  const signedOutRef = React.useRef(false);
   React.useEffect(() => {
+    signedOutRef.current = false;
+    return onContextaStorageCleared(() => {
+      signedOutRef.current = true;
+    });
+  }, []);
+  React.useEffect(() => {
+    if (signedOutRef.current) return;
     try {
       if (Object.keys(messagesByChat).length > 0) {
         localStorage.setItem(MESSAGES_STORE_KEY, JSON.stringify(messagesByChat));

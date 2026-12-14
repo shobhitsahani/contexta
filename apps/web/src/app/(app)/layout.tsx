@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { accountApi } from "@/lib/api";
 import { useSessionGuard } from "@/lib/session-guard";
+import { clearContextaStorage } from "@/lib/storage";
 import { AppProvider } from "@/context/app-context";
 import { Sidebar } from "@/components/sidebar";
 import { UiProvider } from "@/components/ui-context";
@@ -17,6 +18,7 @@ import { CreateProjectDialog } from "@/components/dialogs/create-project-dialog"
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const redirectToLogin = React.useCallback(() => {
+    clearContextaStorage();
     router.replace("/login");
   }, [router]);
   const authStatus = useSessionGuard(redirectToLogin, accountApi.me);

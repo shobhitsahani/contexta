@@ -7,8 +7,8 @@ import {
 import { apiRequest } from "./client";
 
 export const documentsApi = {
-  list: (): Promise<Document[]> =>
-    apiRequest(API_ROUTES.documents.list, { method: "GET" }),
+  list: (options?: { signal?: AbortSignal }): Promise<Document[]> =>
+    apiRequest(API_ROUTES.documents.list, { method: "GET", signal: options?.signal }),
   // Polling endpoint: never serve from HTTP cache / ETag (304s would look
   // like errors and stale statuses would hide ingestion progress).
   get: (id: string): Promise<Document> =>

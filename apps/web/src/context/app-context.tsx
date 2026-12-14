@@ -18,6 +18,7 @@ import {
   type UpdateBookmarkBody,
 } from "@/lib/api";
 import { removeLocalDocumentIndex } from "@/lib/local-doc-index";
+import { onContextaStorageCleared } from "@/lib/storage";
 
 const LEGACY_MOCK_CHAT_IDS = new Set([
   "chat-summary-roadmap",
@@ -122,9 +123,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [documentsLoading, setDocumentsLoading] = useState(true);
   const [bookmarksLoading, setBookmarksLoading] = useState(true);
   const localChatSeqRef = useRef(0);
+  const signedOutRef = useRef(false);
 
-  // Sync to localStorage
+  // Sync to localStorage unless the user has signed out or session cleared.
   useEffect(() => {
+    if (signedOutRef.current) return;
     try {
       localStorage.setItem("contexta_chats", JSON.stringify(chats));
     } catch {
@@ -133,6 +136,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [chats]);
 
   useEffect(() => {
+    if (signedOutRef.current) return;
     try {
       localStorage.setItem("contexta_documents", JSON.stringify(documents));
     } catch {
@@ -142,34 +146,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Fetch initial chats and documents if backend is reachable
   useEffect(() => {
+    let cancelled = false;
+    signedOutRef.current = false;
+    const controller = new AbortController();
+    const isAborted = () =>
+      cancelled || signedOutRef.current || controller.signal.aborted;
+    const unsubscribe = onContextaStorageCleared(() => {
+      signedOutRef.current = true;
+      controller.abort();
+    });
+
     chatsApi
-      .list()
+      .list({ signal: controller.signal })
       .then((serverChats) => {
+        if (isAborted()) return;
         if (serverChats && serverChats.length > 0) {
           setChats(serverChats);
           setCurrentChatIdState(serverChats[0].id);
         }
       })
       .catch(() => {
-        // Backend offline, keep local state
+        // Backend offline or aborted, keep local state
       })
-      .finally(() => setChatsLoading(false));
+      .finally(() => {
+        if (!isAborted()) setChatsLoading(false);
+      });
 
     documentsApi
-      .list()
+      .list({ signal: controller.signal })
       .then((serverDocs) => {
+        if (isAborted()) return;
         if (Array.isArray(serverDocs)) {
           setDocuments(serverDocs);
         }
       })
       .catch(() => {
-        // Backend offline, keep local state
+        // Backend offline or aborted, keep local state
       })
-      .finally(() => setDocumentsLoading(false));
+      .finally(() => {
+        if (!isAborted()) setDocumentsLoading(false);
+      });
 
     bookmarksApi
-      .list()
+      .list({ signal: controller.signal })
       .then((serverBookmarks) => {
+        if (isAborted()) return;
         if (Array.isArray(serverBookmarks)) {
           setBookmarks(serverBookmarks);
         }
@@ -177,7 +198,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .catch(() => {
         // Bookmarks are optional until the backend answers.
       })
-      .finally(() => setBookmarksLoading(false));
+      .finally(() => {
+        if (!isAborted()) setBookmarksLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      unsubscribe();
+    };
   }, []);
 
   const createChat = useCallback((title = "New conversation", documentIds: string[] = []): string => {

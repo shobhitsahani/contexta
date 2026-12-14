@@ -14,10 +14,10 @@ export interface UpdateBookmarkBody {
 }
 
 export const bookmarksApi = {
-  list: async (): Promise<Bookmark[]> => {
+  list: async (options?: { signal?: AbortSignal }): Promise<Bookmark[]> => {
     const res = await apiRequest<{ bookmarks: Bookmark[] } | Bookmark[]>(
       API_ROUTES.bookmarks.list,
-      { method: "GET" },
+      { method: "GET", signal: options?.signal },
     );
     return Array.isArray(res) ? res : res.bookmarks ?? [];
   },

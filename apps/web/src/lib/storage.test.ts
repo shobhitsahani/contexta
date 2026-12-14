@@ -37,6 +37,10 @@ describe("clearContextaStorage", () => {
       contexta_key_expirations: "{}",
       contexta_pinned_models: "[]",
       contexta_doc_chunks_123: "[]",
+      "contexta-preferences": JSON.stringify({
+        memories: [{ id: "m1", content: "private memory", createdAt: "2026-01-01" }],
+        projects: [{ id: "p1", name: "Secret project" }],
+      }),
       "contexta-theme": "dark",
       unrelated_key: "keep",
     });
@@ -52,6 +56,7 @@ describe("clearContextaStorage", () => {
     expect(storage.getItem("contexta_key_expirations")).toBeNull();
     expect(storage.getItem("contexta_pinned_models")).toBeNull();
     expect(storage.getItem("contexta_doc_chunks_123")).toBeNull();
+    expect(storage.getItem("contexta-preferences")).toBeNull();
     expect(storage.getItem("contexta-theme")).toBe("dark");
     expect(storage.getItem("unrelated_key")).toBe("keep");
   });

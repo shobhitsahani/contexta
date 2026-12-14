@@ -8,10 +8,10 @@ interface ChatListResponse {
 }
 
 export const chatsApi = {
-  list: async (): Promise<AppChat[]> => {
+  list: async (options?: { signal?: AbortSignal }): Promise<AppChat[]> => {
     const res = await apiRequest<ChatListResponse | AppChat[]>(
       API_ROUTES.chats.list,
-      { method: "GET" },
+      { method: "GET", signal: options?.signal },
     );
     // Phase 9 changed the response to { chats, nextCursor }. Keep accepting
     // the older array shape so a stale API deployment does not blank the UI.
