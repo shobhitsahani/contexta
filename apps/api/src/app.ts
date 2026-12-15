@@ -4,7 +4,7 @@ import express, {
   type RequestHandler,
 } from 'express';
 import helmet from 'helmet';
-import type { Env } from './config/env.js';
+import { hasUsableFreeChatKey, type Env } from './config/env.js';
 import type { Db } from './db/client.js';
 import {
   AppError,
@@ -489,7 +489,12 @@ export function createApp(dependencies: CreateAppDependencies): Express {
     '/api/usage',
     auth,
     usageLimiter,
-    createUsageRouter({ db, freeTokensCap: env.FREE_TOKEN_CAP, quota }),
+    createUsageRouter({
+      db,
+      freeTokensCap: env.FREE_TOKEN_CAP,
+      quota,
+      freeChatConfigured: hasUsableFreeChatKey(env),
+    }),
   );
   app.use(
     '/api/voice',

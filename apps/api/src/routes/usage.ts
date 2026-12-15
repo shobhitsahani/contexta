@@ -9,12 +9,14 @@ export interface UsageRouterDependencies {
   db: Db;
   freeTokensCap: number;
   quota?: QuotaService;
+  freeChatConfigured?: boolean;
 }
 
 export function createUsageRouter({
   db,
   freeTokensCap,
   quota,
+  freeChatConfigured = true,
 }: UsageRouterDependencies): Router {
   const router = Router();
   const usageService = new UsageService(db, { freeTokensCap });
@@ -30,6 +32,9 @@ export function createUsageRouter({
       const response = quota
         ? await quota.getUsageResponse(user.id, user.emailVerified, snapshot)
         : snapshot;
+      if (!freeChatConfigured && response.serverStatus === 'ok' && !response.hasOwnKey) {
+        response.serverStatus = 'busy';
+      }
       res.setHeader('Cache-Control', 'no-store');
       res.json(response);
     }),

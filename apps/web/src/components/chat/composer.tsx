@@ -74,7 +74,7 @@ export function Composer({
   hasReadyDocument,
   canAttach = true,
   placeholder = "Message Contexta",
-  modelLabel = "gemini-2.5-flash",
+  modelLabel = "gemini-3.5-flash-lite",
   webSearchEnabled = false,
   onToggleWebSearch,
 }: ComposerProps) {

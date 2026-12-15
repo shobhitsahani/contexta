@@ -113,7 +113,9 @@ async function streamWebSearchExecution(
     keepAlive = setInterval(() => sendKeepAlive(res), 15_000);
 
     const abortController = new AbortController();
-    req.on('close', () => abortController.abort());
+    res.on('close', () => {
+      if (!res.writableEnded) abortController.abort();
+    });
 
     const documentTexts = await deps.db.getDocumentTexts(input.chatId);
     const history = input.recentMessages.map((row) => ({

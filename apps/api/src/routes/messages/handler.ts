@@ -318,24 +318,28 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
         return;
       }
       inFlightHeld = true;
-      try {
-        reservation = await deps.quota.reserve({
-          userId,
-          emailVerified: Boolean((req as { user?: { emailVerified?: boolean } }).user?.emailVerified),
-          kind: 'question',
-          keySource,
-          provider: providerId,
-          model,
-        });
-      } catch (error) {
-        // The finally block releases the in-flight lock once.
-        if (error instanceof AppError) {
-          res.status(error.status).json({
-            error: { code: error.code, message: error.message },
+      // Deterministic mock answers do not hit an upstream provider and must not
+      // burn the user's real free questions.
+      if (providerId !== 'mock') {
+        try {
+          reservation = await deps.quota.reserve({
+            userId,
+            emailVerified: Boolean((req as { user?: { emailVerified?: boolean } }).user?.emailVerified),
+            kind: 'question',
+            keySource,
+            provider: providerId,
+            model,
           });
-          return;
+        } catch (error) {
+          // The finally block releases the in-flight lock once.
+          if (error instanceof AppError) {
+            res.status(error.status).json({
+              error: { code: error.code, message: error.message },
+            });
+            return;
+          }
+          throw error;
         }
-        throw error;
       }
     }
 
@@ -652,7 +656,7 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
         provider: providerId,
         model,
         keySource,
-        countedAsQuestion: keySource !== 'byok',
+        countedAsQuestion: keySource !== 'byok' && providerId !== 'mock',
         tokensIn,
         tokensOut,
         usedFreeBudget: usingFreeBudget,

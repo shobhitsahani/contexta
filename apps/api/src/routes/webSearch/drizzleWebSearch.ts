@@ -4,6 +4,7 @@ import {
   chatDocuments,
   chats,
   chunks,
+  documentPages,
   messages,
 } from '../../db/schema.js';
 import type { WebSource } from '@contexta/shared';
@@ -173,17 +174,27 @@ export function createDrizzleWebSearchDB(db: Db): WebSearchDB {
         .from(chatDocuments)
         .where(eq(chatDocuments.chatId, chatId));
       if (ids.length === 0) return [];
-      const rows = await db
-        .select({ content: chunks.content })
-        .from(chunks)
-        .where(
-          inArray(
-            chunks.documentId,
-            ids.map((row) => row.documentId),
-          ),
-        )
+      const docIds = ids.map((row) => row.documentId);
+      const pageRows = await db
+        .select({ text: documentPages.text })
+        .from(documentPages)
+        .where(inArray(documentPages.documentId, docIds))
         .limit(80);
-      return rows.map((row) => row.content);
+      if (pageRows.length > 0) {
+        return pageRows.map((row) => row.text);
+      }
+      // Fallback for older documents ingested before document_pages;
+      // PGlite dev skips the pgvector `chunks` table.
+      try {
+        const rows = await db
+          .select({ content: chunks.content })
+          .from(chunks)
+          .where(inArray(chunks.documentId, docIds))
+          .limit(80);
+        return rows.map((row) => row.content);
+      } catch {
+        return [];
+      }
     },
 
     async saveWebAnswer(input) {

@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { usage } from '../../src/db/schema.js';
+import { MemoryQuotaStore, QuotaService } from '../../src/services/quota/index.js';
 import {
   authHeader,
   seedProviderKey,
@@ -115,5 +116,31 @@ describe('GET /usage', () => {
       .get('/api/usage')
       .set(authHeader(bob.id))
       .expect(200);
+  });
+
+  it('reports serverStatus busy when free server key is absent and user has no BYOK key', async () => {
+    const quota = new QuotaService(database.db, new MemoryQuotaStore(), {
+      globalDailyCap: 0,
+    });
+    const { app } = createTestApp({
+      db: database.db,
+      env: { NODE_ENV: 'development', LLM_MOCK: '0', FREE_CHAT_API_KEY: '' },
+      quota,
+    });
+
+    const beforeKey = await request(app)
+      .get('/api/usage')
+      .set(authHeader(alice.id))
+      .expect(200);
+    expect(beforeKey.body.serverStatus).toBe('busy');
+    expect(beforeKey.body.hasOwnKey).toBe(false);
+
+    await seedProviderKey(database.db, alice.id, 'gemini');
+    const afterKey = await request(app)
+      .get('/api/usage')
+      .set(authHeader(alice.id))
+      .expect(200);
+    expect(afterKey.body.serverStatus).toBe('ok');
+    expect(afterKey.body.hasOwnKey).toBe(true);
   });
 });

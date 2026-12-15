@@ -45,7 +45,7 @@ export function TopBar({
   documentsCount,
   documentsOpen,
   onToggleDocuments,
-  modelLabel = "gemini-2.5-flash",
+  modelLabel = "gemini-3.5-flash-lite",
   providerId = "google",
   savedKeys = [],
   modelSuggestions,

@@ -153,4 +153,52 @@ describe("messages router", () => {
       server.close();
     }
   });
+
+  it("POST /messages in LLM_MOCK mode skips reserving real free-question quota", async () => {
+    setEnv({ NODE_ENV: "development", LLM_MOCK: "1", FREE_CHAT_API_KEY: "" });
+    let reserveCalls = 0;
+    const fakeQuota: any = {
+      acquireInFlight: async () => true,
+      releaseInFlight: async () => {},
+      reserve: async () => {
+        reserveCalls += 1;
+        throw new Error("Should not reserve quota in mock mode");
+      },
+      getStatus: async () => ({
+        freeQuestionsUsed: 0,
+        freeQuestionsRemaining: 10,
+        freeQuestionsCap: 10,
+        hasByokKey: false,
+        serverStatus: "ok",
+      }),
+    };
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      (req as any).userId = "u1";
+      (req as any).user = { id: "u1", emailVerified: true };
+      next();
+    });
+    const router = createMessagesRouter(
+      deps({
+        quota: fakeQuota,
+      }),
+    );
+    app.use("/chats/:id/messages", router);
+    const server = app.listen(0);
+    try {
+      const port = (server.address() as any).port;
+      const res = await fetch(`http://127.0.0.1:${port}/chats/c1/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: "summary" }),
+      });
+      expect(res.status).toBe(200);
+      expect(reserveCalls).toBe(0);
+    } finally {
+      server.closeAllConnections?.();
+      server.close();
+      (setEnv as any)(undefined);
+    }
+  });
 });

@@ -209,7 +209,7 @@ export function Workspace() {
   const [usage, setUsage] = React.useState<UsageState | null>(null);
   const [serverBusy, setServerBusy] = React.useState(false);
   const [selectedProviderId, setSelectedProviderId] = React.useState("google");
-  const [activeModelLabel, setActiveModelLabel] = React.useState("gemini-2.5-flash");
+  const [activeModelLabel, setActiveModelLabel] = React.useState("gemini-3.5-flash-lite");
   const [providerLabel, setProviderLabel] = React.useState("Google");
   const [savedKeys, setSavedKeys] = React.useState<LlmKey[]>([]);
   const [modelSuggestions, setModelSuggestions] = React.useState<Record<string, string[]>>({});
@@ -240,7 +240,7 @@ export function Workspace() {
           keyRequired: res.keyRequired,
           serverStatus: res.serverStatus,
         });
-        if (res.serverStatus === "busy") setServerBusy(true);
+        setServerBusy(res.serverStatus === "busy" && !res.hasOwnKey);
         if (res.hasOwnKey) {
           settingsApi
             .getLlmKey()
@@ -617,6 +617,7 @@ export function Workspace() {
   const [failedIds, setFailedIds] = React.useState<Set<string>>(() => new Set());
   const [keyRequiredIds, setKeyRequiredIds] = React.useState<Set<string>>(() => new Set());
   const abortRef = React.useRef<AbortController | null>(null);
+  const sendingRef = React.useRef(false);
 
   const patchMessage = React.useCallback(
     (chatId: string, id: string, updater: (message: Message) => Message) => {
@@ -699,11 +700,15 @@ export function Workspace() {
       setStreamingMessageId(assistantId);
       clearFailed(assistantId);
       clearKeyRequired(assistantId);
+      let receivedDelta = false;
+      let receivedStatus = false;
+      let receivedError = false;
 
       const opts: MessageSendOptions = {
         signal: controller.signal,
         onEvent: (event) => {
           if (event.type === "delta") {
+            if (event.delta) receivedDelta = true;
             patchMessage(chatId, assistantId, (message) => ({
               ...message,
               content: message.content + event.delta,
@@ -714,6 +719,7 @@ export function Workspace() {
               sources: event.sources,
             }));
           } else if (event.type === "status") {
+            receivedStatus = true;
             patchMessage(chatId, assistantId, (message) => ({
               ...message,
               statusTag: event.tag,
@@ -744,6 +750,7 @@ export function Workspace() {
               tokensOut: event.tokensOut,
             }));
           } else if (event.type === "error") {
+            receivedError = true;
             const text = messageForCode(event.code, event.message);
             if (isByokRequired(event.code)) {
               if (event.code === "SERVER_BUSY_TRY_BYOK") setServerBusy(true);
@@ -765,6 +772,13 @@ export function Workspace() {
           }
         },
         onDone: () => {
+          if (!controller.signal.aborted && !receivedDelta && !receivedStatus && !receivedError) {
+            patchMessage(chatId, assistantId, (message) => ({
+              ...message,
+              content: message.content || "That answer didn’t come through.",
+            }));
+            markFailed(assistantId);
+          }
           finishStream();
         },
         onError: (error: unknown) => {
@@ -787,12 +801,15 @@ export function Workspace() {
             return;
           }
 
+          // Only unpersisted offline/demo chats fall back to local canned replies;
+          // persisted server chats must surface the real error so the user can retry.
           const shouldMock =
-            !appError?.status ||
-            appError.status >= 500 ||
-            appError.status === 404 ||
-            (appError.status === 401 && !isPersistedUuid(chatId)) ||
-            Boolean(appError.message?.includes("Unable to reach"));
+            !isPersistedUuid(chatId) &&
+            (!appError?.status ||
+              appError.status >= 500 ||
+              appError.status === 404 ||
+              appError.status === 401 ||
+              Boolean(appError.message?.includes("Unable to reach")));
 
           if (shouldMock) {
             const mock = getMockReply(question, snapshot.docs, snapshot.title);
@@ -822,7 +839,9 @@ export function Workspace() {
       clearFailed,
       finishStream,
       markFailed,
+      markKeyRequired,
       patchMessage,
+      providerLabel,
       refreshUsage,
       setOutOfQuestionsOpen,
       simulateLocalStream,
@@ -879,91 +898,95 @@ export function Workspace() {
   };
 
   const handleSendMessage = async (content: string) => {
-    if (streamingMessageId) return;
-
-    if (webSearchEnabled) {
-      await handleDirectWebSearch(content, content);
-      return;
-    }
-
-    // Explicit web-search request ("use the web", "search the web", ...):
-    // run web search immediately without waiting on the globe button click.
-    // Normal questions still never search the web automatically.
-    if (isWebSearchRequest(content)) {
-      const list = messagesByChat[activeChatId] ?? [];
-      const explicitQuery = extractWebSearchQuery(content);
-      if (!explicitQuery) {
-        const target = [...list].reverse().find(
-          (entry) =>
-            entry.role === "assistant" &&
-            isPersistedUuid(entry.id) &&
-            !isWebAnswer(entry) &&
-            (answerTag(entry) === "NOT_IN_DOC" || answerTag(entry) === "PARTIAL") &&
-            !list.some(
-              (other) =>
-                other.kind === "web_answer" && other.parentMessageId === entry.id,
-            ),
-        );
-        if (target) {
-          const userMessage: Message = {
-            id: `msg-${Date.now()}-user`,
-            chatId: activeChatId,
-            role: "user",
-            content,
-            sources: [],
-            webSources: [],
-            tokensIn: Math.ceil(content.length / 4),
-            tokensOut: 0,
-            usedFreeBudget: false,
-            createdAt: new Date().toISOString(),
-          };
-          setMessagesByChat((prev) => ({
-            ...prev,
-            [activeChatId]: [...(prev[activeChatId] ?? []), userMessage],
-          }));
-          void handleWebSearch(target);
-          return;
-        }
-        const prevUser = [...list].reverse().find((entry) => entry.role === "user");
-        if (!prevUser) {
-          toast.info('Ask a question to look up — e.g. "use the web to find..."');
-          return;
-        }
-        await handleDirectWebSearch(content, prevUser.content);
+    if (streamingMessageId || sendingRef.current) return;
+    sendingRef.current = true;
+    try {
+      if (webSearchEnabled) {
+        await handleDirectWebSearch(content, content);
         return;
       }
 
-      await handleDirectWebSearch(content, explicitQuery);
-      return;
-    }
+      // Explicit web-search request ("use the web", "search the web", ...):
+      // run web search immediately without waiting on the globe button click.
+      // Normal questions still never search the web automatically.
+      if (isWebSearchRequest(content)) {
+        const list = messagesByChat[activeChatId] ?? [];
+        const explicitQuery = extractWebSearchQuery(content);
+        if (!explicitQuery) {
+          const target = [...list].reverse().find(
+            (entry) =>
+              entry.role === "assistant" &&
+              isPersistedUuid(entry.id) &&
+              !isWebAnswer(entry) &&
+              (answerTag(entry) === "NOT_IN_DOC" || answerTag(entry) === "PARTIAL") &&
+              !list.some(
+                (other) =>
+                  other.kind === "web_answer" && other.parentMessageId === entry.id,
+              ),
+          );
+          if (target) {
+            const userMessage: Message = {
+              id: `msg-${Date.now()}-user`,
+              chatId: activeChatId,
+              role: "user",
+              content,
+              sources: [],
+              webSources: [],
+              tokensIn: Math.ceil(content.length / 4),
+              tokensOut: 0,
+              usedFreeBudget: false,
+              createdAt: new Date().toISOString(),
+            };
+            setMessagesByChat((prev) => ({
+              ...prev,
+              [activeChatId]: [...(prev[activeChatId] ?? []), userMessage],
+            }));
+            void handleWebSearch(target);
+            return;
+          }
+          const prevUser = [...list].reverse().find((entry) => entry.role === "user");
+          if (!prevUser) {
+            toast.info('Ask a question to look up — e.g. "use the web to find..."');
+            return;
+          }
+          await handleDirectWebSearch(content, prevUser.content);
+          return;
+        }
 
-    const chatId = await ensurePersistedChat();
+        await handleDirectWebSearch(content, explicitQuery);
+        return;
+      }
 
-    const userMessage: Message = {
-      id: `msg-${Date.now()}-user`,
-      chatId,
-      role: "user",
-      content,
-      sources: [],
-      webSources: [],
-      tokensIn: Math.ceil(content.length / 4),
-      tokensOut: 0,
-      usedFreeBudget: false,
-      createdAt: new Date().toISOString(),
-    };
-    const assistantId = `msg-${Date.now()}-assistant`;
+      const chatId = await ensurePersistedChat();
 
-    setMessagesByChat((prev) => ({
-      ...prev,
-      [chatId]: [...(prev[chatId] ?? []), userMessage],
-    }));
-    appendAssistant(chatId, assistantId);
-    queueMicrotask(() => {
-      void streamAnswer(chatId, assistantId, content, {
-        docs: attachedDocs,
-        title: activeChat?.title || "New chat",
+      const userMessage: Message = {
+        id: `msg-${Date.now()}-user`,
+        chatId,
+        role: "user",
+        content,
+        sources: [],
+        webSources: [],
+        tokensIn: Math.ceil(content.length / 4),
+        tokensOut: 0,
+        usedFreeBudget: false,
+        createdAt: new Date().toISOString(),
+      };
+      const assistantId = `msg-${Date.now()}-assistant`;
+
+      setMessagesByChat((prev) => ({
+        ...prev,
+        [chatId]: [...(prev[chatId] ?? []), userMessage],
+      }));
+      appendAssistant(chatId, assistantId);
+      queueMicrotask(() => {
+        void streamAnswer(chatId, assistantId, content, {
+          docs: attachedDocs,
+          title: activeChat?.title || "New chat",
+        });
       });
-    });
+    } finally {
+      sendingRef.current = false;
+    }
   };
 
   const handleRetry = (message: Message) => {
@@ -1045,6 +1068,39 @@ export function Workspace() {
     const controller = new AbortController();
     abortRef.current = controller;
 
+    const failWebCard = (text: string, code: string | undefined, byokNeeded: boolean) => {
+      setMessagesByChat((prev) => ({
+        ...prev,
+        [input.chatId]: (prev[input.chatId] ?? [])
+          .map((entry) => {
+            if (entry.id !== assistantId || entry.content) return entry;
+            if (input.insertAfterId) return null;
+            return {
+              ...entry,
+              kind: undefined,
+              content: byokNeeded
+                ? `Add your own ${providerLabel} API key to search the web.`
+                : text,
+            };
+          })
+          .filter((entry): entry is Message => entry !== null),
+      }));
+      if (!input.insertAfterId) {
+        if (byokNeeded) {
+          markKeyRequired(assistantId);
+        } else {
+          markFailed(assistantId);
+        }
+      }
+      if (byokNeeded) {
+        if (code === "SERVER_BUSY_TRY_BYOK") setServerBusy(true);
+        setOutOfQuestionsOpen(true);
+      } else {
+        toast.error(text);
+      }
+      finishStream();
+    };
+
     await input.startStream({
       signal: controller.signal,
       onEvent: (event) => {
@@ -1076,40 +1132,22 @@ export function Workspace() {
           refreshUsage();
           finishStream();
         } else if (event.type === "error") {
-          const text = messageForCode(event.code, event.message);
-          setMessagesByChat((prev) => ({
-            ...prev,
-            [input.chatId]: (prev[input.chatId] ?? []).filter(
-              (entry) => !(entry.id === assistantId && !entry.content),
-            ),
-          }));
-          if (isByokRequired(event.code)) {
-            if (event.code === "SERVER_BUSY_TRY_BYOK") setServerBusy(true);
-            setOutOfQuestionsOpen(true);
-          } else {
-            toast.error(text);
-          }
-          finishStream();
+          failWebCard(
+            messageForCode(event.code, event.message),
+            event.code,
+            isByokRequired(event.code),
+          );
         }
       },
       onDone: finishStream,
       onError: (error: unknown) => {
         if (controller.signal.aborted) return;
-        setMessagesByChat((prev) => ({
-          ...prev,
-          [input.chatId]: (prev[input.chatId] ?? []).filter(
-            (entry) => !(entry.id === assistantId && !entry.content),
-          ),
-        }));
         const appError = error as { code?: string; status?: number } | null;
-        if (isByokRequired(appError?.code) || appError?.status === 402) {
-          setOutOfQuestionsOpen(true);
-        } else {
-          toast.error(
-            messageForError(error, "Web search failed. You were not charged."),
-          );
-        }
-        finishStream();
+        failWebCard(
+          messageForError(error, "Web search failed. You were not charged."),
+          appError?.code,
+          isByokRequired(appError?.code) || appError?.status === 402,
+        );
       },
     });
   };
@@ -1255,7 +1293,7 @@ export function Workspace() {
         bookmarkIds={activeChat?.bookmarkIds ?? []}
       />
 
-      <ServerBusyBanner active={serverBusy} onAddKey={() => setOutOfQuestionsOpen(true)} />
+      <ServerBusyBanner active={serverBusy && !hasOwnKey} onAddKey={() => setApiKeyOpen(true)} />
 
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
