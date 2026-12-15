@@ -42,6 +42,7 @@ import type { VoiceTokenProvider } from './services/voice/index.js';
 import {
   createChatWebSearchRouter,
   createWebSearchRouter,
+  createWebSearchUsageRouter,
 } from './routes/webSearch/handler.js';
 import { createDrizzleWebSearchDB } from './routes/webSearch/drizzleWebSearch.js';
 import type { EmailSender } from './auth/email.js';
@@ -51,7 +52,11 @@ import { createCredentialResolver } from './services/llm/credentials.js';
 import { maybeSummarizeChat } from './services/chatSummary/service.js';
 import type { QuotaService } from './services/quota/index.js';
 import type { DemoHistoryStore } from './services/demo/history.js';
-import { createWebSearchStrategy } from './services/search/index.js';
+import {
+  createWebSearchStrategy,
+  getUserTavilyKey,
+  getWebSearchUsage,
+} from './services/search/index.js';
 import type { ProviderValidator } from './services/providerValidation.js';
 
 export interface RateLimitConfig {
@@ -399,11 +404,22 @@ export function createApp(dependencies: CreateAppDependencies): Express {
       quota,
       resolveCredentials: createCredentialResolver({ db, env, masterKey }),
       getProvider,
-      createStrategy: ({ providerId, provider }: { providerId: string; provider: ReturnType<typeof getProvider> }) =>
+      getUserTavilyKey: (userId: string) => getUserTavilyKey(db, masterKey, userId),
+      getWebSearchUsage: (userId: string) => getWebSearchUsage(db, userId),
+      createStrategy: ({
+        providerId,
+        provider,
+        userTavilyApiKey,
+      }: {
+        providerId: string;
+        provider: ReturnType<typeof getProvider>;
+        userTavilyApiKey?: string;
+      }) =>
         createWebSearchStrategy({
           provider,
           providerId,
           tavilyApiKey: env.TAVILY_API_KEY,
+          userTavilyApiKey,
           tavilyMaxResults: env.TAVILY_MAX_RESULTS,
           searchTimeoutMs: env.SEARCH_TIMEOUT_MS,
         }),
@@ -494,6 +510,14 @@ export function createApp(dependencies: CreateAppDependencies): Express {
       freeTokensCap: env.FREE_TOKEN_CAP,
       quota,
       freeChatConfigured: hasUsableFreeChatKey(env),
+    }),
+  );
+  app.use(
+    '/api/web-search',
+    auth,
+    usageLimiter,
+    createWebSearchUsageRouter({
+      getWebSearchUsage: (userId: string) => getWebSearchUsage(db, userId),
     }),
   );
   app.use(

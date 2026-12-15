@@ -2,6 +2,7 @@ import { and, eq, ne } from 'drizzle-orm';
 import { Router } from 'express';
 import {
   LlmKeyRequestSchema,
+  TavilyKeyRequestSchema,
   VoiceKeyRequestSchema,
   providerKeyBodySchema,
   providerKeyDeleteQuerySchema,
@@ -38,12 +39,18 @@ import {
   AssemblyAIVoiceProvider,
   type VoiceTokenProvider,
 } from '../../services/voice/index.js';
+import {
+  HttpTavilyKeyValidator,
+  TAVILY_PROVIDER,
+  type TavilyKeyValidator,
+} from '../../services/search/index.js';
 
 export interface SettingsRouterDependencies {
   db: Db;
   masterKey: Buffer;
   providerValidator: ProviderValidator;
   voiceProvider?: VoiceTokenProvider;
+  tavilyValidator?: TavilyKeyValidator;
   logger?: Logger;
 }
 
@@ -134,11 +141,13 @@ export function createSettingsRouter({
   masterKey,
   providerValidator,
   voiceProvider,
+  tavilyValidator,
   logger,
 }: SettingsRouterDependencies): Router {
   const router = Router();
   resolveAllowLocalhostUrls(getEnv(), logger);
   const voiceValidator = voiceProvider ?? new AssemblyAIVoiceProvider({ timeoutMs: getEnv().PROVIDER_TIMEOUT_MS });
+  const searchKeyValidator = tavilyValidator ?? new HttpTavilyKeyValidator({ timeoutMs: getEnv().PROVIDER_TIMEOUT_MS });
 
   // PUT /settings/provider-key — validate before persisting, then encrypt.
   router.put(
@@ -194,6 +203,7 @@ export function createSettingsRouter({
           and(
             eq(providerKeys.userId, user.id),
             ne(providerKeys.provider, ASSEMBLYAI_PROVIDER),
+            ne(providerKeys.provider, TAVILY_PROVIDER),
           ),
         )
         .orderBy(providerKeys.createdAt);
@@ -221,6 +231,7 @@ export function createSettingsRouter({
         : and(
             eq(providerKeys.userId, user.id),
             ne(providerKeys.provider, ASSEMBLYAI_PROVIDER),
+            ne(providerKeys.provider, TAVILY_PROVIDER),
           );
 
       await db.delete(providerKeys).where(where);
@@ -426,6 +437,88 @@ export function createSettingsRouter({
           and(
             eq(providerKeys.userId, user.id),
             eq(providerKeys.provider, ASSEMBLYAI_PROVIDER),
+          ),
+        );
+      res.status(204).send();
+    }),
+  );
+
+  // ── Web Search BYOK (Tavily) ──
+
+  router.get(
+    '/web-search-key',
+    asyncHandler(async (req, res) => {
+      const user = getRequestUser(req);
+      const rows = await db
+        .select({ createdAt: providerKeys.createdAt })
+        .from(providerKeys)
+        .where(
+          and(
+            eq(providerKeys.userId, user.id),
+            eq(providerKeys.provider, TAVILY_PROVIDER),
+          ),
+        )
+        .limit(1);
+      const row = rows[0];
+      res.json({
+        configured: Boolean(row),
+        createdAt: row ? row.createdAt.toISOString() : null,
+      });
+    }),
+  );
+
+  router.put(
+    '/web-search-key',
+    asyncHandler(async (req, res) => {
+      const user = getRequestUser(req);
+      const body = parseOrThrow(TavilyKeyRequestSchema, req.body ?? {});
+
+      await searchKeyValidator.validateKey(body.apiKey);
+
+      const encrypted = encryptProviderKey(
+        body.apiKey,
+        masterKey,
+        keyAad(user.id, TAVILY_PROVIDER),
+      );
+      const now = new Date();
+      await db
+        .insert(providerKeys)
+        .values({
+          userId: user.id,
+          provider: TAVILY_PROVIDER,
+          ciphertext: encrypted.ciphertext,
+          iv: encrypted.iv,
+          authTag: encrypted.authTag,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [providerKeys.userId, providerKeys.provider],
+          set: {
+            ciphertext: encrypted.ciphertext,
+            iv: encrypted.iv,
+            authTag: encrypted.authTag,
+            updatedAt: now,
+          },
+        });
+
+      res.status(201).json({
+        configured: true,
+        createdAt: now.toISOString(),
+      });
+    }),
+  );
+
+  router.delete(
+    '/web-search-key',
+    asyncHandler(async (req, res) => {
+      const user = getRequestUser(req);
+      await db
+        .delete(providerKeys)
+        .where(
+          and(
+            eq(providerKeys.userId, user.id),
+            eq(providerKeys.provider, TAVILY_PROVIDER),
           ),
         );
       res.status(204).send();

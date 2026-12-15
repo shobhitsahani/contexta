@@ -442,6 +442,30 @@ export const VoiceUsageRecordRequestSchema = z.object({
 export type VoiceUsageRecordRequest = z.infer<typeof VoiceUsageRecordRequestSchema>;
 
 /* ------------------------------------------------------------------ */
+/* Web Search BYOK (Tavily)                                           */
+/* ------------------------------------------------------------------ */
+
+export const TavilyKeyRequestSchema = z.object({
+  apiKey: z.string().trim().min(8).max(500),
+});
+export type TavilyKeyRequest = z.infer<typeof TavilyKeyRequestSchema>;
+
+export const TavilyKeyStatusSchema = z.object({
+  configured: z.boolean(),
+  createdAt: z.string().nullable(),
+});
+export type TavilyKeyStatus = z.infer<typeof TavilyKeyStatusSchema>;
+
+export const WebSearchUsageSchema = z.object({
+  freeSearchesUsed: z.number().int().nonnegative(),
+  freeSearchesCap: z.number().int().nonnegative(),
+  freeSearchesRemaining: z.number().int().nonnegative(),
+  hasOwnTavilyKey: z.boolean(),
+  keyRequired: z.boolean(),
+});
+export type WebSearchUsage = z.infer<typeof WebSearchUsageSchema>;
+
+/* ------------------------------------------------------------------ */
 /* API route constants                                                */
 /* ------------------------------------------------------------------ */
 
@@ -493,6 +517,10 @@ export const API_ROUTES = {
     llmKeyTest: "/settings/llm-key/test",
     llmModels: "/settings/llm-models",
     voiceKey: "/settings/voice-key",
+    webSearchKey: "/settings/web-search-key",
+  },
+  webSearch: {
+    usage: "/web-search/usage",
   },
   voice: {
     token: "/voice/token",

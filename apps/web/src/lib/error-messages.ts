@@ -36,6 +36,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   LLM_PROVIDER_DOWN: " Your AI provider is down right now. Try again shortly.",
   LLM_BLOCKED_CONTENT: "The provider blocked that request. Try rephrasing your question.",
   WEB_SEARCH_NOT_ALLOWED: "Web search isn’t available for this chat. Sign up or add your own key.",
+  WEB_SEARCH_KEY_REQUIRED: "You’ve used your 10 free web searches. Add your Tavily API key in the Web panel to keep searching.",
   SEARCH_PROVIDER_DOWN: "Web search is unavailable right now. Try again shortly.",
   SEARCH_RATE_LIMITED: "Web search is busy. Try again in a moment.",
   QUOTA_EXHAUSTED_BYOK_REQUIRED:

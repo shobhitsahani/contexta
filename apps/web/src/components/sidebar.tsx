@@ -12,6 +12,7 @@ import {
   Edit3,
   Folder,
   FolderPlus,
+  Globe,
   Keyboard,
   LogOut,
   MessageSquarePlus,
@@ -33,6 +34,7 @@ import {
 import { useApp } from "@/context/app-context";
 import { useUi } from "@/components/ui-context";
 import { BookmarksPanel } from "@/components/bookmarks/bookmarks-panel";
+import { WebSearchPanel } from "@/components/web-search/web-search-panel";
 import { usePreferences } from "@/lib/preferences";
 import {
   PROMPT_CATEGORIES,
@@ -518,6 +520,8 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
             );
           })()}
         </div>
+      ) : sidebarView === "web" ? (
+        <WebSearchPanel />
       ) : sidebarView === "bookmarks" ? (
         <BookmarksPanel
           onNavigate={onNavigate}
@@ -1324,6 +1328,19 @@ function IconRail() {
             className={railBtnClass(false)}
           >
             <Brain className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSidebarView("web");
+              setSidebarCollapsed(false);
+            }}
+            aria-label="Web search"
+            title="Web search & Tavily key"
+            className={railBtnClass(sidebarView === "web")}
+          >
+            <Globe className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
       </div>

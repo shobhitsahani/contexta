@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type { UsageResponse } from '@contexta/shared';
 import { LIMITS } from '@contexta/shared';
 import type { Db } from '../../db/client.js';
@@ -10,6 +10,8 @@ import {
   users,
 } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
+import { ASSEMBLYAI_PROVIDER } from '../voice/assemblyai.js';
+import { TAVILY_PROVIDER } from '../search/tavilyKey.js';
 import type { QuotaStore } from './store.js';
 
 export type KeySource = 'server' | 'byok' | 'demo';
@@ -145,7 +147,13 @@ export class QuotaService {
       this.db
         .select({ id: providerKeys.id })
         .from(providerKeys)
-        .where(eq(providerKeys.userId, userId))
+        .where(
+          and(
+            eq(providerKeys.userId, userId),
+            ne(providerKeys.provider, ASSEMBLYAI_PROVIDER),
+            ne(providerKeys.provider, TAVILY_PROVIDER),
+          ),
+        )
         .limit(1),
       this.db
         .select({ id: llmKeys.id })

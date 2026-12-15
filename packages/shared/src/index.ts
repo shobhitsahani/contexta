@@ -36,6 +36,7 @@ export const ERROR_CODES = [
   "LLM_BLOCKED_CONTENT",
   // Phase 7: web search
   "WEB_SEARCH_NOT_ALLOWED",
+  "WEB_SEARCH_KEY_REQUIRED",
   "SEARCH_PROVIDER_DOWN",
   "SEARCH_RATE_LIMITED",
   // Phase 8: quotas and demo
@@ -336,6 +337,12 @@ import {
   type VoiceTokenResponse,
   VoiceUsageRecordRequestSchema,
   type VoiceUsageRecordRequest,
+  TavilyKeyRequestSchema,
+  type TavilyKeyRequest,
+  TavilyKeyStatusSchema,
+  type TavilyKeyStatus,
+  WebSearchUsageSchema,
+  type WebSearchUsage,
   API_ROUTES,
 } from './schemas.js';
 
@@ -391,6 +398,12 @@ export {
   type VoiceTokenResponse,
   VoiceUsageRecordRequestSchema,
   type VoiceUsageRecordRequest,
+  TavilyKeyRequestSchema,
+  type TavilyKeyRequest,
+  TavilyKeyStatusSchema,
+  type TavilyKeyStatus,
+  WebSearchUsageSchema,
+  type WebSearchUsage,
   API_ROUTES,
 };
 

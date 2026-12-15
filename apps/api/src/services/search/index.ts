@@ -9,11 +9,21 @@ export * from './privacy.js';
 export { GeminiGroundingStrategy } from './geminiGrounding.js';
 export { TavilyStrategy, createHttpTavilyClient, cleanSources } from './tavily.js';
 export { MockSearchStrategy } from './mock.js';
+export {
+  TAVILY_PROVIDER,
+  TAVILY_BYOK_USAGE_PROVIDER,
+  HttpTavilyKeyValidator,
+  getUserTavilyKey,
+  getWebSearchUsage,
+  type TavilyKeyValidator,
+  type HttpTavilyKeyValidatorOptions,
+} from './tavilyKey.js';
 
 export interface StrategyOptions {
   provider: LLMProvider;
   providerId: string;
   tavilyApiKey?: string;
+  userTavilyApiKey?: string;
   tavilyMaxResults?: number;
   searchTimeoutMs?: number;
 }
@@ -61,15 +71,20 @@ export function createWebSearchStrategy(
     return new MockSearchStrategy();
   }
 
-  const tavily = (): TavilyStrategy =>
+  const tavily = (apiKey: string): TavilyStrategy =>
     new TavilyStrategy({
       client: createHttpTavilyClient({
-        apiKey: options.tavilyApiKey ?? '',
+        apiKey,
         timeoutMs: options.searchTimeoutMs,
       }),
       llm: options.provider,
       maxResults: options.tavilyMaxResults,
     });
+
+  // User-supplied Tavily BYOK key works seamlessly across all LLM providers.
+  if (options.userTavilyApiKey?.trim()) {
+    return tavily(options.userTavilyApiKey.trim());
+  }
 
   if (options.providerId === 'gemini') {
     const grounding = new GeminiGroundingStrategy({
@@ -79,9 +94,9 @@ export function createWebSearchStrategy(
     // When the operator configured a Tavily key, use it as a fallback so web
     // search still works; without a Tavily key behaviour is unchanged.
     return options.tavilyApiKey?.trim()
-      ? new FallbackWebSearchStrategy(grounding, tavily())
+      ? new FallbackWebSearchStrategy(grounding, tavily(options.tavilyApiKey))
       : grounding;
   }
 
-  return tavily();
+  return tavily(options.tavilyApiKey ?? '');
 }

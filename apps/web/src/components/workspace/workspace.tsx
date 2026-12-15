@@ -127,7 +127,7 @@ export function Workspace() {
     discardDocument,
     simulateIngestion,
   } = useApp();
-  const { setApiKeyOpen, setOutOfQuestionsOpen } = useUi();
+  const { setApiKeyOpen, setOutOfQuestionsOpen, setSidebarView, setSidebarCollapsed } = useUi();
 
   React.useEffect(() => {
     if (routeChatId) setCurrentChatId(routeChatId);
@@ -1069,6 +1069,7 @@ export function Workspace() {
     abortRef.current = controller;
 
     const failWebCard = (text: string, code: string | undefined, byokNeeded: boolean) => {
+      const tavilyKeyNeeded = code === "WEB_SEARCH_KEY_REQUIRED";
       setMessagesByChat((prev) => ({
         ...prev,
         [input.chatId]: (prev[input.chatId] ?? [])
@@ -1078,21 +1079,28 @@ export function Workspace() {
             return {
               ...entry,
               kind: undefined,
-              content: byokNeeded
-                ? `Add your own ${providerLabel} API key to search the web.`
-                : text,
+              content: tavilyKeyNeeded
+                ? "You’ve used your 10 free web searches. Add your Tavily API key in the Web panel to keep searching."
+                : byokNeeded
+                  ? `Add your own ${providerLabel} API key to search the web.`
+                  : text,
             };
           })
           .filter((entry): entry is Message => entry !== null),
       }));
       if (!input.insertAfterId) {
-        if (byokNeeded) {
+        if (byokNeeded && !tavilyKeyNeeded) {
           markKeyRequired(assistantId);
         } else {
           markFailed(assistantId);
         }
       }
-      if (byokNeeded) {
+      if (tavilyKeyNeeded) {
+        toast.error(text);
+        setSidebarView("web");
+        setSidebarCollapsed(false);
+        window.dispatchEvent(new Event("contexta:web-usage-changed"));
+      } else if (byokNeeded) {
         if (code === "SERVER_BUSY_TRY_BYOK") setServerBusy(true);
         setOutOfQuestionsOpen(true);
       } else {
@@ -1130,6 +1138,7 @@ export function Workspace() {
           }
           if (event.freeQuestionsRemaining === 0) setOutOfQuestionsOpen(true);
           refreshUsage();
+          window.dispatchEvent(new Event("contexta:web-usage-changed"));
           finishStream();
         } else if (event.type === "error") {
           failWebCard(

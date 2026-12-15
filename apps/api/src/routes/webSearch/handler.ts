@@ -1,12 +1,15 @@
 import { Router, type Request, type Response } from 'express';
 import { v4 as uuid } from 'uuid';
 import { z } from 'zod';
-import type { WebSource } from '@contexta/shared';
-import { AppError } from '../../lib/errors.js';
+import { LIMITS, type WebSearchUsage, type WebSource } from '@contexta/shared';
+import { AppError, asyncHandler } from '../../lib/errors.js';
 import { getRequestUser } from '../../middleware/auth.js';
 import type { QuotaService } from '../../services/quota/index.js';
 import type { LLMProvider } from '../../services/llm/index.js';
-import type { WebSearchStrategy } from '../../services/search/index.js';
+import {
+  TAVILY_BYOK_USAGE_PROVIDER,
+  type WebSearchStrategy,
+} from '../../services/search/index.js';
 import {
   initSSE,
   sendDelta,
@@ -35,6 +38,7 @@ export type { WebSearchCredentials, CredentialResolver };
 export type StrategyFactory = (input: {
   providerId: string;
   provider: LLMProvider;
+  userTavilyApiKey?: string;
 }) => WebSearchStrategy;
 
 export interface WebSearchDependencies {
@@ -43,6 +47,8 @@ export interface WebSearchDependencies {
   resolveCredentials: CredentialResolver;
   getProvider: (id: string) => LLMProvider;
   createStrategy: StrategyFactory;
+  getUserTavilyKey?: (userId: string) => Promise<string | null>;
+  getWebSearchUsage?: (userId: string) => Promise<WebSearchUsage>;
 }
 
 function parseId(value: string | string[] | undefined, notFoundLabel: string): string {
@@ -90,6 +96,21 @@ async function streamWebSearchExecution(
   let committed = false;
 
   try {
+    const userTavilyApiKey = deps.getUserTavilyKey
+      ? await deps.getUserTavilyKey(input.user.id)
+      : null;
+
+    if (!userTavilyApiKey && deps.getWebSearchUsage) {
+      const searchUsage = await deps.getWebSearchUsage(input.user.id);
+      if (searchUsage.keyRequired) {
+        throw new AppError(
+          402,
+          'WEB_SEARCH_KEY_REQUIRED',
+          `You have used all ${LIMITS.FREE_WEB_SEARCHES_PER_USER} free web searches. Add your Tavily API key in the Web panel to continue.`,
+        );
+      }
+    }
+
     const credentials = await deps.resolveCredentials(
       input.user.id,
       input.user.emailVerified,
@@ -98,6 +119,7 @@ async function streamWebSearchExecution(
     const strategy = deps.createStrategy({
       providerId: credentials.provider,
       provider,
+      userTavilyApiKey: userTavilyApiKey ?? undefined,
     });
 
     reservation = await deps.quota.reserve({
@@ -167,8 +189,12 @@ async function streamWebSearchExecution(
       tokensIn,
       tokensOut,
     });
+    const usageProvider = userTavilyApiKey
+      ? TAVILY_BYOK_USAGE_PROVIDER
+      : credentials.provider;
+
     await reservation.commit({
-      provider: credentials.provider,
+      provider: usageProvider,
       model: credentials.model,
       tokensIn,
       tokensOut,
@@ -307,5 +333,21 @@ export function createChatWebSearchRouter(deps: WebSearchDependencies): Router {
     }
   });
 
+  return router;
+}
+
+export function createWebSearchUsageRouter(deps: {
+  getWebSearchUsage: (userId: string) => Promise<WebSearchUsage>;
+}): Router {
+  const router = Router();
+  router.get(
+    '/usage',
+    asyncHandler(async (req, res) => {
+      const user = getRequestUser(req);
+      const usage = await deps.getWebSearchUsage(user.id);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(usage);
+    }),
+  );
   return router;
 }
