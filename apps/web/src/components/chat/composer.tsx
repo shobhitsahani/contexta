@@ -342,7 +342,7 @@ export function Composer({
 
   const submit = () => {
     const trimmed = value.trim();
-    if (!trimmed || streaming || disabled || (!hasReadyDocument && !webSearchEnabled)) return;
+    if (!trimmed || streaming || disabled || blockedReason != null) return;
     onSend(trimmed);
     setValue("");
     textareaRef.current?.focus({ preventScroll: true });
@@ -445,7 +445,7 @@ export function Composer({
 
   const reading = files.some((file) => file.status === "reading");
   const canSubmit =
-    Boolean(value.trim()) && !streaming && !disabled && (hasReadyDocument || webSearchEnabled);
+    Boolean(value.trim()) && !streaming && !disabled && blockedReason == null;
 
   return (
     <div className="relative mx-auto w-full max-w-message px-4 sm:px-0">
@@ -716,10 +716,10 @@ export function Composer({
       >
         {blockedReason ? (
           <span>{blockedReason}</span>
-        ) : !hasReadyDocument ? (
-          <span>Add a document to start asking questions.</span>
         ) : reading ? (
           <span>Reading your file… you can send once it’s ready.</span>
+        ) : !hasReadyDocument ? (
+          <span>Attach a PDF, DOCX, or TXT anytime, or ask a question now.</span>
         ) : (
           <span>
             {preferences.enterToSend

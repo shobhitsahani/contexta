@@ -1362,7 +1362,7 @@ export function Workspace() {
                       placeholder={
                         hasReadyDocument
                           ? `Message ${providerLabel}`
-                          : "Attach a PDF, DOCX, or TXT to ask questions"
+                          : `Message ${providerLabel} or attach a PDF, DOCX, or TXT`
                       }
                       modelLabel={activeModelLabel}
                       onOpenModelSettings={() => setApiKeyOpen(true)}
