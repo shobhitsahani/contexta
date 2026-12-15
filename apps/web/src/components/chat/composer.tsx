@@ -101,6 +101,7 @@ export function Composer({
     keySource: "server" | "byok";
     baseText: string;
   } | null>(null);
+  const voicePendingAbortRef = React.useRef(false);
 
   React.useEffect(() => {
     const consumePending = () => {
@@ -215,6 +216,12 @@ export function Composer({
       return;
     }
 
+    if (listening && !voiceSessionRef.current) {
+      voicePendingAbortRef.current = true;
+      setListening(false);
+      return;
+    }
+
     if (listening && recognitionRef.current) {
       recognitionRef.current.stop();
       setListening(false);
@@ -226,37 +233,55 @@ export function Composer({
       return;
     }
 
+    voicePendingAbortRef.current = false;
     setVoiceConnecting(true);
     try {
-      const issued = await voiceApi.getToken();
       const baseText = value.trimEnd();
       let committed = baseText;
+      let keySource: "server" | "byok" = "server";
 
-      const session = await startAssemblyAIVoiceStream(issued.token, {
-        onTranscript: (text, isFinal) => {
-          const clean = text.trim();
-          if (!clean) return;
-          const next = committed ? `${committed} ${clean}` : clean;
-          setValue(next);
-          if (isFinal) {
-            committed = next;
-          }
+      const session = await startAssemblyAIVoiceStream(
+        async () => {
+          const issued = await voiceApi.getToken();
+          keySource = issued.keySource;
+          return issued.token;
         },
-        onError: (msg) => {
-          toast.error(msg || "Voice stream error.");
+        {
+          onCaptureStart: () => {
+            setVoiceConnecting(false);
+            setListening(true);
+          },
+          onTranscript: (text, isFinal) => {
+            const clean = text.trim();
+            if (!clean) return;
+            const next = committed ? `${committed} ${clean}` : clean;
+            setValue(next);
+            if (isFinal) {
+              committed = next;
+            }
+          },
+          onError: (msg) => {
+            toast.error(msg || "Voice stream error.");
+          },
+          onClose: (elapsedSeconds) => {
+            voiceSessionRef.current = null;
+            setListening(false);
+            if (keySource === "server" && elapsedSeconds > 0) {
+              void voiceApi.recordUsage(elapsedSeconds).catch(() => {});
+            }
+          },
         },
-        onClose: (elapsedSeconds) => {
-          voiceSessionRef.current = null;
-          setListening(false);
-          if (issued.keySource === "server" && elapsedSeconds > 0) {
-            void voiceApi.recordUsage(elapsedSeconds).catch(() => {});
-          }
-        },
-      });
+      );
+
+      if (voicePendingAbortRef.current) {
+        void session.stop();
+        setListening(false);
+        return;
+      }
 
       voiceSessionRef.current = {
         session,
-        keySource: issued.keySource,
+        keySource,
         baseText,
       };
       setListening(true);

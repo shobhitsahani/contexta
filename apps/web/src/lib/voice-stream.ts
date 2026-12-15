@@ -8,6 +8,7 @@ export interface VoiceStreamCallbacks {
   onTranscript: (text: string, isFinal: boolean) => void;
   onError: (message: string) => void;
   onClose?: (elapsedSeconds: number) => void;
+  onCaptureStart?: () => void;
 }
 
 export interface VoiceStreamSession {
@@ -50,7 +51,7 @@ export function downsampleToPcm16(
 }
 
 export async function startAssemblyAIVoiceStream(
-  token: string,
+  tokenOrFetcher: string | (() => Promise<string>),
   callbacks: VoiceStreamCallbacks,
 ): Promise<VoiceStreamSession> {
   if (
@@ -59,6 +60,12 @@ export async function startAssemblyAIVoiceStream(
   ) {
     throw new Error("Microphone capture is not supported in this browser.");
   }
+
+  // Start token fetch and mic capture in parallel so audio starts immediately.
+  const tokenPromise =
+    typeof tokenOrFetcher === "string"
+      ? Promise.resolve(tokenOrFetcher)
+      : tokenOrFetcher();
 
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
@@ -79,18 +86,35 @@ export async function startAssemblyAIVoiceStream(
   const source = audioCtx.createMediaStreamSource(stream);
   const processor = audioCtx.createScriptProcessor(4096, 1, 1);
 
-  const wsUrl = `wss://streaming.assemblyai.com/v3/ws?token=${encodeURIComponent(token)}&sample_rate=${TARGET_SAMPLE_RATE}&speech_model=assemblyai-stt-3-7-realtime`;
-  const ws = new WebSocket(wsUrl);
-  ws.binaryType = "arraybuffer";
-
   const startedAt = Date.now();
   let stopped = false;
+  let ws: WebSocket | null = null;
+  const pendingFrames: ArrayBuffer[] = [];
+  const MAX_PENDING_FRAMES = 50;
+
+  source.connect(processor);
+  processor.connect(audioCtx.destination);
+
+  processor.onaudioprocess = (event) => {
+    if (stopped) return;
+    const input = event.inputBuffer.getChannelData(0);
+    const pcm16 = downsampleToPcm16(input, audioCtx.sampleRate);
+    const buf = pcm16.buffer as ArrayBuffer;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(buf);
+    } else if (pendingFrames.length < MAX_PENDING_FRAMES) {
+      pendingFrames.push(buf.slice(0));
+    }
+  };
+
+  callbacks.onCaptureStart?.();
 
   const cleanup = async (): Promise<number> => {
     if (stopped) {
       return Math.max(1, Math.round((Date.now() - startedAt) / 1000));
     }
     stopped = true;
+    pendingFrames.length = 0;
     const elapsedSeconds = Math.max(
       1,
       Math.round((Date.now() - startedAt) / 1000),
@@ -105,68 +129,85 @@ export async function startAssemblyAIVoiceStream(
     if (audioCtx.state !== "closed") {
       await audioCtx.close().catch(() => {});
     }
-    if (ws.readyState === WebSocket.OPEN) {
-      try {
-        ws.send(JSON.stringify({ type: "Terminate" }));
-      } catch {
-        // ignore
+    if (ws) {
+      if (ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(JSON.stringify({ type: "Terminate" }));
+        } catch {
+          // ignore
+        }
+        ws.close();
+      } else if (ws.readyState === WebSocket.CONNECTING) {
+        ws.close();
       }
-      ws.close();
-    } else if (ws.readyState === WebSocket.CONNECTING) {
-      ws.close();
     }
     return elapsedSeconds;
   };
 
-  await new Promise<void>((resolve, reject) => {
-    ws.onopen = () => {
-      source.connect(processor);
-      processor.connect(audioCtx.destination);
-      resolve();
-    };
-    ws.onerror = () => {
-      void cleanup();
-      reject(new Error("Could not connect to AssemblyAI streaming service."));
-    };
-  });
+  try {
+    const token = await tokenPromise;
+    if (stopped) {
+      return { stop: cleanup };
+    }
 
-  processor.onaudioprocess = (event) => {
-    if (stopped || ws.readyState !== WebSocket.OPEN) return;
-    const input = event.inputBuffer.getChannelData(0);
-    const pcm16 = downsampleToPcm16(input, audioCtx.sampleRate);
-    ws.send(pcm16.buffer);
-  };
+    const wsUrl = `wss://streaming.assemblyai.com/v3/ws?token=${encodeURIComponent(token)}&sample_rate=${TARGET_SAMPLE_RATE}&speech_model=assemblyai-stt-3-7-realtime`;
+    const socket = new WebSocket(wsUrl);
+    socket.binaryType = "arraybuffer";
+    ws = socket;
 
-  ws.onmessage = (event) => {
-    try {
-      const msg = JSON.parse(String(event.data)) as {
-        type?: string;
-        transcript?: string;
-        end_of_turn?: boolean;
-        error?: string;
+    socket.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(String(event.data)) as {
+          type?: string;
+          transcript?: string;
+          end_of_turn?: boolean;
+          error?: string;
+        };
+        if (msg.error) {
+          callbacks.onError(msg.error);
+          return;
+        }
+        if (typeof msg.transcript === "string" && msg.transcript.length > 0) {
+          callbacks.onTranscript(msg.transcript, Boolean(msg.end_of_turn));
+        }
+      } catch {
+        // ignore malformed frames
+      }
+    };
+
+    socket.onclose = (event) => {
+      if (!stopped) {
+        if (event.code !== 1000 && event.reason) {
+          callbacks.onError(event.reason);
+        }
+        void cleanup().then((elapsed) => {
+          callbacks.onClose?.(elapsed);
+        });
+      }
+    };
+
+    await new Promise<void>((resolve, reject) => {
+      socket.onopen = () => {
+        if (stopped) {
+          socket.close();
+          resolve();
+          return;
+        }
+        while (pendingFrames.length > 0) {
+          const frame = pendingFrames.shift();
+          if (frame) socket.send(frame);
+        }
+        resolve();
       };
-      if (msg.error) {
-        callbacks.onError(msg.error);
-        return;
-      }
-      if (typeof msg.transcript === "string" && msg.transcript.length > 0) {
-        callbacks.onTranscript(msg.transcript, Boolean(msg.end_of_turn));
-      }
-    } catch {
-      // ignore malformed frames
-    }
-  };
-
-  ws.onclose = (event) => {
-    if (!stopped) {
-      if (event.code !== 1000 && event.reason) {
-        callbacks.onError(event.reason);
-      }
-      void cleanup().then((elapsed) => {
-        callbacks.onClose?.(elapsed);
-      });
-    }
-  };
+      socket.onerror = () => {
+        void cleanup();
+        reject(new Error("Could not connect to AssemblyAI streaming service."));
+      };
+    });
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
 
   return {
     stop: cleanup,
