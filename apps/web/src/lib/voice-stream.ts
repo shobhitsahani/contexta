@@ -73,6 +73,9 @@ export async function startAssemblyAIVoiceStream(
     (window as unknown as { webkitAudioContext: typeof AudioContext })
       .webkitAudioContext;
   const audioCtx = new AudioCtx({ sampleRate: TARGET_SAMPLE_RATE });
+  if (audioCtx.state === "suspended") {
+    await audioCtx.resume().catch(() => {});
+  }
   const source = audioCtx.createMediaStreamSource(stream);
   const processor = audioCtx.createScriptProcessor(4096, 1, 1);
 
@@ -154,8 +157,11 @@ export async function startAssemblyAIVoiceStream(
     }
   };
 
-  ws.onclose = () => {
+  ws.onclose = (event) => {
     if (!stopped) {
+      if (event.code !== 1000 && event.reason) {
+        callbacks.onError(event.reason);
+      }
       void cleanup().then((elapsed) => {
         callbacks.onClose?.(elapsed);
       });

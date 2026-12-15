@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   AlertCircle,
   ArrowUp,
+  AudioLines,
   Check,
   FileText,
   Globe,
@@ -152,7 +153,7 @@ export function Composer({
         lang: string;
         interimResults: boolean;
         onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-        onerror: (() => void) | null;
+        onerror: ((event: { error?: string }) => void) | null;
         onend: (() => void) | null;
         start: () => void;
         stop: () => void;
@@ -161,7 +162,7 @@ export function Composer({
         lang: string;
         interimResults: boolean;
         onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-        onerror: (() => void) | null;
+        onerror: ((event: { error?: string }) => void) | null;
         onend: (() => void) | null;
         start: () => void;
         stop: () => void;
@@ -184,7 +185,15 @@ export function Composer({
         setValue((prev) => (prev ? `${prev.trimEnd()} ${transcript}` : transcript));
       }
     };
-    rec.onerror = () => setListening(false);
+    rec.onerror = (event?: { error?: string }) => {
+      setListening(false);
+      recognitionRef.current = null;
+      if (event?.error === "not-allowed" || event?.error === "service-not-allowed") {
+        toast.error("Microphone permission denied. Allow mic access in your browser.");
+      } else if (event?.error === "audio-capture") {
+        toast.error("No microphone was found.");
+      }
+    };
     rec.onend = () => {
       setListening(false);
       recognitionRef.current = null;
@@ -617,16 +626,25 @@ export function Composer({
                 disabled={disabled || voiceConnecting || blockedReason != null}
                 aria-label={listening ? "Stop voice input" : "Voice input"}
                 aria-pressed={listening}
-                title={listening ? "Stop dictation" : "Dictate message"}
+                title={listening ? "Listening — click to stop" : "Dictate message"}
                 className={cn(
-                  "ring-focus inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45",
+                  "ring-focus relative inline-flex shrink-0 items-center justify-center rounded-full transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-45",
                   listening
-                    ? "bg-red-500/15 text-red-400"
-                    : "text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
+                    ? "h-8 gap-1.5 bg-[var(--accent)] px-2.5 text-white shadow-sm hover:bg-[var(--accent-strong)]"
+                    : "h-8 w-8 text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
                 )}
               >
                 {voiceConnecting ? (
                   <Loader2 className="h-[15px] w-[15px] animate-spin" aria-hidden="true" />
+                ) : listening ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 animate-ping rounded-full bg-[var(--accent)]/40 motion-reduce:animate-none"
+                    />
+                    <AudioLines className="relative h-[15px] w-[15px] animate-pulse motion-reduce:animate-none" strokeWidth={2} aria-hidden="true" />
+                    <span className="relative text-[11.5px] font-medium leading-none">Listening</span>
+                  </>
                 ) : (
                   <Mic className="h-[15px] w-[15px]" strokeWidth={1.75} aria-hidden="true" />
                 )}

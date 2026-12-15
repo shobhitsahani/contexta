@@ -36,17 +36,14 @@ export class AssemblyAIVoiceProvider implements VoiceTokenProvider {
     const ttl = Math.max(10, Math.min(600, Math.floor(expiresInSeconds)));
     let response: Response;
     try {
-      response = await this.fetchImpl('https://api.assemblyai.com/v1/token', {
-        method: 'POST',
+      const url = new URL('https://streaming.assemblyai.com/v3/token');
+      url.searchParams.set('expires_in_seconds', String(ttl));
+      response = await this.fetchImpl(url.toString(), {
+        method: 'GET',
         headers: {
           Authorization: apiKey,
-          'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({
-          product: 'streaming',
-          expires_in_seconds: ttl,
-        }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch {
