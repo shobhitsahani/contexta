@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ function getBackendBaseUrl(): string {
 async function proxyAuthRequest(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> },
-): Promise<NextResponse> {
+): Promise<Response> {
   const { path } = await context.params;
   const joinedPath = path.join("/");
   const search = req.nextUrl.search;
@@ -67,7 +67,20 @@ async function proxyAuthRequest(
     outHeaders.append("set-cookie", cookie);
   }
 
-  return new NextResponse(upstream.body, {
+  console.log(
+    "[auth-proxy]",
+    req.method,
+    joinedPath,
+    "status=",
+    upstream.status,
+    "setCookies=",
+    setCookies.length,
+    "location=",
+    upstream.headers.get("location") ?? "",
+  );
+
+  const isRedirect = upstream.status >= 300 && upstream.status < 400;
+  return new Response(isRedirect ? null : upstream.body, {
     status: upstream.status,
     headers: outHeaders,
   });
