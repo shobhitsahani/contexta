@@ -1,13 +1,9 @@
 import { type ErrorCode } from "@contexta/shared";
 import { AppError } from "@/lib/types";
 
-const API_URL = (() => {
-  if (typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL) {
-    const base = process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, "");
-    return base.endsWith("/api") ? base : `${base}/api`;
-  }
-  return "/api";
-})();
+// Always route relative API paths same-origin through `/api` so Next.js
+// rewrites and `/api/auth` proxy share the frontend cookie origin.
+const API_URL = "/api";
 
 let wakingUntil: number | null = null;
 const WAKE_WINDOW_MS = 6000;
