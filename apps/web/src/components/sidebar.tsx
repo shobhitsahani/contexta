@@ -1361,9 +1361,32 @@ function IconRail() {
   );
 }
 
+const SIDEBAR_WIDTH_KEY = "contexta_sidebar_width";
+const DEFAULT_SIDEBAR_WIDTH = 252;
+const MIN_SIDEBAR_WIDTH = 210;
+const MAX_SIDEBAR_WIDTH = 480;
+
+function clampSidebarWidth(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_SIDEBAR_WIDTH;
+  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(value)));
+}
+
 export function Sidebar() {
   const pathname = usePathname();
   const { sidebarCollapsed, setSidebarView, mobileSidebarOpen, setMobileSidebarOpen } = useUi();
+  const [sidebarWidth, setSidebarWidth] = React.useState(DEFAULT_SIDEBAR_WIDTH);
+  const [resizing, setResizing] = React.useState(false);
+
+  React.useEffect(() => {
+    try {
+      const stored = localStorage.getItem(SIDEBAR_WIDTH_KEY);
+      if (stored) {
+        setSidebarWidth(clampSidebarWidth(Number(stored)));
+      }
+    } catch {
+      // Ignore storage errors.
+    }
+  }, []);
 
   React.useEffect(() => {
     if (pathname === "/skills") {
@@ -1372,6 +1395,67 @@ export function Sidebar() {
       setSidebarView("prompts");
     }
   }, [pathname, setSidebarView]);
+
+  const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = sidebarWidth;
+    let latestWidth = startWidth;
+    setResizing(true);
+    const prevUserSelect = document.body.style.userSelect;
+    const prevCursor = document.body.style.cursor;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+
+    const onMove = (moveEvent: PointerEvent) => {
+      latestWidth = clampSidebarWidth(startWidth + (moveEvent.clientX - startX));
+      setSidebarWidth(latestWidth);
+    };
+    const onStop = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onStop);
+      window.removeEventListener("pointercancel", onStop);
+      document.body.style.userSelect = prevUserSelect;
+      document.body.style.cursor = prevCursor;
+      setResizing(false);
+      try {
+        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(latestWidth));
+      } catch {
+        // Ignore storage errors.
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onStop);
+    window.addEventListener("pointercancel", onStop);
+  };
+
+  const resetWidth = () => {
+    setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(DEFAULT_SIDEBAR_WIDTH));
+    } catch {
+      // Ignore storage errors.
+    }
+  };
+
+  const handleResizeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 24 : 12;
+    let next: number | null = null;
+    if (event.key === "ArrowRight") next = clampSidebarWidth(sidebarWidth + step);
+    else if (event.key === "ArrowLeft") next = clampSidebarWidth(sidebarWidth - step);
+    else if (event.key === "Home") next = MIN_SIDEBAR_WIDTH;
+    else if (event.key === "End") next = MAX_SIDEBAR_WIDTH;
+    if (next === null) return;
+    event.preventDefault();
+    setSidebarWidth(next);
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(next));
+    } catch {
+      // Ignore storage errors.
+    }
+  };
 
   const drawerRef = React.useRef<HTMLElement>(null);
 
@@ -1418,12 +1502,30 @@ export function Sidebar() {
       <IconRail />
       <aside
         aria-label="Chats and account"
+        style={{ width: `${sidebarWidth}px` }}
         className={cn(
-          "hidden h-dvh w-[252px] shrink-0 flex-col border-r border-[var(--border)]/50 bg-[var(--sidebar)] lg:flex",
+          "relative hidden h-dvh shrink-0 flex-col border-r border-[var(--border)]/50 bg-[var(--sidebar)] lg:flex",
           sidebarCollapsed && "lg:hidden",
         )}
       >
         <SidebarBody />
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          aria-valuemin={MIN_SIDEBAR_WIDTH}
+          aria-valuemax={MAX_SIDEBAR_WIDTH}
+          aria-valuenow={sidebarWidth}
+          title="Drag to resize sidebar (double-click to reset)"
+          onPointerDown={startResize}
+          onDoubleClick={resetWidth}
+          onKeyDown={handleResizeKeyDown}
+          className={cn(
+            "ring-focus touch-none absolute -right-[3px] top-0 bottom-0 z-20 w-[6px] cursor-col-resize transition-colors",
+            resizing ? "bg-[var(--accent)]/60" : "hover:bg-[var(--accent)]/40",
+          )}
+        />
       </aside>
 
       {mobileSidebarOpen && (
