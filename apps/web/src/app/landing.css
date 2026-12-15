@@ -16,11 +16,9 @@
   --lp-pill-primary-fg: #171717;
   --lp-doc: #b4a4f7;
   --lp-doc-bright: #d0c4fc;
-  --lp-doc-dim: rgba(180, 164, 247, 0.09);
+  --lp-doc-dim: rgba(180, 164, 247, 0.14);
   --lp-web: #38bdf8;
   --lp-web-dim: rgba(56, 189, 248, 0.14);
-  --lp-emerald: #10b981;
-  --lp-emerald-dim: rgba(16, 185, 129, 0.15);
   --lp-sans: var(--font-geist-sans), system-ui, sans-serif;
   --lp-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
   --lp-nav-h: 72px;
@@ -47,11 +45,9 @@ html[data-theme="light"] .landing-root {
   --lp-pill-primary-fg: #fafafa;
   --lp-doc: #7e6ab8;
   --lp-doc-bright: #6854a3;
-  --lp-doc-dim: rgba(126, 106, 184, 0.08);
+  --lp-doc-dim: rgba(126, 106, 184, 0.12);
   --lp-web: #0369a1;
   --lp-web-dim: rgba(2, 132, 199, 0.12);
-  --lp-emerald: #047857;
-  --lp-emerald-dim: rgba(4, 120, 87, 0.12);
 }
 
 .landing-root .font-mono {

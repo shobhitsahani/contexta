@@ -589,8 +589,8 @@ export function LandingPage() {
                       <span
                         className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium shrink-0"
                         style={{
-                          background: webModeActive ? "var(--lp-web-dim)" : "var(--lp-emerald-dim)",
-                          color: webModeActive ? "var(--lp-web)" : "var(--lp-emerald)",
+                          background: webModeActive ? "var(--lp-web-dim)" : "var(--lp-doc-dim)",
+                          color: webModeActive ? "var(--lp-web)" : "var(--lp-doc-bright)",
                         }}
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
@@ -611,11 +611,11 @@ export function LandingPage() {
 
                       <div className="rounded-xl border border-[var(--lp-hairline)] bg-[var(--lp-ground)] p-3">
                         <div className="text-[11px] text-[var(--lp-ink-muted)]">Reply status</div>
-                        <div className="text-sm font-mono font-semibold mt-2 text-[var(--lp-emerald)]">
+                        <div className="text-sm font-mono font-semibold mt-2 text-[var(--lp-doc-bright)]">
                           ANSWERED
                         </div>
                         <div className="h-1 rounded-full bg-[var(--lp-elevated-2)] mt-2 overflow-hidden">
-                          <div className="h-full w-4/5 bg-[var(--lp-emerald)]" />
+                          <div className="h-full w-4/5 bg-[var(--lp-doc)]" />
                         </div>
                       </div>
 
@@ -649,7 +649,7 @@ export function LandingPage() {
                                 background:
                                   i === 5 && webModeActive
                                     ? "var(--lp-web)"
-                                    : "var(--lp-emerald)",
+                                    : "var(--lp-doc)",
                                 opacity: 0.35 + i * 0.12,
                               }}
                             />
