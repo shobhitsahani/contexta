@@ -54,11 +54,11 @@ Rules:
 5. Do not invent links. Source links are added separately.
 6. When numbered search results like [1] or [2] are provided, cite supporting claims inline with [1] or [1][2] right after the claim.`;
 
-export const QUERY_WRITER_PROMPT = `Write one short standalone web search query for the user's question.
+export const QUERY_WRITER_PROMPT = `Write one short standalone web search query for the current user question.
 
 Rules:
 - Output only the query, no quotes, no explanation.
 - At most 200 characters.
+- Focus strictly on the current question. Ignore earlier conversation topics unless the current question explicitly refers back to them (e.g. "it", "that", "there", "the second one").
 - Never copy sentences or long phrases from the user's documents.
-- Do not include personal data (emails, phone numbers, addresses).
-- Resolve follow-up references ("it", "the second one") using the conversation.`;
+- Do not include personal data (emails, phone numbers, addresses).`;

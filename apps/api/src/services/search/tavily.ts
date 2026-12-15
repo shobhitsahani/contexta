@@ -139,14 +139,21 @@ export class TavilyStrategy implements WebSearchStrategy {
       content: message.content,
     }));
 
+    const contextBlock =
+      history.length > 0
+        ? `\n\nRecent conversation (use ONLY if the current question refers to it):\n${history
+            .map(
+              (message) =>
+                `${message.role === 'assistant' ? 'Assistant' : 'User'}: ${message.content.slice(0, 300)}`,
+            )
+            .join('\n')}`
+        : '';
+
     const queryResult = await collectText(
       this.options.llm.stream({
         model: request.model,
-        system: QUERY_WRITER_PROMPT,
-        messages: [
-          ...history,
-          { role: 'user', content: request.question },
-        ],
+        system: `${QUERY_WRITER_PROMPT}${contextBlock}`,
+        messages: [{ role: 'user', content: request.question }],
         apiKey: request.apiKey,
         signal: request.signal,
       }),

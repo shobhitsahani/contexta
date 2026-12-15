@@ -123,3 +123,53 @@ describe('createWebSearchStrategy', () => {
     ).toBeInstanceOf(MockSearchStrategy);
   });
 });
+
+describe('TavilyStrategy query generation', () => {
+  it('passes only the current question as user message so prior topics do not hijack the query', async () => {
+    const calls: Array<{ system: string; messages: Array<{ role: string; content: string }> }> = [];
+    const llm: LLMProvider = {
+      id: 'gemini',
+      async *stream(req) {
+        calls.push({ system: req.system, messages: req.messages });
+        yield {
+          text: calls.length === 1 ? 'ind vs sl 1st odi score 2026' : 'Final answer [1]',
+        };
+      },
+    };
+    const queries: string[] = [];
+    const strategy = new TavilyStrategy({
+      llm,
+      client: {
+        async search(query) {
+          queries.push(query);
+          return [
+            {
+              title: 'IND vs SL 1st ODI',
+              url: 'https://example.com/score',
+              content: 'India beat Sri Lanka.',
+            },
+          ];
+        },
+      },
+    });
+
+    const out: WebSearchChunk[] = [];
+    for await (const chunk of strategy.answer({
+      ...request,
+      question: 'ind vs sl 1st odi score 2026',
+      history: [
+        { role: 'user', content: 'what time in kanpur rn' },
+        { role: 'assistant', content: 'Kanpur is in IST (UTC+05:30).' },
+      ],
+    })) {
+      out.push(chunk);
+    }
+
+    expect(calls[0]?.messages).toEqual([
+      { role: 'user', content: 'ind vs sl 1st odi score 2026' },
+    ]);
+    expect(calls[0]?.system).toContain('what time in kanpur rn');
+    expect(queries).toEqual(['ind vs sl 1st odi score 2026']);
+    expect(out.some((c) => c.sources?.[0]?.url === 'https://example.com/score')).toBe(true);
+  });
+});
