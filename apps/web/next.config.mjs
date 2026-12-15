@@ -8,7 +8,7 @@ const nextConfig = {
     // keeps same-origin behavior when both are on the same host.
     return [
       {
-        source: "/api/:path*",
+        source: "/api/:path((?!auth(?:/|$)).*)",
         destination: `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"}/api/:path*`,
       },
     ];
