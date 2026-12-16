@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Unified shared limits (`MAX_FILE_SIZE` 10 MB, `MAX_PAGES` 60, `SESSION_TTL` 7 days, `DEFAULT_MODELS`) and derived `ErrorCodeSchema` directly from `ERROR_CODES` in `packages/shared`.
+- Aligned `.env.example` model defaults (`gemini-3.5-flash-lite`) and added missing keys (`ALLOW_LOCAL_LLM_URLS`, `FREE_VOICE_SECONDS_CAP`, `ASSEMBLYAI_API_KEY`) to match `apps/api/src/config/env.ts`.
+- Removed unused `apps/api/src/services/llm/client.ts` and `resolver.ts` duplicates (all chat traffic uses the `LLMProvider` registry in `services/llm/index.ts`).
+- Added reversible Drizzle migration `0005_chunks_embedding_hnsw.sql` creating an HNSW `vector_cosine_ops` index on `chunks.embedding` (with `apps/api/drizzle/down/0005_chunks_embedding_hnsw.sql`).
+- Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) running `build`, `typecheck`, `lint`, and `test` with `pnpm` store caching.
+- Added MIT `LICENSE` (2026 Shobhit Sahani) across root and all workspace `package.json` manifests, and copied `plan.md` to repo root.
 - Community and architecture documentation (`README.md`, `docs/ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, and `.github/` templates).
 
 ## [0.1.0] - 2026-12-16

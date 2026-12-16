@@ -12,7 +12,7 @@ Contexta is a full-stack document intelligence and chat application where users 
 [![License: MIT](https://img.shields.io/badge/license-MIT-purple)](LICENSE)
 ![Version](https://img.shields.io/badge/version-0.1.0-purple)
 ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-purple)
-![Last Commit](https://img.shields.io/badge/last%20commit-f9951a4-blue)
+[![Last Commit](https://img.shields.io/github/last-commit/shobhitsahani/contexta)](https://github.com/shobhitsahani/contexta/commits/main)
 
 ## Demo
 
@@ -62,12 +62,14 @@ Contexta is a full-stack document intelligence and chat application where users 
 - **Free tier and demo mode:** Server-funded free tier (`10` questions, `50,000` token cap, `10` web searches, `180s` voice dictation) guarded by email verification, daily global cap, circuit breaker, and an anonymous `/demo` route (`5` questions/IP/day).
 - **Theme and workspace tools:** Dark (default) and light themes (`#0f0f12` / `#ffffff` with purple accents), inline `[n]` citation chips with passage jump-to-highlight, LibreChat-style conversation bookmarks, local saved prompts (`/commands` with `{{variables}}`) and skills libraries, and live AssemblyAI / Web Speech voice input.
 
+- **CI/CD workflow:** `.github/workflows/ci.yml` runs `pnpm install --frozen-lockfile`, `build`, `typecheck` (API + Web), `lint`, and unit/integration tests on push and pull requests.
+- **Vector index (`pgvector` HNSW):** `chunks.embedding` (`vector(768)`) is indexed with `chunks_embedding_hnsw_idx` (`USING hnsw (embedding vector_cosine_ops)`) via reversible Drizzle migration `0005`.
+
 ### Roadmap / Planned
 
-- **CI/CD pipelines:** `.github/workflows` automated lint, typecheck, unit, and Playwright checks on pull requests.
 - **Containerization:** `Dockerfile` for reproducible API/worker builds.
 - **Dedicated ingestion worker & DLQ:** Decoupling the 2 in-process `PgQueue` workers into an external worker process with a dead-letter queue.
-- **Vector index & reranking:** SQL HNSW/IVFFlat index on `chunks.embedding` and a cross-encoder reranker for `FULL_CONTEXT_CHAT=0`.
+- **Cross-encoder reranking:** Reranker stage on top of hybrid RRF fusion for `FULL_CONTEXT_CHAT=0`.
 - **Streaming uploads & OpenAPI:** Disk/streamed multipart upload handling (replacing in-memory `multer` buffering) and generated OpenAPI specs.
 - **Production telemetry & live RAG evals:** Error tracking (Sentry), OpenTelemetry/Prometheus metrics, and live-provider execution for `eval/run-eval.ts`.
 
@@ -118,7 +120,7 @@ Detailed sequence diagrams, ER diagram, and module boundaries live in [docs/ARCH
 Contexta/
 ├── apps/
 │   ├── api/                        # Express 5 ESM backend + PgQueue workers
-│   │   ├── drizzle/                # SQL migrations (0000–0004)
+│   │   ├── drizzle/                # SQL migrations (0000–0005) + down/ rollback scripts
 │   │   ├── e2e/                    # Playwright API test server bootstrap
 │   │   ├── src/
 │   │   │   ├── auth/               # Better Auth setup, Resend/console email, disposable email list
@@ -243,10 +245,10 @@ Every environment variable across `.env.example`, `apps/api/src/config/env.ts`, 
 |---|---|---|---|
 | `FREE_CHAT_API_KEY` | No | `test-key` | Server-side API key used for the free tier (`test-key` only valid in `test` mode). |
 | `FREE_CHAT_PROVIDER` | No | `gemini` | Free-tier provider: `gemini`, `openai`, or `anthropic`. |
-| `FREE_CHAT_MODEL` | No | `gemini-3.5-flash-lite` | Free-tier model in `env.ts` (`.env.example` suggests `gemini-2.5-flash`). |
+| `FREE_CHAT_MODEL` | No | `gemini-3.5-flash-lite` | Free-tier chat model (`DEFAULT_MODELS.gemini`). |
 | `FREE_TOKEN_CAP` | No | `50000` | Free-tier token budget cap per user. |
 | `SERVER_GEMINI_API_KEY` | No | — | Server Gemini key used for scanned-PDF Vision transcription. |
-| `SERVER_GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Vision model in `env.ts` (`.env.example` suggests `gemini-2.5-flash`). |
+| `SERVER_GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Vision model (`DEFAULT_MODELS.gemini`). |
 | `EMBEDDING_API_KEY` | No | `test-key` | Gemini embedding API key; ingestion skips embedding when unset or `test-key`. |
 | `EMBEDDING_MODEL` | No | `gemini-embedding-001` | Embedding model name. |
 | `EMBEDDING_DIMENSIONS` | No | `768` | Vector embedding dimensions (`vector(768)`). |
@@ -264,7 +266,7 @@ Every environment variable across `.env.example`, `apps/api/src/config/env.ts`, 
 | `PROVIDER_TIMEOUT_MS` | No | `8000` | Timeout (ms) for BYOK key validation probes. |
 | `OPENAI_DEFAULT_MODEL` | No | `gpt-4.1-mini` | Default OpenAI BYOK model. |
 | `ANTHROPIC_DEFAULT_MODEL` | No | `claude-sonnet-4-5` | Default Anthropic BYOK model. |
-| `GEMINI_DEFAULT_MODEL` | No | `gemini-3.5-flash-lite` | Default Gemini BYOK model in `env.ts` (`.env.example` sets `gemini-2.5-flash`). |
+| `GEMINI_DEFAULT_MODEL` | No | `gemini-3.5-flash-lite` | Default Gemini BYOK model (`DEFAULT_MODELS.gemini`). |
 | `WEB_SEARCH_ENABLED` | No | `true` | Enables user-triggered web search endpoints. |
 | `TAVILY_API_KEY` | No | — | Server Tavily key for non-Gemini web search and Gemini grounding fallback. |
 | `TAVILY_MAX_RESULTS` | No | `5` | Max Tavily results per query (`1`–`10`). |
@@ -393,7 +395,7 @@ Contexta runs on a zero-cost PaaS topology:
 1. **Database:** Provision Neon Postgres with `pgvector`, run `pnpm --filter @contexta/shared build && pnpm --filter @contexta/api build && pnpm --filter @contexta/api db:migrate:prod`.
 2. **Backend (Render):** Build command `pnpm install && pnpm --filter @contexta/shared build && pnpm --filter @contexta/api build`; start command `pnpm --filter @contexta/api start`. Required production env vars (`assertProductionSecrets`): `NODE_ENV=production`, `DATABASE_URL`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `KEY_ENCRYPTION_SECRET`, `WEB_ORIGIN`, `GLOBAL_DAILY_QUESTION_CAP` (`> 0`), `TRUST_PROXY=1`, plus `REDIS_URL` and `B2_*` vars.
 3. **Frontend (Vercel):** Deploy `apps/web` with `NEXT_PUBLIC_API_URL` pointing to the Render API origin and `NEXT_PUBLIC_APP_URL` set to the Vercel URL.
-4. **Verify & Rollback:** Poll `GET /health` until `200 {"status":"ok"}`. To roll back, promote the previous deployment in Vercel/Render; note Drizzle migrations are forward-only (`0000`–`0004`), so keep schema changes additive when rolling back application code.
+4. **Verify & Rollback:** Poll `GET /health` until `200 {"status":"ok"}`. To roll back application code, promote the previous deployment in Vercel/Render; Drizzle migrations (`0000`–`0005`) are additive where possible, and `0005` includes a down script in `apps/api/drizzle/down/`.
 
 ## Security
 
@@ -412,20 +414,18 @@ See [SECURITY.md](SECURITY.md) for vulnerability reporting and supported version
 
 ## Performance and Limits
 
-Authoritative product constants live in [packages/shared/src/limits.ts](packages/shared/src/limits.ts):
+Authoritative product constants (`LIMITS`, `MAX_FILE_SIZE`, `MAX_PAGES`, `SESSION_TTL`, `DEFAULT_MODELS`) live in [packages/shared/src/limits.ts](packages/shared/src/limits.ts) and are imported across `apps/api` and `apps/web`:
 
+- **Upload & Session Limits:** `MAX_FILE_SIZE = 10 MB` (`MAX_FILE_SIZE_MB = 10`), `MAX_PAGES = 60` (`MAX_PAGES_PER_DOC = 60`), `SESSION_TTL = 7 days` (`SESSION_TTL_DAYS = 7`).
+- **Documents per Chat:** `MAX_DOCS_PER_CHAT_FREE = 5`, `MAX_DOCS_PER_CHAT_BYOK = 10` (currently subject to `MAX_DOCUMENTS_PER_USER = 5` total uploaded documents per user in `validation.ts`).
 - **Quotas:** `FREE_QUESTIONS_PER_USER = 10`, `FREE_WEB_SEARCHES_PER_USER = 10`, `FREE_VOICE_SECONDS_CAP = 180`, `WEB_SEARCH_COST_IN_QUESTIONS = 1`, `DEMO_QUESTIONS_PER_IP_PER_DAY = 5`.
 - **Context & History:** `MAX_CONTEXT_TOKENS_FREE = 120_000`, `MAX_CONTEXT_TOKENS_BYOK = 400_000`, `HISTORY_RECENT_MESSAGES = 8`, `SUMMARIZE_WHEN_MESSAGES_EXCEED = 14`.
 - **Rate Limits:** `IP_RATE_LIMIT_PER_MINUTE = 20`, `SIGNUPS_PER_IP_PER_DAY = 5`, `UPLOADS_PER_USER_PER_DAY = 30`.
 - **Bookmarks:** `BOOKMARKS_PER_USER = 50`, `BOOKMARKS_PER_CHAT = 20`, `BOOKMARK_NAME_MAX = 128`, `BOOKMARK_DESCRIPTION_MAX = 1048`.
 
-**Known limit discrepancies & runtime bottlenecks:**
+**Known runtime bottlenecks:**
 
-- `LIMITS.MAX_FILE_SIZE_MB` (`15` MB, enforced on the web client) vs. API `multer` / `validateUpload` (`10` MB in `apps/api/src/services/ingestion/validation.ts`).
-- `LIMITS.MAX_PAGES_PER_DOC` (`60` pages, enforced in `ingest/pipeline.ts`) vs. legacy `MAX_PAGE_COUNT` (`100` in `validation.ts`).
-- `LIMITS.MAX_DOCS_PER_CHAT_BYOK` (`10` per chat) vs. `MAX_DOCUMENTS_PER_USER` (`5` total uploads per user in `validation.ts`).
-- `LIMITS.SESSION_TTL_DAYS` (`30` days) vs. Better Auth session `expiresIn` (`7` days in `auth.ts`).
-- Render free tier sleeps after inactivity (~30–50s cold start, handled in `client.ts` via `isWaking()`), `multer.memoryStorage` buffers uploads in RAM on 512 MB hosts, and 2 ingestion workers run in-process.
+- Render free tier sleeps after inactivity (~30–50s cold start, handled in `client.ts` via `isWaking()`), `multer.memoryStorage` buffers uploads up to 10 MB in RAM on 512 MB hosts, and 2 ingestion workers run in-process.
 
 ## Observability
 
@@ -447,9 +447,11 @@ Authoritative product constants live in [packages/shared/src/limits.ts](packages
 - [x] User-triggered web search (`GeminiGroundingStrategy` / `TavilyStrategy`) with separate ice-slate card
 - [x] Better Auth (email/password, Google OAuth, verification, reset) + AES-256-GCM BYOK + SSRF protection
 - [x] Quotas, Redis/memory rate limits, circuit breaker, demo mode, bookmarks, prompts/skills, and AssemblyAI voice STT
-- [ ] GitHub Actions CI/CD workflows (`.github/workflows`) and `Dockerfile`
+- [x] GitHub Actions CI workflow (`.github/workflows/ci.yml`) and MIT `LICENSE`
+- [x] SQL HNSW vector index on `chunks.embedding` (`vector_cosine_ops`, reversible migration `0005`)
+- [ ] `Dockerfile` for containerized API/worker deploys
 - [ ] Streaming disk upload (`multer` replacement) and standalone ingestion worker + DLQ
-- [ ] SQL HNSW/IVFFlat vector index on `chunks.embedding` and cross-encoder reranking
+- [ ] Cross-encoder reranking for `FULL_CONTEXT_CHAT=0`
 - [ ] OpenAPI spec, Sentry/OTel observability, and live-provider `eval/` runner
 
 ## Contributing

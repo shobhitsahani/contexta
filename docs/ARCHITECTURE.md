@@ -149,7 +149,8 @@ flowchart TB
 | LLM Gateway + BYOK Vault | **Implemented** | Streams answers from Gemini, OpenAI, Anthropic, or OpenAI-compatible endpoints; encrypts/decrypts user keys with AES-256-GCM + AAD; enforces SSRF DNS-pinning on custom URLs. |
 | Web Search + Privacy Guard | **Implemented** | Explicit-click or explicit-intent web search via Gemini Search grounding or Tavily (`<= 200`-char query, rejects 40-char doc substrings); stores `web_answer` messages. |
 | `QuotaService` + Circuit Breaker | **Implemented** | Atomically reserves/commits/refunds free questions (`10`/user), enforces `GLOBAL_DAILY_QUESTION_CAP` and `DEMO_DAILY_CAP`, holds 1 in-flight lock/user, opens circuit on 3 upstream `429`s. |
-| External BullMQ Worker / HNSW Index / Reranker | **Planned** | Dedicated worker service, SQL HNSW vector index on `chunks.embedding`, and cross-encoder reranker are not yet built. |
+| HNSW Vector Index (`chunks_embedding_hnsw_idx`) | **Implemented** | Reversible Drizzle migration `0005_chunks_embedding_hnsw.sql` creates an HNSW cosine index (`vector_cosine_ops`) on `chunks.embedding`. |
+| External BullMQ Worker / Reranker | **Planned** | Dedicated worker service and cross-encoder reranker are not yet built. |
 
 ### Sequence diagrams
 
@@ -401,7 +402,7 @@ sequenceDiagram
 | Bottleneck on $0 tier | Current state (Now / Free) | 10x scale | 100x scale |
 |---|---|---|---|
 | **Render Free Web Service** | 512 MB RAM, sleeps after 15 min idle (cold start handled by `isWaking()`), 2 in-process workers, `multer.memoryStorage` (10 MB upload buffered in RAM). | Upgrade to paid always-on API tier; stream uploads to disk/presigned B2 URLs instead of RAM buffering. | Autoscale stateless API pods behind load balancer; extract ingestion workers to a dedicated worker pool. |
-| **Neon Free Postgres** | 0.5 GB storage; `document_pages` + `chunks` share DB; no HNSW index on `chunks.embedding`. | Partition/archive old `usage_events`; add HNSW vector index on `chunks.embedding` if `FULL_CONTEXT_CHAT=0` is widely used. | Read replicas for chat history/retrieval; offload vectors to Pinecone or dedicated pgvector node. |
+| **Neon Free Postgres** | 0.5 GB storage; `document_pages` + `chunks` (with HNSW index) share DB. | Partition/archive old `usage_events`; rely on `FULL_CONTEXT_CHAT=0` HNSW index for large corpora. | Read replicas for chat history/retrieval; offload vectors to Pinecone or dedicated pgvector node. |
 | **Upstash Redis Free** | Fixed-window rate limit + quota counters + demo TTL history; PgQueue kept in Postgres to save Redis commands. | Enable BullMQ or Redis Streams for push-based ingestion jobs instead of 1s Postgres polling. | Clustered Redis for distributed rate limiting, locks, and semantic/summary caching. |
 | **LLM Context & Rate Limits** | Server Gemini key capped via `GLOBAL_DAILY_QUESTION_CAP` + circuit breaker; `120k`/`400k` context token caps. | Multiple server API keys with round-robin/health routing; prompt-caching headers for repeated document turns. | Hybrid RAG default (`FULL_CONTEXT_CHAT=0`) + cross-encoder reranking for massive (>60 page / >400k token) doc sets. |
 
@@ -415,7 +416,7 @@ sequenceDiagram
 Contexta/
 ├── apps/
 │   ├── api/                 # Express 5 API + PgQueue worker
-│   │   ├── drizzle/         # SQL migrations (0000..0004) + snapshots
+│   │   ├── drizzle/         # SQL migrations (0000..0005) + down/ + snapshots
 │   │   └── src/
 │   │       ├── app.ts       # Middleware, CORS/CSRF, route mounting
 │   │       ├── index.ts     # Boot, PGlite dev fallback, demo seed, worker start
@@ -567,7 +568,7 @@ Extension in `0000_productive_zaladane.sql`: `CREATE EXTENSION IF NOT EXISTS vec
 | `verification` | `id` (`text`) | `identifier`, `value`, `expires_at` (`timestamptz`), `created_at`, `updated_at` | — | PK `id` |
 | `documents` | `id` (`uuid`) | `user_id` (`uuid`), `name`, `mime`, `size_bytes` (`integer`), `storage_key`, `status` (def `'queued'`), `error`, `error_code`, `page_count` (`integer`), `extraction_method`, `token_estimate` (`integer`), `is_demo` (`boolean`), `summary_status` (def `'pending'`), `created_at`, `updated_at` | `user_id -> user.id` (`cascade`) | PK `id` |
 | `document_pages` | `id` (`uuid`) | `document_id` (`uuid`), `page_number` (`integer`), `text`, `token_estimate` (`integer` def `0`) | `document_id -> documents.id` (`cascade`) | Unique `document_pages_doc_page_idx(document_id, page_number)` |
-| `chunks` | `id` (`uuid`) | `document_id` (`uuid`), `user_id` (`uuid`), `chunk_index` (`integer`), `page` (`integer` def `1`), `content`, `token_count` (`integer`), `embedding` (`vector(768)`) | `document_id -> documents.id` (`cascade`) | B-tree `chunks_doc_idx(document_id)`, `chunks_user_id_idx(user_id)`. **No HNSW/IVFFlat vector index yet (Planned).** |
+| `chunks` | `id` (`uuid`) | `document_id` (`uuid`), `user_id` (`uuid`), `chunk_index` (`integer`), `page` (`integer` def `1`), `content`, `token_count` (`integer`), `embedding` (`vector(768)`) | `document_id -> documents.id` (`cascade`) | B-tree `chunks_doc_idx(document_id)`, `chunks_user_id_idx(user_id)`; HNSW `chunks_embedding_hnsw_idx(embedding vector_cosine_ops)` (migration `0005`). |
 | `jobs` | `id` (`uuid`) | `document_id` (`uuid`), `attempts` (`integer` def `0`), `status` (def `'queued'`), `locked_at` (`timestamptz`), `last_error`, `run_at` (`timestamptz`), `created_at` | `document_id -> documents.id` (`cascade`) | `jobs_status_run_at_idx(status, run_at)`, `jobs_doc_idx(document_id)` |
 | `document_summaries` | `id` (`uuid`) | `document_id` (`uuid`), `level` (`integer`), `ordinal` (`integer` def `0`), `title`, `page_start` (`integer`), `page_end` (`integer`), `text`, `created_at` | `document_id -> documents.id` (`cascade`) | `doc_summaries_doc_idx(document_id)` |
 | `chats` | `id` (`uuid`) | `user_id` (`uuid`), `title`, `pinned` (`boolean`), `pinned_at` (`timestamptz`), `summary`, `summary_upto_message_id` (`uuid`), `created_at`, `updated_at` | `user_id -> user.id` (`cascade`) | `chats_user_id_idx(user_id)` |
@@ -618,7 +619,7 @@ Extension in `0000_productive_zaladane.sql`: `CREATE EXTENSION IF NOT EXISTS vec
 
 ### Ingestion pipeline
 
-1. **Upload validation (`services/ingestion/validation.ts`)**: Checks extension (`.pdf`, `.docx`, `.txt`), file size (`<= 10 MB` enforced in `multer` & `validateUpload`; note `LIMITS.MAX_FILE_SIZE_MB` is `15`), magic bytes (`%PDF` within first 1024 bytes, `PK\x03\x04` for DOCX, zero-null-byte check on first 1024 bytes for TXT), and DOCX zip-bomb protection (`validateDocxDecompressedSize` scans ZIP local headers & central directory, cap `50 MB`).
+1. **Upload validation (`services/ingestion/validation.ts`)**: Checks extension (`.pdf`, `.docx`, `.txt`), file size (`<= MAX_FILE_SIZE` = `10 MB` from `@contexta/shared`, enforced in `multer` & `validateUpload`), magic bytes (`%PDF` within first 1024 bytes, `PK\x03\x04` for DOCX, zero-null-byte check on first 1024 bytes for TXT), and DOCX zip-bomb protection (`validateDocxDecompressedSize` scans ZIP local headers & central directory, cap `50 MB`).
 2. **Parsing (`services/ingest/*`)**:
    - **PDF (`pdf.ts`)**: Extracts text per page via `pdf-parse` (`PDFParse`); `isCorruptedPdfText` flags pages where `>15%` of non-whitespace chars are `\uFFFD` or Private Use Area glyphs (`\uE000–\uF8FF`).
    - **Scan detection & Vision/OCR (`pdf.ts`, `vision.ts`, `ocr.ts`)**: A PDF is treated as scanned when `emptyPages / pageCount >= LIMITS.SCANNED_PAGE_RATIO_THRESHOLD` (`0.5`, where empty means `< 40` chars). `GeminiVisionTranscriber` splits the PDF into 10-page sub-PDFs via `mupdf` (`extractPdfPages`), sends `application/pdf` parts to Gemini (`SERVER_GEMINI_MODEL`), parses `===PAGE N===` blocks, and retries skipped pages once. If Vision is unconfigured or fails, `TesseractOcrEngine` rasterizes pages at 200 DPI via `mupdf` and runs `tesseract.js` (`OCR_LANG='eng'`).
@@ -644,7 +645,7 @@ Extension in `0000_productive_zaladane.sql`: `CREATE EXTENSION IF NOT EXISTS vec
 
 ### LLM provider abstraction, BYOK & SSRF
 
-- **Adapters (`services/llm/*`)**: `routes/messages/handler.ts` uses the `LLMProvider` registry (`GeminiProvider`, `OpenAIProvider`, `AnthropicProvider` via `fetch`, `OpenAICompatibleProvider` via `@ai-sdk/openai` + `createSafeFetch`, `MockLLMProvider` for `LLM_MOCK=1`). `AiSdkLlmClient` (`client.ts`) and `resolveChatCredentials` (`resolver.ts`) provide a unified Vercel AI SDK wrapper (`streamText`/`generateText`).
+- **Adapters (`services/llm/*`)**: `routes/messages/handler.ts` routes all LLM calls through the `LLMProvider` registry (`GeminiProvider`, `OpenAIProvider`, `AnthropicProvider` via `fetch`, `OpenAICompatibleProvider` via `@ai-sdk/openai` + `createSafeFetch`, `MockLLMProvider` for `LLM_MOCK=1`). (The standalone unused `client.ts`/`resolver.ts` prototype files were removed to keep one single provider abstraction.)
 - **Credential resolution**: `llm_keys` (active row) -> legacy `provider_keys` -> server `FREE_CHAT_API_KEY` (`mock` when `LLM_MOCK=1`).
 - **AES-256-GCM encryption (`services/keys.ts`, `llm/keyStore.ts`)**: `KEY_ENCRYPTION_SECRET` must decode to exactly 32 bytes (64 hex chars, base64, or 32-byte UTF-8). Each key uses a fresh 12-byte random IV, 16-byte GCM auth tag, and AAD (`contexta-llm-key:v1:<userId>:<provider>` or `contexta-provider-key:v1:<userId>:<provider>`) to prevent cross-user/cross-provider row swapping. Only `keyLast4` is returned to clients; `redactLlmError` strips secret patterns (`key=`, `Bearer `, `sk-`, `AIza`, `xox*-`) before logging or streaming.
 - **SSRF defense (`services/llm/ssrf.ts`)**: `assertSafeBaseUrl` and `createSafeFetch` enforce `https:` (plaintext `http://localhost` only if `ALLOW_LOCAL_LLM_URLS=true` and `NODE_ENV !== 'production'`), forbid URL credentials/query/fragment, block `localhost`/cloud metadata hostnames and `.local`/`.internal`, validate literal IPs and every DNS lookup result against private/loopback/CGNAT/link-local/ULA/NAT64 IPv4 & IPv6 ranges, pin the outbound TCP socket directly to the validated `resolvedIp` (`lookup: pinnedLookup`), and reject all 3xx redirects (`redirect: 'error'`).
@@ -652,7 +653,7 @@ Extension in `0000_productive_zaladane.sql`: `CREATE EXTENSION IF NOT EXISTS vec
 ### Auth
 
 - **Better Auth (`apps/api/src/auth/auth.ts`)**: Drizzle adapter backed by `user`, `session`, `account`, `verification`. Passwords hashed with Better Auth's default `scrypt` (`8–128` chars; `requireEmailVerification: false` at login, gated at free-tier API routes via `requireVerified()`).
-- **Sessions & Cookies**: 7-day DB session (`expiresIn: 604800`, `updateAge: 86400`), `HttpOnly`, `Secure` + `SameSite=None` in production (`SameSite=Lax` locally), routed through Next.js `/api/auth/[...path]` so cookies are first-party on the web origin.
+- **Sessions & Cookies**: 7-day DB session (`expiresIn: SESSION_TTL`, `updateAge: 86400`), `HttpOnly`, `Secure` + `SameSite=None` in production (`SameSite=Lax` locally), routed through Next.js `/api/auth/[...path]` so cookies are first-party on the web origin.
 - **Abuse controls**: Disposable email blocklist (`auth/disposableEmails.ts`, 32 domains) enforced in `databaseHooks.user.create.before`; password reset revokes active sessions.
 
 ### Quota & abuse protection
@@ -800,8 +801,8 @@ export interface JobQueue {
 | **Test / CI** | Playwright Next server | `apps/api/e2e/server.ts` (`LLM_MOCK=1`) | Per-process PGlite (truncated between tests) | `MemoryQuotaStore` / `MemoryRateLimitStore` | `MemoryStorageService` |
 | **Production ($0 tier)** | **Vercel** (`https://contexta0x.vercel.app`, `.vercel/project.json`) | **Render** (`https://contexta-api-k1hl.onrender.com`, `TRUST_PROXY=1`) | **Neon** PostgreSQL (`pgvector`) | **Upstash** Redis (`REDIS_URL`) | **Backblaze B2** (`S3StorageService` SigV4) |
 
-- **CI/CD**: Currently Vercel Git integration + Render Git deploy (no `.github/workflows` or `Dockerfile` exists yet — both **Planned**).
-- **Migrations**: `pnpm --filter @contexta/api db:generate` generates Drizzle SQL; `pnpm db:migrate` (dev) / `pnpm --filter @contexta/api db:migrate:prod` (`node dist/db/migrate.js`) applies migrations before/during release.
+- **CI/CD**: `.github/workflows/ci.yml` runs `pnpm install --frozen-lockfile`, `@contexta/shared` build, `typecheck` (API + Web), `lint` (root + Web), `build` (API + Web), and `test` on push and pull request (`pnpm` store cached). Production deploys run via Vercel and Render Git integrations (`Dockerfile` is **Planned**).
+- **Migrations**: `pnpm --filter @contexta/api db:generate` generates Drizzle SQL; `pnpm db:migrate` (dev) / `pnpm --filter @contexta/api db:migrate:prod` (`node dist/db/migrate.js`) applies migrations (`0000`–`0005`); `0005` includes an explicit rollback script in `apps/api/drizzle/down/`.
 - **Rollback & backups**: Stateless Vercel/Render deployments roll back via platform deployment history; migrations are additive where possible (`0000`–`0004`); DB backups rely on Neon branch/point-in-time snapshots (free-tier retention limits apply); `pnpm --filter @contexta/api db:orphans` detects missing storage objects.
 - **Config & secrets**: Validated at startup by `apps/api/src/config/env.ts` (`assertProductionSecrets` fails boot if `BETTER_AUTH_SECRET`, `KEY_ENCRYPTION_SECRET`, `DATABASE_URL`, or `GLOBAL_DAILY_QUESTION_CAP` are missing/zero in `NODE_ENV=production`).
 
@@ -812,7 +813,7 @@ export interface JobQueue {
 | ID | Context | Decision | Consequences |
 |---|---|---|---|
 | **ADR-01** | v1 needs exact answers across 1–10 user docs (~120k–400k tokens) without missing context from chunk boundaries. | Default to `FULL_CONTEXT_CHAT=1` reading `document_pages`; keep `chunks` + hybrid RRF behind `FULL_CONTEXT_CHAT=0`. | Higher prompt token usage per turn (capped at 120k/400k), zero chunk-miss errors in v1, instant fallback path for larger corpora later. |
-| **ADR-02** | Need relational integrity (chats, quotas, auth) and optional vector search on $0 hosting. | Single PostgreSQL database via Drizzle ORM + `pgvector` (`vector(768)`), with optional `Pinecone` offload. | Atomic SQL quota/ingestion transactions and simple ops; HNSW index deferred until vector search becomes primary. |
+| **ADR-02** | Need relational integrity (chats, quotas, auth) and optional vector search on $0 hosting. | Single PostgreSQL database via Drizzle ORM + `pgvector` (`vector(768)` + HNSW `vector_cosine_ops` index), with optional `Pinecone` offload. | Atomic SQL quota/ingestion transactions and simple ops; fast ANN cosine queries without external vector infrastructure. |
 | **ADR-03** | Original spec asked for Argon2id; repo already shipped Better Auth with 400+ tests. | Keep Better Auth with its default `scrypt` password hashing and DB sessions. | Avoids invalidating existing password hashes or rewriting auth; accepted risk documented in `docs/decisions.md`. |
 | **ADR-04** | Upstash free Redis caps daily commands; background document parsing needs durability across host restarts. | Implement `PgQueue` (`jobs` table + `FOR UPDATE SKIP LOCKED`) with 2 in-process workers instead of BullMQ. | Zero Redis command burn on polling and single-container Render deploy; worker concurrency shares API process RAM. |
 | **ADR-05** | Users bring their own LLM/OpenAI-compatible keys and custom endpoints. | Encrypt keys at rest with AES-256-GCM + user/provider AAD (`keyLast4` only), and protect custom URLs with DNS-pinned SSRF `fetch`. | Prevents row-swapping, key leakage, and internal network/metadata SSRF; plaintext keys exist only transiently in RAM. |
@@ -826,22 +827,20 @@ export interface JobQueue {
 
 ## 8. Risks, trade-offs and known limitations
 
-- **Upload RAM buffering**: `multer.memoryStorage()` buffers uploaded files in RAM (capped at `10 MB` in `apps/api/src/services/ingestion/validation.ts` and `apps/api/src/routes/documents/handler.ts`, whereas `LIMITS.MAX_FILE_SIZE_MB` in `packages/shared/src/limits.ts` is `15`). Concurrent uploads on Render's 512 MB tier risk OOM.
+- **Upload RAM buffering**: `multer.memoryStorage()` buffers uploaded files in RAM (capped at `MAX_FILE_SIZE = 10 MB` from `@contexta/shared`). Concurrent uploads on Render's 512 MB tier risk OOM.
 - **Render free-tier cold starts & in-process workers**: After 15 min idle, Render spins down both HTTP and `JobWorker`; first requests incur cold-start latency, and in-process workers share memory with request handling.
-- **No SQL vector index**: `chunks.embedding` (`vector(768)`) has no HNSW or IVFFlat index yet, so `FULL_CONTEXT_CHAT=0` pgvector queries perform sequential scans at scale.
-- **Error code enum drift**: `ERROR_CODES` in `packages/shared/src/index.ts` (46 codes, includes `PROVIDER_ERROR`, `WEB_SEARCH_KEY_REQUIRED`) differs slightly from `ErrorCodeSchema` in `packages/shared/src/schemas.ts` (41 codes, includes `UNKNOWN`, omits `PROVIDER_ERROR`/`WEB_SEARCH_KEY_REQUIRED`).
-- **Dual/legacy modules**: `services/usage.ts` (`FREE_TOKEN_CAP = 50_000`) coexists with `QuotaService` (`FREE_QUESTIONS_PER_USER = 10`); `services/llm/client.ts` (`AiSdkLlmClient`) and `services/llm/resolver.ts` are standalone Phase 5 modules not yet wired into `routes/messages/handler.ts` (which uses `services/llm/index.ts`); `services/ingestion/pipeline.ts` is superseded by `services/ingest/pipeline.ts`.
+- **Dual/legacy modules**: `services/usage.ts` (`FREE_TOKEN_CAP = 50_000`) coexists with `QuotaService` (`FREE_QUESTIONS_PER_USER = 10`); `services/ingestion/pipeline.ts` is superseded by `services/ingest/pipeline.ts`; `MAX_DOCUMENTS_PER_USER` (`5` total uploads per user) caps total library uploads even though `LIMITS.MAX_DOCS_PER_CHAT_BYOK` is `10`.
 - **Single-process test/dev caveat**: Running a `tsx watch` dev API server concurrently with Playwright E2E can cause the dev worker to claim test jobs from Postgres (`MemoryStorageService` files only exist in the test process).
 
 ---
 
 ## 9. Future work
 
-- **Streaming disk/presigned uploads** and reconciling the `10 MB` multer limit with `LIMITS.MAX_FILE_SIZE_MB` (`15`).
-- **HNSW / IVFFlat vector index** on `chunks.embedding` + **cross-encoder reranker** for large-corpus `FULL_CONTEXT_CHAT=0` mode.
+- **Streaming disk/presigned uploads** to eliminate 10 MB RAM buffering on 512 MB hosts.
+- **Cross-encoder reranker** for large-corpus `FULL_CONTEXT_CHAT=0` mode.
 - **Dedicated ingestion worker process** (or BullMQ) + dead-letter queue visibility when scaling beyond 512 MB free hosting.
-- **Observability & CI**: Add `.github/workflows` CI (typecheck, lint, unit, Playwright, contrast), `Dockerfile`, OpenAPI spec generation, Sentry error tracking, and OpenTelemetry metrics.
-- **Code cleanup**: Consolidate `routes/messages/handler.ts` onto `AiSdkLlmClient` + `resolveChatCredentials`, unify `ERROR_CODES` and `ErrorCodeSchema`, and retire legacy `services/ingestion/pipeline.ts` and `provider_keys` LLM fallback.
+- **Observability & containers**: Add `Dockerfile`, OpenAPI spec generation, Sentry error tracking, and OpenTelemetry metrics.
+- **Code cleanup**: Retire legacy `services/ingestion/pipeline.ts`, reconcile `MAX_DOCUMENTS_PER_USER` (`5`) with `MAX_DOCS_PER_CHAT_BYOK` (`10`), and consolidate `provider_keys` LLM fallback.
 - **Live RAG eval & load testing**: Extend `eval/run-eval.ts` to support live LLM/pgvector runs and add k6/Artillery SSE load benchmarks.
 
 ---
