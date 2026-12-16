@@ -9,7 +9,7 @@ Contexta is a full-stack document intelligence and chat application where users 
 ---
 
 <!-- TODO: replace placeholder badges once CI workflow and LICENSE file are added -->
-![Build Status](https://img.shields.io/badge/CI-TODO%20(no%20.github%2Fworkflows)-lightgrey)
+[![CI](https://github.com/shobhitsahani/contexta/actions/workflows/ci.yml/badge.svg)](https://github.com/shobhitsahani/contexta/actions/workflows/ci.yml)
 ![License](https://img.shields.io/badge/license-TODO-lightgrey)
 ![Version](https://img.shields.io/badge/version-0.1.0-purple)
 ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-purple)

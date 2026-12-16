@@ -10,6 +10,7 @@ export default tseslint.config(
       "**/coverage/**",
       "**/.next/**",
       "apps/api/drizzle/**",
+      "apps/web/next-env.d.ts",
       ".opencode/**",
     ],
   },

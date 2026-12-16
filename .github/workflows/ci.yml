@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js and cache pnpm store
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @contexta/shared build
+
+      - name: Typecheck (shared, api, web)
+        run: |
+          pnpm typecheck
+          pnpm --filter @contexta/web typecheck
+
+      - name: Lint (root and web)
+        run: |
+          pnpm lint
+          pnpm --filter @contexta/web lint
+
+      - name: Build (api and web)
+        run: |
+          pnpm build
+          pnpm --filter @contexta/web build
+
+      - name: Test (api and web)
+        env:
+          NODE_ENV: test
+          LLM_MOCK: "1"
+        run: |
+          pnpm test
+          pnpm --filter @contexta/web test
