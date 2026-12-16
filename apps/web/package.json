@@ -2,6 +2,7 @@
   "name": "@contexta/web",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Contexta frontend — Next.js App Router, Tailwind, TypeScript",
   "scripts": {

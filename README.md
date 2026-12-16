@@ -8,9 +8,8 @@ Contexta is a full-stack document intelligence and chat application where users 
 
 ---
 
-<!-- TODO: replace placeholder badges once CI workflow and LICENSE file are added -->
 [![CI](https://github.com/shobhitsahani/contexta/actions/workflows/ci.yml/badge.svg)](https://github.com/shobhitsahani/contexta/actions/workflows/ci.yml)
-![License](https://img.shields.io/badge/license-TODO-lightgrey)
+[![License: MIT](https://img.shields.io/badge/license-MIT-purple)](LICENSE)
 ![Version](https://img.shields.io/badge/version-0.1.0-purple)
 ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-purple)
 ![Last Commit](https://img.shields.io/badge/last%20commit-f9951a4-blue)
@@ -465,7 +464,7 @@ Release history and notable changes are tracked in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-`TODO` — No `LICENSE` file exists in this repository yet, and all workspace `package.json` manifests currently mark `"private": true` without a `"license"` field.
+Licensed under the [MIT License](LICENSE). Copyright (c) 2026 Shobhit Sahani.
 
 ## Acknowledgements and Contact
 
