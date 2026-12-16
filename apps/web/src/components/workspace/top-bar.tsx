@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { type LlmKey } from "@contexta/shared";
+import { DEFAULT_MODELS, type LlmKey } from "@contexta/shared";
 import {
   FileText,
   Menu,
@@ -45,7 +45,7 @@ export function TopBar({
   documentsCount,
   documentsOpen,
   onToggleDocuments,
-  modelLabel = "gemini-3.5-flash-lite",
+  modelLabel = DEFAULT_MODELS.gemini,
   providerId = "google",
   savedKeys = [],
   modelSuggestions,

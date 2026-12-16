@@ -1,10 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { LIMITS } from "@contexta/shared";
-import { validateDocumentFile, formatFileSize, MAX_FILE_SIZE_BYTES } from "./file-validation";
+import { LIMITS, MAX_FILE_SIZE, type Document } from "@contexta/shared";
+import { validateDocumentFile, formatFileSize } from "./file-validation";
 import { buildBriefFromDocument } from "./brief-helpers";
 import { getMockReply } from "./mock-replies";
 import { chunkTextLocally, searchLocalChunks } from "./local-doc-index";
-import { type Document } from "@contexta/shared";
 
 describe("validateDocumentFile", () => {
   it("accepts valid PDF, DOCX, and TXT files", () => {
@@ -26,7 +25,7 @@ describe("validateDocumentFile", () => {
   it("rejects files over the shared size limit", () => {
     const err = validateDocumentFile({
       name: "huge.pdf",
-      size: MAX_FILE_SIZE_BYTES + 1,
+      size: MAX_FILE_SIZE + 1,
     });
     expect(err).toContain(`exceeds the ${LIMITS.MAX_FILE_SIZE_MB} MB limit`);
   });

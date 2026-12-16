@@ -1,56 +1,15 @@
 import { z } from "zod";
 
-import { LIMITS } from "./limits.js";
+import { ERROR_CODES } from "./errors.js";
+import {
+  DEFAULT_MODELS,
+  LIMITS,
+  MAX_FILE_SIZE,
+  MAX_PAGES,
+  SESSION_TTL,
+} from "./limits.js";
 
-/** Stable error codes shared by the API and web client. */
-export const ERROR_CODES = [
-  "BAD_REQUEST",
-  "VALIDATION_ERROR",
-  "UNAUTHORIZED",
-  "EMAIL_NOT_VERIFIED",
-  "FORBIDDEN",
-  "NOT_FOUND",
-  "CONFLICT",
-  "KEY_REQUIRED",
-  "RATE_LIMITED",
-  "PROVIDER_KEY_INVALID",
-  "PROVIDER_UNAVAILABLE",
-  "PROVIDER_ERROR",
-  "INVALID_DOCUMENT",
-  "DOCUMENT_NOT_READY",
-  "FILE_TOO_LARGE",
-  "UNSUPPORTED_TYPE",
-  "INGESTION_FAILED",
-  "INTERNAL_ERROR",
-  "DOC_LIMIT_REACHED",
-  "DOC_TOO_MANY_PAGES",
-  "PRIVACY_ACK_REQUIRED",
-  "CHAT_CONTEXT_FULL",
-  "DOCS_STILL_PROCESSING",
-  "NO_READY_DOCUMENTS",
-  "LLM_KEY_INVALID",
-  "LLM_RATE_LIMITED",
-  "LLM_MODEL_NOT_FOUND",
-  "LLM_CONTEXT_TOO_LONG",
-  "LLM_PROVIDER_DOWN",
-  "LLM_BLOCKED_CONTENT",
-  // Phase 7: web search
-  "WEB_SEARCH_NOT_ALLOWED",
-  "WEB_SEARCH_KEY_REQUIRED",
-  "SEARCH_PROVIDER_DOWN",
-  "SEARCH_RATE_LIMITED",
-  // Phase 8: quotas and demo
-  "QUOTA_EXHAUSTED_BYOK_REQUIRED",
-  "SERVER_BUSY_TRY_BYOK",
-  "REQUEST_IN_PROGRESS",
-  "DEMO_SESSION_REQUIRED",
-  "DEMO_LIMIT_REACHED",
-  // Phase 9: account deletion
-  "ACCOUNT_DELETE_CONFIRMATION_REQUIRED",
-  // Post-phase: bookmarks
-  "BOOKMARK_NAME_TAKEN",
-] as const;
-
+export { ERROR_CODES };
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export const apiErrorSchema = z.object({
@@ -280,12 +239,21 @@ export const usageResponseSchema = z.object({
 
 export type UsageResponse = z.infer<typeof usageResponseSchema>;
 
-export { LIMITS, type Limits } from "./limits.js";
+export {
+  DEFAULT_MODELS,
+  LIMITS,
+  MAX_FILE_SIZE,
+  MAX_PAGES,
+  SESSION_TTL,
+  type Limits,
+} from "./limits.js";
 
 export const HEALTH_PATH = "/health";
 export const AUTH_BASE_PATH = "/api/auth";
 
 import {
+  ErrorCodeSchema,
+  type ErrorCodeType,
   ContextaError,
   DocumentStatusSchema,
   type DocumentStatus,
@@ -347,6 +315,8 @@ import {
 } from './schemas.js';
 
 export {
+  ErrorCodeSchema,
+  type ErrorCodeType,
   ContextaError,
   DocumentStatusSchema,
   type DocumentStatus,

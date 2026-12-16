@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { SESSION_TTL } from '@contexta/shared';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { betterAuth } from 'better-auth';
 import { APIError } from 'better-auth/api';
@@ -112,7 +113,7 @@ export function createAuth(dependencies: AuthDependencies) {
       },
     },
     session: {
-      expiresIn: 60 * 60 * 24 * 7,
+      expiresIn: SESSION_TTL,
       updateAge: 60 * 60 * 24,
     },
     advanced: {

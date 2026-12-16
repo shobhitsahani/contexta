@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ERROR_CODES, type ErrorCodeType } from "./errors.js";
 
 /* ------------------------------------------------------------------ */
 /* Common primitives                                                  */
@@ -11,49 +12,8 @@ export const nonEmptyString = z.string().min(1);
 /* Error contract (shared by API and UI)                              */
 /* ------------------------------------------------------------------ */
 
-export const ErrorCodeSchema = z.enum([
-  "BAD_REQUEST",
-  "VALIDATION_ERROR",
-  "UNAUTHORIZED",
-  "EMAIL_NOT_VERIFIED",
-  "FORBIDDEN",
-  "NOT_FOUND",
-  "CONFLICT",
-  "KEY_REQUIRED",
-  "RATE_LIMITED",
-  "PROVIDER_KEY_INVALID",
-  "PROVIDER_UNAVAILABLE",
-  "INVALID_DOCUMENT",
-  "DOCUMENT_NOT_READY",
-  "FILE_TOO_LARGE",
-  "UNSUPPORTED_TYPE",
-  "INGESTION_FAILED",
-  "INTERNAL_ERROR",
-  "DOC_LIMIT_REACHED",
-  "DOC_TOO_MANY_PAGES",
-  "PRIVACY_ACK_REQUIRED",
-  "CHAT_CONTEXT_FULL",
-  "DOCS_STILL_PROCESSING",
-  "NO_READY_DOCUMENTS",
-  "LLM_KEY_INVALID",
-  "LLM_RATE_LIMITED",
-  "LLM_MODEL_NOT_FOUND",
-  "LLM_CONTEXT_TOO_LONG",
-  "LLM_PROVIDER_DOWN",
-  "LLM_BLOCKED_CONTENT",
-  "WEB_SEARCH_NOT_ALLOWED",
-  "SEARCH_PROVIDER_DOWN",
-  "SEARCH_RATE_LIMITED",
-  "QUOTA_EXHAUSTED_BYOK_REQUIRED",
-  "SERVER_BUSY_TRY_BYOK",
-  "REQUEST_IN_PROGRESS",
-  "DEMO_SESSION_REQUIRED",
-  "DEMO_LIMIT_REACHED",
-  "ACCOUNT_DELETE_CONFIRMATION_REQUIRED",
-  "BOOKMARK_NAME_TAKEN",
-  "UNKNOWN",
-]);
-export type ErrorCodeType = z.infer<typeof ErrorCodeSchema>;
+export const ErrorCodeSchema = z.enum(ERROR_CODES);
+export type { ErrorCodeType };
 
 export const APIErrorSchema = z.object({
   error: z.object({

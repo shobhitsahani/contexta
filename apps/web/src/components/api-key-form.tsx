@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { type LlmKey, type LlmKeyRequest, type LlmProvider } from "@contexta/shared";
+import { DEFAULT_MODELS, type LlmKey, type LlmKeyRequest, type LlmProvider } from "@contexta/shared";
 import { settingsApi } from "@/lib/api";
 import { messageForError } from "@/lib/error-messages";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ const PROVIDERS: ProviderOption[] = [
   {
     value: "gemini",
     label: "Google Gemini",
-    defaultModel: "gemini-3.5-flash-lite",
+    defaultModel: DEFAULT_MODELS.gemini,
     placeholder: "AIzaSy…",
     help: "Get a key at aistudio.google.com/apikey",
     helpHref: "https://aistudio.google.com/apikey",
@@ -33,7 +33,7 @@ const PROVIDERS: ProviderOption[] = [
   {
     value: "openai",
     label: "OpenAI",
-    defaultModel: "gpt-4.1-mini",
+    defaultModel: DEFAULT_MODELS.openai,
     placeholder: "sk-proj-…",
     help: "Get a key at platform.openai.com/api-keys",
     helpHref: "https://platform.openai.com/api-keys",
@@ -41,7 +41,7 @@ const PROVIDERS: ProviderOption[] = [
   {
     value: "anthropic",
     label: "Anthropic",
-    defaultModel: "claude-sonnet-4-5",
+    defaultModel: DEFAULT_MODELS.anthropic,
     placeholder: "sk-ant-…",
     help: "Get a key at console.anthropic.com",
     helpHref: "https://console.anthropic.com",

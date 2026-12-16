@@ -1,4 +1,4 @@
-import { ContextaError } from "@contexta/shared";
+import { ContextaError, MAX_FILE_SIZE } from "@contexta/shared";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import multer from "multer";
@@ -17,7 +17,6 @@ import {
 import type { Embedder } from "../../services/embedding/embedder.js";
 import {
   MAX_DOCUMENTS_PER_USER,
-  MAX_FILE_SIZE_BYTES,
   validateUpload,
 } from "../../services/ingestion/validation.js";
 import {
@@ -41,7 +40,7 @@ import type { LLMProvider } from "../../services/llm/index.js";
 const uploadMiddleware = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: MAX_FILE_SIZE_BYTES,
+    fileSize: MAX_FILE_SIZE,
   },
 });
 

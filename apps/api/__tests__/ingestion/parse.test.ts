@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_PAGES } from "@contexta/shared";
 import {
   parseDocx,
   parseDocument,
@@ -79,10 +80,10 @@ describe("Document Parsing", () => {
     expect(parsed.pages[2].text).toContain("Third page");
   });
 
-  it("rejects PDF documents exceeding 100 pages limit (plan.md 14.4)", async () => {
-    const oversizedPdf = createMultiPagePdfBuffer(101);
+  it("rejects PDF documents exceeding MAX_PAGES limit (60)", async () => {
+    const oversizedPdf = createMultiPagePdfBuffer(MAX_PAGES + 1);
     await expect(parsePdf(oversizedPdf)).rejects.toThrowError(
-      /Document exceeds maximum 100 pages limit/,
+      new RegExp(`Document exceeds maximum ${MAX_PAGES} pages limit`),
     );
   });
 

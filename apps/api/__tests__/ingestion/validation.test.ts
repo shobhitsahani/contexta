@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { MAX_FILE_SIZE } from "@contexta/shared";
 import {
   getMimeFromFilename,
-  MAX_FILE_SIZE_BYTES,
   validateFileSignature,
   validateUpload,
 } from "../../src/services/ingestion/validation.js";
@@ -67,7 +67,7 @@ describe("Ingestion Validation", () => {
   });
 
   it("enforces maximum file size limit (10 MB)", () => {
-    const oversized = Buffer.alloc(MAX_FILE_SIZE_BYTES + 100);
+    const oversized = Buffer.alloc(MAX_FILE_SIZE + 100);
     expect(() =>
       validateUpload({
         originalname: "huge.pdf",

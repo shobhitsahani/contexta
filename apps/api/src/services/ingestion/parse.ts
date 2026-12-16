@@ -1,7 +1,7 @@
-import { ContextaError } from "@contexta/shared";
+import { ContextaError, MAX_PAGES } from "@contexta/shared";
 import mammoth from "mammoth";
 import { PDFParse } from "pdf-parse";
-import { MAX_PAGE_COUNT, type SupportedMimeType } from "./validation.js";
+import { type SupportedMimeType } from "./validation.js";
 
 export interface ParsedPage {
   pageNumber: number;
@@ -61,10 +61,10 @@ export async function parsePdf(buffer: Buffer): Promise<ParsedDocument> {
         const rawPages = result.pages || [];
         const totalPages = Math.max(result.total || 0, rawPages.length);
 
-        if (totalPages > MAX_PAGE_COUNT) {
+        if (totalPages > MAX_PAGES) {
           throw new ContextaError({
             code: "FILE_TOO_LARGE",
-            message: `Document exceeds maximum ${MAX_PAGE_COUNT} pages limit (got ${totalPages} pages)`,
+            message: `Document exceeds maximum ${MAX_PAGES} pages limit (got ${totalPages} pages)`,
             status: 413,
           });
         }

@@ -17,6 +17,7 @@ import {
   Square,
   X,
 } from "lucide-react";
+import { DEFAULT_MODELS } from "@contexta/shared";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { usePreferences } from "@/lib/preferences";
@@ -75,7 +76,7 @@ export function Composer({
   hasReadyDocument,
   canAttach = true,
   placeholder = "Message Contexta",
-  modelLabel = "gemini-3.5-flash-lite",
+  modelLabel = DEFAULT_MODELS.gemini,
   webSearchEnabled = false,
   onToggleWebSearch,
 }: ComposerProps) {

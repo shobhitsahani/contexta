@@ -1,9 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { MAX_FILE_SIZE, MAX_PAGES } from "@contexta/shared";
 import {
   validateUpload,
   getMimeFromFilename,
-  MAX_FILE_SIZE_BYTES,
-  MAX_PAGE_COUNT,
   MAX_DOCUMENTS_PER_USER,
 } from "../../../src/services/ingestion/validation.js";
 
@@ -29,7 +28,7 @@ describe("ingestion validation", () => {
   });
 
   it("rejects oversized files (10 MB cap)", () => {
-    const tooBig = Buffer.alloc(MAX_FILE_SIZE_BYTES + 1);
+    const tooBig = Buffer.alloc(MAX_FILE_SIZE + 1);
     expect(() =>
       validateUpload(file({ originalname: "big.txt", size: tooBig.length, buffer: tooBig })),
     ).toThrow(/10 MB/);
@@ -68,8 +67,8 @@ describe("ingestion validation", () => {
   });
 
   it("limits are as specified in plan.md", () => {
-    expect(MAX_FILE_SIZE_BYTES).toBe(10 * 1024 * 1024);
-    expect(MAX_PAGE_COUNT).toBe(100);
+    expect(MAX_FILE_SIZE).toBe(10 * 1024 * 1024);
+    expect(MAX_PAGES).toBe(60);
     expect(MAX_DOCUMENTS_PER_USER).toBe(5);
   });
 });

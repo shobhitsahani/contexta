@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
+  DEFAULT_MODELS,
   LIMITS,
   type Document as ContextaDoc,
   type LlmKey,
@@ -209,7 +210,7 @@ export function Workspace() {
   const [usage, setUsage] = React.useState<UsageState | null>(null);
   const [serverBusy, setServerBusy] = React.useState(false);
   const [selectedProviderId, setSelectedProviderId] = React.useState("google");
-  const [activeModelLabel, setActiveModelLabel] = React.useState("gemini-3.5-flash-lite");
+  const [activeModelLabel, setActiveModelLabel] = React.useState<string>(DEFAULT_MODELS.gemini);
   const [providerLabel, setProviderLabel] = React.useState("Google");
   const [savedKeys, setSavedKeys] = React.useState<LlmKey[]>([]);
   const [modelSuggestions, setModelSuggestions] = React.useState<Record<string, string[]>>({});

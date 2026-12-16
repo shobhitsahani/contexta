@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { MAX_FILE_SIZE } from "@contexta/shared";
 import {
   getMimeFromFilename,
   validateUpload,
   validateFileSignature,
-  MAX_FILE_SIZE_BYTES,
 } from "../../src/services/ingestion/validation.js";
 import { MemoryJobQueue } from "../../src/queue/index.js";
 import { JobWorker } from "../../src/queue/pgQueue.js";
@@ -39,7 +39,7 @@ describe("QA: Ingestion Pipeline and Processing Failures (Plan 13.2 & 14.4)", ()
       const oversizedFile = {
         originalname: "large.txt",
         mimetype: "text/plain",
-        size: MAX_FILE_SIZE_BYTES + 1,
+        size: MAX_FILE_SIZE + 1,
         buffer: Buffer.from("x"),
       };
       expect(() => validateUpload(oversizedFile)).toThrowError(

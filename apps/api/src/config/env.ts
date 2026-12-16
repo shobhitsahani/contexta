@@ -1,3 +1,4 @@
+import { DEFAULT_MODELS } from '@contexta/shared';
 import { z } from 'zod';
 
 /** Empty dotenv values (`KEY=`) count as unset, not as a usable empty key. */
@@ -45,9 +46,9 @@ const envSchema = z.object({
     parseStrictBoolean,
     z.boolean().default(false),
   ),
-  OPENAI_DEFAULT_MODEL: z.string().default('gpt-4.1-mini'),
-  ANTHROPIC_DEFAULT_MODEL: z.string().default('claude-sonnet-4-5'),
-  GEMINI_DEFAULT_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  OPENAI_DEFAULT_MODEL: z.string().default(DEFAULT_MODELS.openai),
+  ANTHROPIC_DEFAULT_MODEL: z.string().default(DEFAULT_MODELS.anthropic),
+  GEMINI_DEFAULT_MODEL: z.string().default(DEFAULT_MODELS.gemini),
 
   // Rate limit defaults
   AUTH_IP_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
@@ -74,7 +75,7 @@ const envSchema = z.object({
 
   // Embedding
   EMBEDDING_API_KEY: z.string().default('test-key'),
-  EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
+  EMBEDDING_MODEL: z.string().default(DEFAULT_MODELS.embedding),
   EMBEDDING_DIMENSIONS: z.coerce.number().default(768),
 
   // Free-tier chat
@@ -82,7 +83,7 @@ const envSchema = z.object({
     emptyStringToUndefined,
     z.string().trim().default('test-key'),
   ),
-  FREE_CHAT_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  FREE_CHAT_MODEL: z.string().default(DEFAULT_MODELS.gemini),
   FREE_CHAT_PROVIDER: z.enum(['gemini', 'openai', 'anthropic']).default('gemini'),
 
   // Token budget
@@ -101,7 +102,7 @@ const envSchema = z.object({
     emptyStringToUndefined,
     z.string().trim().optional(),
   ),
-  SERVER_GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  SERVER_GEMINI_MODEL: z.string().default(DEFAULT_MODELS.gemini),
   TAVILY_API_KEY: z.string().optional(),
   /** Set by the owner after checking AI Studio. Never guessed in code. */
   /** 1 = deterministic mock LLM; tests and CI never touch the network. */

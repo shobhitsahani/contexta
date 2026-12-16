@@ -1,7 +1,6 @@
-import { LIMITS } from "@contexta/shared";
+import { LIMITS, MAX_FILE_SIZE } from "@contexta/shared";
 
 export const ACCEPTED_EXTENSIONS = ["pdf", "docx", "txt"];
-export const MAX_FILE_SIZE_BYTES = LIMITS.MAX_FILE_SIZE_MB * 1024 * 1024;
 
 export function validateDocumentFile(file: { name: string; size: number }): string | null {
   const ext = file.name.split(".").pop()?.toLowerCase() || "";
@@ -11,7 +10,7 @@ export function validateDocumentFile(file: { name: string; size: number }): stri
   if (file.size === 0) {
     return `"${file.name}" is empty. Please choose a file with readable text.`;
   }
-  if (file.size > MAX_FILE_SIZE_BYTES) {
+  if (file.size > MAX_FILE_SIZE) {
     const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
     return `"${file.name}" is ${sizeMb} MB, which exceeds the ${LIMITS.MAX_FILE_SIZE_MB} MB limit. Compress or split the document and try again.`;
   }

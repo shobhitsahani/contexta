@@ -1,7 +1,5 @@
-import { ContextaError } from "@contexta/shared";
+import { ContextaError, MAX_FILE_SIZE } from "@contexta/shared";
 
-export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
-export const MAX_PAGE_COUNT = 100;
 export const MAX_DOCUMENTS_PER_USER = 5;
 
 export type SupportedMimeType =
@@ -172,7 +170,7 @@ export function validateUpload(file: {
   size: number;
   buffer: Buffer;
 }): { mime: SupportedMimeType } {
-  if (file.size > MAX_FILE_SIZE_BYTES) {
+  if (file.size > MAX_FILE_SIZE) {
     throw new ContextaError({
       code: "FILE_TOO_LARGE",
       message: `File size exceeds the 10 MB limit (got ${(file.size / (1024 * 1024)).toFixed(1)} MB)`,
