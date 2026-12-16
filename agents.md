@@ -3,7 +3,7 @@
 AI that understands your context. A web app where a user uploads documents (PDF, DOCX, TXT) and asks questions. The LLM reads the whole document set, answers from it, and says plainly when the answer is not there. Only if the user clicks, it searches the web and shows that answer in a separate, clearly marked card.
 
 ## Where the details are
-- docs/build-prompt.md: the full phase-by-phase build plan (Phases 0 to 14). Source of truth for backend and infrastructure.
+- plan.md: UI/UX revamp orchestration plan (copied from .opencode/orchestrations/plan.md; docs/build-prompt.md is not present in this repository).
 - docs/ui-spec.md: the UI/UX spec. Source of truth for everything visual. It replaces the old Phase 10 design rules.
 - docs/decisions.md: you append every assumption you make, under the phase heading.
 - If this file and a docs file disagree, the docs file wins. Tell me about the conflict.

@@ -146,6 +146,8 @@ Contexta/
 ├── eval/                           # Offline RAG eval harness (68 questions, 7 sample docs, results.md)
 ├── docker-compose.yml              # Local pgvector (Postgres 16) + Redis 7
 ├── .env.example                    # Documented environment template
+├── plan.md                         # UI/UX revamp orchestration plan
+├── LICENSE                         # MIT License
 └── package.json                    # pnpm workspace root scripts
 ```
 

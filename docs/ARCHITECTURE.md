@@ -439,7 +439,9 @@ Contexta/
 ├── packages/
 │   └── shared/              # @contexta/shared: LIMITS, ERROR_CODES, Zod schemas, API_ROUTES, StreamEventSchema
 ├── eval/                    # Offline RAG eval harness (run-eval.ts, 68 questions, summary-checks, 7 docs)
-└── docs/                    # ARCHITECTURE.md, api.md, decisions.md, ui-spec.md, ui-analysis.md
+├── docs/                    # ARCHITECTURE.md, api.md, decisions.md, ui-spec.md, ui-analysis.md
+├── plan.md                  # UI/UX revamp orchestration plan
+└── LICENSE                  # MIT License
 ```
 
 **Layering rule**: `routes/*` handle HTTP/SSE parsing, auth context extraction, and calling `services/*`; `services/*` hold domain logic and external adapters; `db/` (`schema.ts`, `repositories/`) owns Drizzle queries (older routes still execute typed Drizzle queries directly via injected DB wrappers such as `createDrizzleMessagesDB`, `createDrizzleWebSearchDB`, `createDrizzleRetrievalDB`).
