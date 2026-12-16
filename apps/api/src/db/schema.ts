@@ -121,6 +121,10 @@ export const chunks = pgTable(
   (table) => [
     index("chunks_doc_idx").on(table.documentId),
     index("chunks_user_id_idx").on(table.userId),
+    index("chunks_embedding_hnsw_idx").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops"),
+    ),
   ],
 );
 
