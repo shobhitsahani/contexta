@@ -129,7 +129,7 @@ function collectErrorText(err: unknown): string {
 
 function hasStatus429(err: unknown, text: string): boolean {
   const status = getErrorStatus(err);
-  if (status === 429) return true;
+  if (status !== undefined) return status === 429;
   return (
     /\b429\b/.test(text) || /RESOURCE_EXHAUSTED/i.test(text)
   );
@@ -137,7 +137,7 @@ function hasStatus429(err: unknown, text: string): boolean {
 
 function hasStatus503(err: unknown, text: string): boolean {
   const status = getErrorStatus(err);
-  if (status === 503) return true;
+  if (status !== undefined) return status === 503;
   return (
     /\b503\b/.test(text) || /UNAVAILABLE/i.test(text)
   );
@@ -149,7 +149,6 @@ const DAILY_QUOTA_PATTERNS: RegExp[] = [
   /\bRPD\b/,
   /requests\s*per\s*day/i,
   /daily\s*(?:limit|quota)/i,
-  /quota.*day/i,
   /GenerateRequestsPerDay/i,
 ];
 
