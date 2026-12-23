@@ -12,7 +12,9 @@
   "include": [
     "src/**/*.ts",
     "tests/**/*.ts",
+    "evals/**/*.ts",
     "drizzle.config.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "vitest.eval.config.ts"
   ]
 }
