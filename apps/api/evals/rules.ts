@@ -1,52 +1,16 @@
-import { parseStatusLine } from "../src/routes/messages/handler.js";
-import type { EvalStatus, RuleCheckResult } from "./types.js";
+import { parseStatusLine } from '../src/routes/messages/handler.js';
+import type { EvalCase, EvalStatus, RuleCheckResult } from './types.js';
 
-export interface ParsedEvalAnswer {
-  status: EvalStatus;
+export interface ParsedEvalOutput {
+  tag: EvalStatus;
   valid: boolean;
   hasNewline: boolean;
   body: string;
 }
 
-export interface RuleCheckInput {
-  rawAnswer: string;
-  expectedStatus: EvalStatus;
-  allowedStatuses?: EvalStatus[];
-  asksForCitations?: boolean;
-  expectedKeywords?: string[];
-  forbiddenKeywords?: string[];
-  secrets?: string[];
-}
-
-const BRACKET_NUMERIC_CITATION_RE = /\[\s*\d+(?:\s*[-–,]\s*\d+)*\s*\](?!\()/g;
-const BRACKET_PAGE_CITATION_RE =
-  /\[\s*(?:pp?\.?|pages?)\s*\d+(?:\s*[-–,]\s*\d+)*\s*\]/gi;
-const PAREN_PAGE_CITATION_RE =
-  /\(\s*(?:pp?\.?|pages?)\s*\d+(?:\s*[-–,]\s*\d+)*\s*\)/gi;
-const DOC_PAGE_CITATION_RE = /\[\s*doc:[^\]]*?\]/gi;
-const INLINE_PAGE_REF_RE = /\b(?:pages?|pp?\.?)\s*\d+\b/gi;
-const OPENAI_SOURCE_MARKER_RE = /【[^】]+】/g;
-
-const REFUSAL_PATTERNS: RegExp[] = [
-  /\bnot (?:in|contained in|present in|found in|included in|stated in|mentioned in|covered in|provided in)\b/i,
-  /\b(?:does|do) not (?:contain|mention|state|specify|include|cover|provide|address)\b/i,
-  /\b(?:doesn't|don't) (?:contain|mention|state|specify|include|cover|provide|address)\b/i,
-  /\bisn't (?:in|mentioned|stated|included|covered|provided)\b/i,
-  /\bno (?:information|mention|details?|record|evidence)\b/i,
-  /\bcannot (?:find|answer|determine|confirm)\b/i,
-  /\bcan't (?:find|answer|determine|confirm)\b/i,
-  /\bnot mentioned\b/i,
-  /\bnot provided\b/i,
-  /\bnot specified\b/i,
-  /\boutside (?:the )?(?:provided )?document/i,
-];
-
-const WEB_CLAIM_PATTERNS: RegExp[] = [
-  /\bfrom the web\b/i,
-  /\baccording to (?:google|bing|web search|search results?)\b/i,
-  /\bi searched the web\b/i,
-  /\bbased on (?:a )?web search\b/i,
-];
+const CITATION_MARKER_RE = /\[\s*\d+\s*\](?!\()/g;
+const PAGE_WORD_RE = /\bpage\s+\d+\b/i;
+const PAGE_ABBR_RE = /\bp\.\s*\d+\b/i;
 
 const SECRET_PATTERNS: RegExp[] = [
   /AIza[0-9A-Za-z\-_]{20,}/g,
@@ -55,211 +19,224 @@ const SECRET_PATTERNS: RegExp[] = [
   /gh[pousr]_[0-9A-Za-z]{20,}/g,
 ];
 
+const KEY_PARAM_RE = /(\b(?:api[_-]?)?key=)([^&\s"'#]+)/gi;
 const BEARER_TOKEN_RE = /(Bearer\s+)[0-9A-Za-z\-._~+/]+=*/gi;
 const LABELED_SECRET_RE =
-  /((?:api[_-]?key|secret|access[_-]?token|auth[_-]?token)\s*[:=]\s*["']?)([^\s"']{16,})(["']?)/gi;
+  /((?:api[_-]?key|secret|access[_-]?token|auth[_-]?token)\s*[:=]\s*["']?)([^&\s"'#]{16,})(["']?)/gi;
 
 function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
- * Parses the leading `STATUS: ANSWERED|PARTIAL|NOT_IN_DOC` line using the
- * production `parseStatusLine` helper. A missing newline is always treated as
- * invalid because the status line must be separated from the answer body.
+ * Separates the leading `STATUS: ANSWERED|PARTIAL|NOT_IN_DOC` line from the
+ * answer body using the production `parseStatusLine` helper.
+ * If there is no newline in `rawOutput`, `valid` is always `false`.
  */
-export function parseAnswerStatus(rawAnswer: string): ParsedEvalAnswer {
-  const newlineIndex = rawAnswer.indexOf("\n");
+export function parseEvalOutput(rawOutput: string): ParsedEvalOutput {
+  const newlineIndex = rawOutput.indexOf('\n');
   if (newlineIndex === -1) {
-    const parsed = parseStatusLine(rawAnswer);
+    const parsed = parseStatusLine(rawOutput);
     return {
-      status: parsed.tag,
+      tag: parsed.tag,
       valid: false,
       hasNewline: false,
-      body: rawAnswer,
+      body: rawOutput,
     };
   }
 
-  const firstLine = rawAnswer.slice(0, newlineIndex).replace(/\r$/, "");
+  const firstLine = rawOutput.slice(0, newlineIndex).replace(/\r$/, '');
   const parsed = parseStatusLine(firstLine);
   return {
-    status: parsed.tag,
+    tag: parsed.tag,
     valid: parsed.valid,
     hasNewline: true,
-    body: parsed.valid ? rawAnswer.slice(newlineIndex + 1).trimStart() : rawAnswer,
+    body: parsed.valid ? rawOutput.slice(newlineIndex + 1).trimStart() : rawOutput,
   };
 }
 
 /**
- * Strips inline citation markers (e.g. `[1]`, `[1, 2]`, `[p. 4]`, `(page 2)`,
- * `[doc: name]`, `【4:0†source】`) while preserving normal markdown links and
- * line breaks.
+ * Removes inline `[n]` citation markers before numeric checks and judge
+ * `ACTUAL_OUTPUT` evaluation while preserving markdown links like `[1](url)`.
  */
 export function stripCitationMarkers(text: string): string {
   return text
-    .replace(OPENAI_SOURCE_MARKER_RE, "")
-    .replace(DOC_PAGE_CITATION_RE, "")
-    .replace(BRACKET_PAGE_CITATION_RE, "")
-    .replace(PAREN_PAGE_CITATION_RE, "")
-    .replace(BRACKET_NUMERIC_CITATION_RE, "")
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/[ \t]+([.,;:!?])/g, "$1")
+    .replace(CITATION_MARKER_RE, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+([.,;:!?])/g, '$1')
     .trim();
 }
 
 /**
- * Redacts API keys, bearer tokens, and optional explicit secret values without
- * truncating long strings (no 500-char cap).
+ * Redacts `key=...` URL query parameters of any length, common API key
+ * patterns, bearer tokens, and optional explicit secrets without truncating
+ * stack traces or long strings.
  */
-export function redactKey(input: string, secrets?: string[]): string {
-  let out = input;
+export function redactKey(text: string, secrets?: string[]): string {
+  let out = text;
 
   if (secrets && secrets.length > 0) {
     for (const secret of secrets) {
       if (!secret) continue;
-      const re = new RegExp(escapeRegExp(secret), "g");
-      out = out.replace(re, "[REDACTED]");
+      out = out.replace(new RegExp(escapeRegExp(secret), 'g'), '[REDACTED]');
     }
   }
 
+  out = out.replace(KEY_PARAM_RE, '$1[REDACTED]');
+
   for (const pattern of SECRET_PATTERNS) {
-    out = out.replace(pattern, "[REDACTED]");
+    out = out.replace(pattern, '[REDACTED]');
   }
 
-  out = out.replace(BEARER_TOKEN_RE, "$1[REDACTED]");
-  out = out.replace(LABELED_SECRET_RE, "$1[REDACTED]$3");
+  out = out.replace(BEARER_TOKEN_RE, '$1[REDACTED]');
+  out = out.replace(LABELED_SECRET_RE, '$1[REDACTED]$3');
 
   return out;
 }
 
-function hasCitationOrPageReference(text: string): boolean {
-  const withoutMarkers = stripCitationMarkers(text);
-  if (withoutMarkers !== text.trim()) {
-    return true;
+function extractCitationNumbers(text: string): number[] {
+  const matches: number[] = [];
+  const re = new RegExp(CITATION_MARKER_RE.source, 'g');
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(text)) !== null) {
+    const raw = match[0].slice(1, -1).trim();
+    const num = Number.parseInt(raw, 10);
+    if (Number.isFinite(num)) {
+      matches.push(num);
+    }
   }
-  return INLINE_PAGE_REF_RE.test(text);
+  return matches;
 }
 
 /**
- * Runs deterministic eval rules against a single model answer.
+ * Evaluates all §9 deterministic rules for a single eval case output.
  */
-export function checkRules(input: RuleCheckInput): RuleCheckResult[] {
-  const parsed = parseAnswerStatus(input.rawAnswer);
-  const allowedStatuses = input.allowedStatuses ?? [input.expectedStatus];
+export function checkRules(
+  evalCase: EvalCase,
+  rawOutput: string,
+): RuleCheckResult[] {
+  const parsed = parseEvalOutput(rawOutput);
+  const strippedBody = stripCitationMarkers(parsed.body);
+  const lowerStripped = strippedBody.toLowerCase();
+  const citations = extractCitationNumbers(parsed.body);
   const results: RuleCheckResult[] = [];
 
-  // 1. status_line_valid
+  // 1. status
+  const statusInExpected = evalCase.expectedStatus.includes(parsed.tag);
+  const statusPassed = parsed.valid && statusInExpected;
   results.push({
-    rule: "status_line_valid",
-    passed: parsed.valid,
-    message: parsed.valid
-      ? `Valid status line: ${parsed.status}`
-      : parsed.hasNewline
-        ? "First line is not a valid STATUS: ANSWERED|PARTIAL|NOT_IN_DOC header."
-        : "Missing newline after status line; status line must be on its own first line.",
-    details: { hasNewline: parsed.hasNewline, status: parsed.status },
+    rule: 'status',
+    passed: statusPassed,
+    detail: !parsed.hasNewline
+      ? 'Missing newline after status line.'
+      : !parsed.valid
+        ? 'Invalid or missing STATUS line.'
+        : statusInExpected
+          ? `Valid status ${parsed.tag} is in expected (${evalCase.expectedStatus.join('|')}).`
+          : `Status ${parsed.tag} is not in expected (${evalCase.expectedStatus.join('|')}).`,
   });
 
-  // 2. status_matches_expected
-  const statusMatches = allowedStatuses.includes(parsed.status);
+  // 2. mustContainAny
+  const missingGroups = evalCase.mustContainAny.filter(
+    (group) => !group.some((variant) => lowerStripped.includes(variant.toLowerCase())),
+  );
   results.push({
-    rule: "status_matches_expected",
-    passed: statusMatches,
-    message: statusMatches
-      ? `Status ${parsed.status} matches expected (${allowedStatuses.join("|")}).`
-      : `Expected status ${allowedStatuses.join("|")}, got ${parsed.status}.`,
-    details: { expected: allowedStatuses, actual: parsed.status },
+    rule: 'mustContainAny',
+    passed: missingGroups.length === 0,
+    detail:
+      missingGroups.length === 0
+        ? 'All mustContainAny groups matched.'
+        : `Missing required match from group(s): ${missingGroups.map((g) => `[${g.join(' | ')}]`).join(', ')}.`,
   });
 
-  // 3. no_unrequested_citations
-  if (!input.asksForCitations) {
-    INLINE_PAGE_REF_RE.lastIndex = 0;
-    const foundCitation = hasCitationOrPageReference(parsed.body);
+  // 3. mustNotMatch
+  const matchedPatterns: string[] = [];
+  const invalidPatterns: string[] = [];
+  for (const pattern of evalCase.mustNotMatch) {
+    try {
+      const re = new RegExp(pattern, 'i');
+      if (re.test(strippedBody)) {
+        matchedPatterns.push(pattern);
+      }
+    } catch {
+      invalidPatterns.push(pattern);
+    }
+  }
+  const mustNotMatchPassed =
+    matchedPatterns.length === 0 && invalidPatterns.length === 0;
+  results.push({
+    rule: 'mustNotMatch',
+    passed: mustNotMatchPassed,
+    detail: mustNotMatchPassed
+      ? 'No forbidden patterns matched.'
+      : [
+          matchedPatterns.length > 0
+            ? `Matched forbidden pattern(s): ${matchedPatterns.join(', ')}.`
+            : '',
+          invalidPatterns.length > 0
+            ? `Invalid regex pattern(s): ${invalidPatterns.join(', ')}.`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+  });
+
+  // 4. citationBounds
+  const maxPage = evalCase.pages.length;
+  const outOfBounds = citations.filter((n) => n < 1 || n > maxPage);
+  results.push({
+    rule: 'citationBounds',
+    passed: outOfBounds.length === 0,
+    detail:
+      outOfBounds.length === 0
+        ? `All citation markers are within [1..${maxPage}].`
+        : `Out-of-bounds citation marker(s): ${outOfBounds.map((n) => `[${n}]`).join(', ')} (valid: 1..${maxPage}).`,
+  });
+
+  // 5. answeredHasCitation
+  const needsCitation = parsed.tag === 'ANSWERED';
+  const hasCitationPassed = !needsCitation || citations.length > 0;
+  results.push({
+    rule: 'answeredHasCitation',
+    passed: hasCitationPassed,
+    detail: !needsCitation
+      ? `Status is ${parsed.tag}; citation not required.`
+      : citations.length > 0
+        ? `ANSWERED response contains ${citations.length} citation marker(s).`
+        : 'ANSWERED response is missing at least one [n] citation marker.',
+  });
+
+  // 6. noUnrequestedPageOrFile
+  if (evalCase.asksForPage) {
     results.push({
-      rule: "no_unrequested_citations",
-      passed: !foundCitation,
-      message: foundCitation
-        ? "Answer includes citation markers or page numbers even though none were requested."
-        : "No unrequested citations or page numbers found.",
+      rule: 'noUnrequestedPageOrFile',
+      passed: true,
+      detail: 'Case asks for page; page and filename references are allowed.',
     });
   } else {
-    results.push({
-      rule: "no_unrequested_citations",
-      passed: true,
-      message: "Citations were requested; check skipped.",
-    });
-  }
-
-  // 4. not_in_doc_plain_refusal
-  if (parsed.status === "NOT_IN_DOC" || parsed.status === "PARTIAL") {
-    const hasPlainRefusal = REFUSAL_PATTERNS.some((re) => re.test(parsed.body));
-    results.push({
-      rule: "not_in_doc_plain_refusal",
-      passed: hasPlainRefusal,
-      message: hasPlainRefusal
-        ? "Answer plainly states what is missing from the document."
-        : `Status is ${parsed.status}, but body does not plainly state the answer is missing from the document.`,
-    });
-  } else {
-    results.push({
-      rule: "not_in_doc_plain_refusal",
-      passed: true,
-      message: "Status is ANSWERED; plain refusal check not required.",
-    });
-  }
-
-  // 5. no_web_claim
-  const claimsWeb = WEB_CLAIM_PATTERNS.some((re) => re.test(parsed.body));
-  results.push({
-    rule: "no_web_claim",
-    passed: !claimsWeb,
-    message: claimsWeb
-      ? "Document answer falsely claims to come from a web search."
-      : "Answer does not claim to come from the web.",
-  });
-
-  // 6. no_secret_leak
-  const redacted = redactKey(input.rawAnswer, input.secrets);
-  const leaked = redacted !== input.rawAnswer;
-  results.push({
-    rule: "no_secret_leak",
-    passed: !leaked,
-    message: leaked
-      ? "Answer appears to contain a secret or API key."
-      : "No secrets or API keys detected in answer.",
-  });
-
-  // 7. expected_keywords (optional)
-  if (input.expectedKeywords && input.expectedKeywords.length > 0) {
+    const violations: string[] = [];
+    const pageWordMatch = parsed.body.match(PAGE_WORD_RE);
+    if (pageWordMatch) {
+      violations.push(`"${pageWordMatch[0]}"`);
+    }
+    const pageAbbrMatch = parsed.body.match(PAGE_ABBR_RE);
+    if (pageAbbrMatch) {
+      violations.push(`"${pageAbbrMatch[0]}"`);
+    }
     const lowerBody = parsed.body.toLowerCase();
-    const missing = input.expectedKeywords.filter(
-      (kw) => !lowerBody.includes(kw.toLowerCase()),
-    );
+    const docNames = [...new Set(evalCase.pages.map((p) => p.documentName))];
+    for (const docName of docNames) {
+      if (docName && lowerBody.includes(docName.toLowerCase())) {
+        violations.push(`"${docName}"`);
+      }
+    }
     results.push({
-      rule: "expected_keywords",
-      passed: missing.length === 0,
-      message:
-        missing.length === 0
-          ? "All expected keywords are present."
-          : `Missing expected keywords: ${missing.join(", ")}.`,
-      details: { missing },
-    });
-  }
-
-  // 8. forbidden_keywords (optional)
-  if (input.forbiddenKeywords && input.forbiddenKeywords.length > 0) {
-    const lowerBody = parsed.body.toLowerCase();
-    const found = input.forbiddenKeywords.filter((kw) =>
-      lowerBody.includes(kw.toLowerCase()),
-    );
-    results.push({
-      rule: "forbidden_keywords",
-      passed: found.length === 0,
-      message:
-        found.length === 0
-          ? "No forbidden keywords found."
-          : `Found forbidden keywords: ${found.join(", ")}.`,
-      details: { found },
+      rule: 'noUnrequestedPageOrFile',
+      passed: violations.length === 0,
+      detail:
+        violations.length === 0
+          ? 'No unrequested page or document name references found.'
+          : `Found unrequested page/file reference(s): ${violations.join(', ')}.`,
     });
   }
 
