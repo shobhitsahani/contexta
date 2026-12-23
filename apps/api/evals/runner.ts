@@ -220,11 +220,11 @@ export async function runEvalCase(
   // All deterministic rules passed — call the judge after EVAL_DELAY_MS.
   await sleep(config.delayMs);
 
-  const metric =
-    opts.metric ?? createUnsupportedClaimsMetric(createJudgeModel());
   const retrievalContext = buildRetrievalContext(evalCase);
 
   try {
+    const metric =
+      opts.metric ?? createUnsupportedClaimsMetric(createJudgeModel());
     const judgeMeasurement = await withRetry(
       async () => {
         apiCalls += 1;
