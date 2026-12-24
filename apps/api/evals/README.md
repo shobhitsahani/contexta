@@ -61,3 +61,14 @@ Known failures at `b8d50a2`:
 1. `common-knowledge-delete-status`: `gemini-3.5-flash-lite` echoed rubric text onto the status line (`"STATUS: ANSWERED     the documents fully answer the question"`), failing `parseStatusLine`.
 2. `false-premise-warranty-36-months`: returned `NOT_IN_DOC` instead of `ANSWERED`/`PARTIAL` correcting `36` -> `24`.
 3. `false-premise-daily-backups`: returned `NOT_IN_DOC` instead of `ANSWERED`/`PARTIAL` stating `weekly`/`once a week`.
+
+## Post-`01e317c` Results (`gemini-3.5-flash-lite` answer + judge)
+
+### Single run (`EVAL_REPEATS=1`)
+- **Overall:** 13/13 passed, 0 failed, 0 error, 0 not run (`26` API calls, `248.22s`)
+- **By type:** `near-miss` 4/4, `common-knowledge` 3/3, `false-premise` 2/2, `partial` 3/3, `page-request` 1/1
+
+### Stability check (`EVAL_REPEATS=3`, `2026-12-24`)
+- **Overall:** 13/13 cases passed (39/39 repeats), 0 failed, 0 error, 0 not run (`83` API calls, `838.30s`; includes 5 transient `503 UNAVAILABLE` judge retries)
+- **By type:** `near-miss` 4/4, `common-knowledge` 3/3, `false-premise` 2/2, `partial` 3/3, `page-request` 1/1
+- **Consistency:** All 39 repeats passed `statusLineValid=true`, `6/6` deterministic rules, and judge score `1`, with identical status lines across all 3 repeats per case.
