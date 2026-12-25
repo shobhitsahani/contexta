@@ -19,8 +19,8 @@ export interface MeResponse {
 }
 
 export const accountApi = {
-  me: (): Promise<MeResponse> =>
-    apiRequest(API_ROUTES.account.me, { method: "GET" }),
+  me: (init?: { signal?: AbortSignal }): Promise<MeResponse> =>
+    apiRequest(API_ROUTES.account.me, { method: "GET", signal: init?.signal }),
 
   privacyAck: (version?: string): Promise<{
     privacyConsentAt: string | null;
