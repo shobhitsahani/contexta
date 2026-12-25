@@ -176,20 +176,21 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
     }
     const { content } = parsed.data;
 
-    // 2. Load chat and check ownership
-    const chat = await deps.messagesDB.getChat(chatId);
-    if (!chat) {
-      res.status(404).json({
-        error: { code: ErrorCode.NOT_FOUND, message: 'Chat not found' },
+    // 2. Require authenticated user before loading chat to avoid leaking existence
+    // Auth: userId comes from middleware. Support req.userId or req.user.id.
+    const userId = ((req as any).userId ?? (req as any).user?.id) as string | undefined;
+    if (!userId) {
+      res.status(401).json({
+        error: { code: ErrorCode.UNAUTHORIZED, message: 'Authentication required' },
       });
       return;
     }
 
-    // Auth: userId comes from middleware. Support req.userId or req.user.id.
-    const userId = ((req as any).userId ?? (req as any).user?.id) as string | undefined;
-    if (!userId || chat.userId !== userId) {
-      res.status(403).json({
-        error: { code: ErrorCode.UNAUTHORIZED, message: 'Not your chat' },
+    // Load chat and check ownership (indistinguishable from missing chat)
+    const chat = await deps.messagesDB.getChat(chatId);
+    if (!chat || chat.userId !== userId) {
+      res.status(404).json({
+        error: { code: ErrorCode.NOT_FOUND, message: 'Chat not found' },
       });
       return;
     }
@@ -741,18 +742,18 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
   router.get('/', async (req, res) => {
     const chatId = (req.params as { id: string }).id;
 
-    const chat = await deps.messagesDB.getChat(chatId);
-    if (!chat) {
-      res.status(404).json({
-        error: { code: ErrorCode.NOT_FOUND, message: 'Chat not found' },
+    const userId = ((req as any).userId ?? (req as any).user?.id) as string | undefined;
+    if (!userId) {
+      res.status(401).json({
+        error: { code: ErrorCode.UNAUTHORIZED, message: 'Authentication required' },
       });
       return;
     }
 
-    const userId = ((req as any).userId ?? (req as any).user?.id) as string | undefined;
-    if (!userId || chat.userId !== userId) {
-      res.status(403).json({
-        error: { code: ErrorCode.UNAUTHORIZED, message: 'Not your chat' },
+    const chat = await deps.messagesDB.getChat(chatId);
+    if (!chat || chat.userId !== userId) {
+      res.status(404).json({
+        error: { code: ErrorCode.NOT_FOUND, message: 'Chat not found' },
       });
       return;
     }

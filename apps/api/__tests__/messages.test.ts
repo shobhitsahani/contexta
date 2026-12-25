@@ -356,7 +356,7 @@ describe('Messages Handler', () => {
     server.close();
   });
 
-  it('returns 403 for wrong user', async () => {
+  it('returns 404 NOT_FOUND for wrong user on POST and GET', async () => {
     // Override userId to a different user
     const wrongUserApp = express();
     wrongUserApp.use(express.json());
@@ -378,15 +378,69 @@ describe('Messages Handler', () => {
     wrongUserApp.use('/chats/:id/messages', router);
 
     const server = wrongUserApp.listen(0);
-    const addr = server.address();
-    if (!addr || typeof addr === 'string') throw new Error('bad');
-    const res = await fetch(`http://127.0.0.1:${(addr as any).port}/chats/chat-1/messages`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content: 'test' }),
+    try {
+      const addr = server.address();
+      if (!addr || typeof addr === 'string') throw new Error('bad');
+      const port = addr.port;
+
+      const postRes = await fetch(`http://127.0.0.1:${port}/chats/chat-1/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: 'test' }),
+      });
+      expect(postRes.status).toBe(404);
+      const postBody = await postRes.json();
+      expect(postBody.error).toEqual({ code: 'NOT_FOUND', message: 'Chat not found' });
+
+      const getRes = await fetch(`http://127.0.0.1:${port}/chats/chat-1/messages`);
+      expect(getRes.status).toBe(404);
+      const getBody = await getRes.json();
+      expect(getBody.error).toEqual({ code: 'NOT_FOUND', message: 'Chat not found' });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('returns 401 UNAUTHORIZED when userId is missing on POST and GET', async () => {
+    const unauthApp = express();
+    unauthApp.use(express.json());
+
+    const router = createMessagesRouter({
+      embedder: new FakeEmbedder(768),
+      retrievalDB: createFakeRetrievalDB(),
+      summaryDB: createFakeSummaryDB(),
+      messagesDB: fakeMessagesDB,
+      usageDB: fakeUsageDB,
+      keysDB: createFakeKeysDB(),
+      documentsDB: createFakeDocumentsDB(),
+      getProviderFn: () => fakeLLM,
     });
-    expect(res.status).toBe(403);
-    server.close();
+    unauthApp.use('/chats/:id/messages', router);
+
+    const server = unauthApp.listen(0);
+    try {
+      const addr = server.address();
+      if (!addr || typeof addr === 'string') throw new Error('bad');
+      const port = addr.port;
+
+      for (const chatId of ['chat-1', 'nonexistent']) {
+        const postRes = await fetch(`http://127.0.0.1:${port}/chats/${chatId}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: 'test' }),
+        });
+        expect(postRes.status).toBe(401);
+        const postBody = await postRes.json();
+        expect(postBody.error).toEqual({ code: 'UNAUTHORIZED', message: 'Authentication required' });
+
+        const getRes = await fetch(`http://127.0.0.1:${port}/chats/${chatId}/messages`);
+        expect(getRes.status).toBe(401);
+        const getBody = await getRes.json();
+        expect(getBody.error).toEqual({ code: 'UNAUTHORIZED', message: 'Authentication required' });
+      }
+    } finally {
+      server.close();
+    }
   });
 
   it('handles summary queries using stored summaries and emits citations', async () => {
