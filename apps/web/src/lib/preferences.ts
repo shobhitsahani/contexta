@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { onContextaStorageCleared } from "@/lib/storage";
 
 export type MessageFontSize = "small" | "medium" | "large";
 export type ChatDirection = "auto" | "ltr" | "rtl";
@@ -174,6 +175,13 @@ const FONT_SIZE_MAP: Record<MessageFontSize, string> = {
 const listeners = new Set<() => void>();
 let cachedRaw: string | null = null;
 let cachedPrefs: UserPreferences = DEFAULT_PREFERENCES;
+
+onContextaStorageCleared(() => {
+  cachedRaw = null;
+  cachedPrefs = DEFAULT_PREFERENCES;
+  applyPreferencesToDom(DEFAULT_PREFERENCES);
+  listeners.forEach((listener) => listener());
+});
 
 function readPreferences(): UserPreferences {
   if (typeof window === "undefined") return DEFAULT_PREFERENCES;

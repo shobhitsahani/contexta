@@ -11,16 +11,28 @@ export function onContextaStorageCleared(listener: () => void): () => void {
   };
 }
 
+function getDefaultStorage(): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Removes every `contexta_*` key and user preference data (`contexta-preferences`)
  * from localStorage on sign-out, account deletion, or 401 redirect while leaving
  * UI-only preferences such as theme intact.
  */
 export function clearContextaStorage(storage?: Storage | null): void {
-  const defaultStorage =
-    typeof window !== "undefined" ? window.localStorage : null;
+  const defaultStorage = getDefaultStorage();
   const target = storage ?? defaultStorage;
-  if (storage === undefined || storage === null || storage === defaultStorage) {
+  if (
+    storage === undefined ||
+    storage === null ||
+    (defaultStorage !== null && storage === defaultStorage)
+  ) {
     for (const listener of clearListeners) {
       try {
         listener();
@@ -61,9 +73,7 @@ export function syncActiveUserStorage(
   userId: string,
   storage?: Storage | null,
 ): boolean {
-  const defaultStorage =
-    typeof window !== "undefined" ? window.localStorage : null;
-  const target = storage ?? defaultStorage;
+  const target = storage ?? getDefaultStorage();
   if (!target || !userId.trim()) return false;
 
   let storedUserId: string | null;

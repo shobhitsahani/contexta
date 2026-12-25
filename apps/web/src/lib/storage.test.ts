@@ -149,4 +149,32 @@ describe("syncActiveUserStorage", () => {
     expect(syncActiveUserStorage("user-b", throwingSet)).toBe(true);
     expect(throwingSet.getItem("contexta_chats")).toBeNull();
   });
+
+  it("handles a throwing window.localStorage getter without crashing", () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "localStorage",
+    );
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() {
+        throw new Error("SecurityError");
+      },
+    });
+    try {
+      const custom = createMemoryStorage({
+        [ACTIVE_USER_STORAGE_KEY]: "user-a",
+        contexta_chats: "[]",
+      });
+      expect(() => clearContextaStorage()).not.toThrow();
+      expect(syncActiveUserStorage("user-b")).toBe(false);
+      expect(syncActiveUserStorage("user-b", custom)).toBe(true);
+      expect(custom.getItem("contexta_chats")).toBeNull();
+      expect(custom.getItem(ACTIVE_USER_STORAGE_KEY)).toBe("user-b");
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(window, "localStorage", originalDescriptor);
+      }
+    }
+  });
 });
