@@ -1,5 +1,6 @@
 const CONTEXTA_STORAGE_PREFIX = "contexta_";
 const EXTRA_USER_STORAGE_KEYS = new Set(["contexta-preferences"]);
+export const ACTIVE_USER_STORAGE_KEY = "contexta_active_user_id";
 const clearListeners = new Set<() => void>();
 
 /** Subscribes to full user-storage clears (sign-out, account deletion, 401 redirect). */
@@ -48,4 +49,39 @@ export function clearContextaStorage(storage?: Storage | null): void {
   } catch {
     // Ignore storage errors (e.g. restricted browsing modes).
   }
+}
+
+/**
+ * Ensures cached user-scoped localStorage belongs to `userId`.
+ * When `contexta_active_user_id` differs (including when unset on legacy caches),
+ * clears user storage while keeping UI-only keys (e.g. theme), then stores `userId`.
+ * Returns true if storage was cleared.
+ */
+export function syncActiveUserStorage(
+  userId: string,
+  storage?: Storage | null,
+): boolean {
+  const defaultStorage =
+    typeof window !== "undefined" ? window.localStorage : null;
+  const target = storage ?? defaultStorage;
+  if (!target || !userId.trim()) return false;
+
+  let storedUserId: string | null;
+  try {
+    storedUserId = target.getItem(ACTIVE_USER_STORAGE_KEY);
+  } catch {
+    return false;
+  }
+
+  if (storedUserId !== userId) {
+    clearContextaStorage(target);
+    try {
+      target.setItem(ACTIVE_USER_STORAGE_KEY, userId);
+    } catch {
+      // Ignore storage errors (e.g. restricted browsing modes or quota).
+    }
+    return true;
+  }
+
+  return false;
 }
