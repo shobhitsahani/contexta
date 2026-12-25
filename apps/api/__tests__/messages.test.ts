@@ -2,7 +2,7 @@
  * Tests for the messages route handler.
  * Uses in-memory fakes for all dependencies.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import express from 'express';
 import { v4 as uuid } from 'uuid';
 import { createMessagesRouter } from '../../apps/api/src/routes/messages/handler.js';
@@ -401,9 +401,17 @@ describe('Messages Handler', () => {
     }
   });
 
-  it('returns 401 UNAUTHORIZED when userId is missing on POST and GET', async () => {
+  it('returns 401 UNAUTHORIZED when userId is missing or blank without looking up chat', async () => {
+    const getChatSpy = vi.spyOn(fakeMessagesDB, 'getChat');
     const unauthApp = express();
     unauthApp.use(express.json());
+    unauthApp.use((req, _res, next) => {
+      const headerUserId = req.headers['x-test-user-id'];
+      if (typeof headerUserId === 'string') {
+        (req as any).userId = headerUserId;
+      }
+      next();
+    });
 
     const router = createMessagesRouter({
       embedder: new FakeEmbedder(768),
@@ -423,22 +431,45 @@ describe('Messages Handler', () => {
       if (!addr || typeof addr === 'string') throw new Error('bad');
       const port = addr.port;
 
-      for (const chatId of ['chat-1', 'nonexistent']) {
-        const postRes = await fetch(`http://127.0.0.1:${port}/chats/${chatId}/messages`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: 'test' }),
-        });
-        expect(postRes.status).toBe(401);
-        const postBody = await postRes.json();
-        expect(postBody.error).toEqual({ code: 'UNAUTHORIZED', message: 'Authentication required' });
+      const userHeaders: Array<Record<string, string>> = [
+        {},
+        { 'x-test-user-id': '' },
+        { 'x-test-user-id': '   ' },
+      ];
 
-        const getRes = await fetch(`http://127.0.0.1:${port}/chats/${chatId}/messages`);
-        expect(getRes.status).toBe(401);
-        const getBody = await getRes.json();
-        expect(getBody.error).toEqual({ code: 'UNAUTHORIZED', message: 'Authentication required' });
+      for (const extraHeaders of userHeaders) {
+        for (const chatId of ['chat-1', 'nonexistent']) {
+          const postRes = await fetch(`http://127.0.0.1:${port}/chats/${chatId}/messages`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...extraHeaders },
+            body: JSON.stringify({ content: 'test' }),
+          });
+          expect(postRes.status).toBe(401);
+          const postBody = await postRes.json();
+          expect(postBody.error).toEqual({ code: 'UNAUTHORIZED', message: 'Authentication required' });
+
+          const getRes = await fetch(`http://127.0.0.1:${port}/chats/${chatId}/messages`, {
+            headers: extraHeaders,
+          });
+          expect(getRes.status).toBe(401);
+          const getBody = await getRes.json();
+          expect(getBody.error).toEqual({ code: 'UNAUTHORIZED', message: 'Authentication required' });
+        }
       }
+
+      // Invalid body without auth must still return 401 rather than 400
+      const invalidBodyRes = await fetch(`http://127.0.0.1:${port}/chats/chat-1/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      expect(invalidBodyRes.status).toBe(401);
+      const invalidBody = await invalidBodyRes.json();
+      expect(invalidBody.error).toEqual({ code: 'UNAUTHORIZED', message: 'Authentication required' });
+
+      expect(getChatSpy).not.toHaveBeenCalled();
     } finally {
+      getChatSpy.mockRestore();
       server.close();
     }
   });

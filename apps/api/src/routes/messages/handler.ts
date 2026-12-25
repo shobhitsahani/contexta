@@ -156,6 +156,13 @@ export function parseStatusLine(firstLine: string):
   return { tag: 'ANSWERED', valid: true };
 }
 
+function getAuthenticatedUserId(req: unknown): string | undefined {
+  const raw =
+    (req as { userId?: unknown }).userId ??
+    (req as { user?: { id?: unknown } }).user?.id;
+  return typeof raw === 'string' && raw.trim().length > 0 ? raw : undefined;
+}
+
 /**
  * Create the messages router. Dependencies are injected for testability.
  */
@@ -166,7 +173,17 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
   router.post('/', async (req, res) => {
     const chatId = (req.params as { id: string }).id;
 
-    // 1. Validate body
+    // 1. Require authenticated user before validation or chat lookup
+    // Auth: userId comes from middleware. Support req.userId or req.user.id.
+    const userId = getAuthenticatedUserId(req);
+    if (!userId) {
+      res.status(401).json({
+        error: { code: ErrorCode.UNAUTHORIZED, message: 'Authentication required' },
+      });
+      return;
+    }
+
+    // 2. Validate body
     const parsed = sendMessageBodySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -176,17 +193,7 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
     }
     const { content } = parsed.data;
 
-    // 2. Require authenticated user before loading chat to avoid leaking existence
-    // Auth: userId comes from middleware. Support req.userId or req.user.id.
-    const userId = ((req as any).userId ?? (req as any).user?.id) as string | undefined;
-    if (!userId) {
-      res.status(401).json({
-        error: { code: ErrorCode.UNAUTHORIZED, message: 'Authentication required' },
-      });
-      return;
-    }
-
-    // Load chat and check ownership (indistinguishable from missing chat)
+    // 3. Load chat and check ownership (indistinguishable from missing chat)
     const chat = await deps.messagesDB.getChat(chatId);
     if (!chat || chat.userId !== userId) {
       res.status(404).json({
@@ -742,7 +749,7 @@ export function createMessagesRouter(deps: MessagesDeps): Router {
   router.get('/', async (req, res) => {
     const chatId = (req.params as { id: string }).id;
 
-    const userId = ((req as any).userId ?? (req as any).user?.id) as string | undefined;
+    const userId = getAuthenticatedUserId(req);
     if (!userId) {
       res.status(401).json({
         error: { code: ErrorCode.UNAUTHORIZED, message: 'Authentication required' },
