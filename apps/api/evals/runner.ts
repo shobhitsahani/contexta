@@ -41,6 +41,8 @@ export interface RunEvalCaseOptions {
   provider?: LLMProvider;
   repeat?: number;
   maxRetries?: number;
+  summaryContext?: string;
+  earlierSummary?: string;
   onRetry?: (
     phase: 'target' | 'judge',
     attempt: number,
@@ -127,7 +129,13 @@ export async function runEvalCase(
   const maxRetries = opts.maxRetries ?? 3;
 
   const hits = buildHits(evalCase);
-  const { system, messages } = buildMessages(hits, [], evalCase.question);
+  const { system, messages } = buildMessages(
+    hits,
+    [],
+    evalCase.question,
+    opts.summaryContext,
+    opts.earlierSummary,
+  );
 
   let rawOutput = '';
   let tokensIn: number | null = null;
