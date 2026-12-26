@@ -18,7 +18,9 @@
     "db:orphans": "tsx src/scripts/orphans.ts",
     "usage:report": "tsx src/scripts/usage-report.ts",
     "eval:judge": "vitest run -c vitest.eval.config.ts evals/judge.eval.ts",
-    "eval": "vitest run -c vitest.eval.config.ts evals/hallucination.eval.ts"
+    "eval": "vitest run -c vitest.eval.config.ts evals/hallucination.eval.ts",
+    "eval:injection:judge": "vitest run -c vitest.eval.config.ts evals/injectionJudge.eval.ts",
+    "eval:injection": "vitest run -c vitest.eval.config.ts evals/injection.eval.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.115",
