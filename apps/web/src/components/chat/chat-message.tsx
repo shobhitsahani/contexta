@@ -104,10 +104,45 @@ export function ChatMessage({
 
   if (message.role === "user") {
     return (
-      <div className="flex justify-end">
+      <div className="group/user flex flex-col items-end gap-0.5">
         <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-[18px] bg-[var(--user-bubble)] px-4 py-2.5 text-[15px] leading-relaxed text-[var(--text)]">
           {message.content}
         </div>
+        <button
+          type="button"
+          onClick={() => void copy(message.content)}
+          aria-label={copied ? "Message copied" : "Copy message"}
+          title={copied ? "Copied" : "Copy"}
+          className={cn(
+            "ring-focus inline-flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-muted)] transition-[opacity,background-color,color,transform] duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)] active:scale-[0.95] sm:opacity-0 sm:group-hover/user:opacity-100 sm:focus-visible:opacity-100",
+            copied ? "opacity-100 sm:opacity-100" : "opacity-60",
+          )}
+        >
+          <span className="grid place-items-center">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "[grid-area:1/1] transition-[opacity,filter,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:scale-100 motion-reduce:blur-[0px]",
+                copied
+                  ? "scale-100 opacity-100 blur-[0px]"
+                  : "scale-[0.25] opacity-0 blur-[4px]",
+              )}
+            >
+              <Check className="h-3 w-3 text-[var(--success)]" aria-hidden="true" />
+            </span>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "[grid-area:1/1] transition-[opacity,filter,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:scale-100 motion-reduce:blur-[0px]",
+                copied
+                  ? "scale-[0.25] opacity-0 blur-[4px]"
+                  : "scale-100 opacity-100 blur-[0px]",
+              )}
+            >
+              <Copy className="h-3 w-3" aria-hidden="true" />
+            </span>
+          </span>
+        </button>
       </div>
     );
   }
