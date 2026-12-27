@@ -342,7 +342,7 @@ export function createApp(dependencies: CreateAppDependencies): Express {
     createDrizzleMessagesDeps({
       db,
       masterKey,
-      embedder: new GeminiEmbedder(),
+      embedder: new GeminiEmbedder({ taskType: 'RETRIEVAL_QUERY' }),
       freeTokensCap: env.FREE_TOKEN_CAP,
       quota,
       onAnswerComplete: async (context) => {
