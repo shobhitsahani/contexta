@@ -138,6 +138,77 @@ describe('Pinecone metadata stamping and mismatch guard', () => {
     expect(events[0].mismatchedModels).toEqual(['gemini-embedding-001']);
   });
 
+  it('rejects partially tagged upsert batches even when store has no configured embeddingModel', async () => {
+    const upsertSpy = vi.fn();
+    const store = createPineconeVectorStore({
+      apiKey: 'pc-test',
+      indexName: 'idx',
+      onModelMismatch: () => {},
+      getNamespaceClient: () => makeMockClient({ upsert: upsertSpy }),
+    });
+
+    await expect(
+      store.upsertDocumentChunks('user-1', 'doc-partial', [
+        { documentId: 'doc-partial', chunkIndex: 0, page: 1, values: [0.1], embeddingModel: 'gemini-embedding-2' },
+        { documentId: 'doc-partial', chunkIndex: 1, page: 1, values: [0.2] },
+      ]),
+    ).rejects.toThrow(/Embedding model mismatch during upsert/);
+
+    expect(upsertSpy).not.toHaveBeenCalled();
+  });
+
+  it('warns on mismatched query hits ranked below topK and prunes only stale chunk indices', async () => {
+    const events: PineconeModelMismatchEvent[] = [];
+    const deletedBatches: string[][] = [];
+    const store = createPineconeVectorStore({
+      apiKey: 'pc-test',
+      indexName: 'idx',
+      embeddingModel: 'gemini-embedding-2',
+      onModelMismatch: (e) => events.push(e),
+      getNamespaceClient: () =>
+        makeMockClient({
+          async query() {
+            return {
+              matches: [
+                {
+                  id: 'doc-1#0',
+                  score: 0.95,
+                  metadata: { documentId: 'doc-1', chunkIndex: 0, page: 1, embeddingModel: 'gemini-embedding-2' },
+                },
+                {
+                  id: 'doc-2#0',
+                  score: 0.1,
+                  metadata: { documentId: 'doc-2', chunkIndex: 0, page: 1, embeddingModel: 'gemini-embedding-001' },
+                },
+              ],
+            };
+          },
+          async listPaginated() {
+            return {
+              vectors: [
+                { id: 'doc-1#0' },
+                { id: 'doc-1#1' },
+                { id: 'doc-1#2' },
+                { id: 'doc-10#9' },
+              ],
+            };
+          },
+          async deleteMany(opts) {
+            deletedBatches.push(opts.ids);
+          },
+        }),
+    });
+
+    const matches = await store.query(['user-1'], ['doc-1', 'doc-2'], [0.1], 1);
+    expect(matches).toHaveLength(1);
+    expect(matches[0].documentId).toBe('doc-1');
+    expect(events).toHaveLength(1);
+    expect(events[0].mismatchedModels).toEqual(['gemini-embedding-001']);
+
+    await store.pruneDocumentChunks!('user-1', 'doc-1', 2);
+    expect(deletedBatches).toEqual([['doc-1#2']]);
+  });
+
   it('warns by default and throws in strictModelMatch on upsert vs store mismatch', async () => {
     const events: PineconeModelMismatchEvent[] = [];
     const storeWarn = createPineconeVectorStore({

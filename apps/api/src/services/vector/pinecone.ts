@@ -184,16 +184,15 @@ export function createPineconeVectorStore(
         ...new Set(resolvedModels.filter((m): m is string => Boolean(m))),
       ].sort();
 
-      if (distinctModels.length > 1) {
+      if (distinctModels.length > 1 || (distinctModels.length === 1 && resolvedModels.some((m) => !m))) {
+        const expectedModel = configuredModel ?? distinctModels[0];
         const event: PineconeModelMismatchEvent = {
           operation: 'upsert',
           documentId,
           namespaces: [namespace],
           hasMismatch: true,
-          expectedModel: configuredModel ?? distinctModels[0],
-          mismatchedModels: distinctModels.filter(
-            (m) => m !== (configuredModel ?? distinctModels[0]),
-          ),
+          expectedModel,
+          mismatchedModels: distinctModels.filter((m) => m !== expectedModel),
           untaggedCount: resolvedModels.filter((m) => !m).length,
         };
         reportMismatch(event);
@@ -282,15 +281,11 @@ export function createPineconeVectorStore(
         }),
       );
 
-      const matches = perNamespaceMatches
-        .flat()
-        .sort((a, b) => b.score - a.score)
-        .slice(0, topK);
-
-      if (configuredModel && matches.length > 0) {
+      const allMatches = perNamespaceMatches.flat();
+      if (configuredModel && allMatches.length > 0) {
         const mismatch = detectEmbeddingModelMismatch(
           configuredModel,
-          matches.map((m) => m.embeddingModel),
+          allMatches.map((m) => m.embeddingModel),
         );
         if (mismatch.hasMismatch) {
           const event: PineconeModelMismatchEvent = {
@@ -305,7 +300,9 @@ export function createPineconeVectorStore(
         }
       }
 
-      return matches;
+      return allMatches
+        .sort((a, b) => b.score - a.score)
+        .slice(0, topK);
     },
 
     async deleteDocument(namespace: string, documentId: string): Promise<void> {
@@ -325,6 +322,46 @@ export function createPineconeVectorStore(
             .filter((id): id is string => typeof id === 'string' && id.length > 0);
           if (ids.length > 0) {
             await nsClient.deleteMany({ ids });
+          }
+          paginationToken = page.pagination?.next;
+        } while (paginationToken);
+      } catch (err) {
+        if (isPineconeNotFoundError(err)) {
+          return;
+        }
+        throw err;
+      }
+    },
+
+    async pruneDocumentChunks(
+      namespace: string,
+      documentId: string,
+      keepChunkCount: number,
+    ): Promise<void> {
+      const nsClient = getNamespace(namespace);
+      const prefix = `${documentId}#`;
+      let paginationToken: string | undefined;
+
+      try {
+        do {
+          const page = await nsClient.listPaginated({
+            prefix,
+            limit: 100,
+            paginationToken,
+          });
+          const staleIds = (page.vectors ?? [])
+            .map((v) => v.id)
+            .filter((id): id is string => {
+              if (typeof id !== 'string' || id.length === 0) return false;
+              const parsed = parseVectorId(id);
+              return (
+                parsed !== null &&
+                parsed.documentId === documentId &&
+                parsed.chunkIndex >= keepChunkCount
+              );
+            });
+          if (staleIds.length > 0) {
+            await nsClient.deleteMany({ ids: staleIds });
           }
           paginationToken = page.pagination?.next;
         } while (paginationToken);

@@ -82,6 +82,15 @@ export interface VectorStore {
     topK: number,
   ): Promise<VectorMatch[]>;
   deleteDocument(namespace: string, documentId: string): Promise<void>;
+  /**
+   * Optional safe cleanup used during re-indexing: removes only chunk vectors
+   * with `chunkIndex >= keepChunkCount` after new chunks have been upserted.
+   */
+  pruneDocumentChunks?(
+    namespace: string,
+    documentId: string,
+    keepChunkCount: number,
+  ): Promise<void>;
   deleteNamespace(namespace: string): Promise<void>;
 }
 
