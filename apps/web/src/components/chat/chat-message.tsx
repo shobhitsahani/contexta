@@ -168,10 +168,10 @@ export function ChatMessage({
         onClick={() => void copy(text)}
         aria-label={copied ? "Answer copied" : "Copy answer"}
         title={copied ? "Copied" : "Copy"}
-        className="ring-focus inline-flex h-7 items-center gap-1.5 rounded-[6px] px-1.5 text-[12px] text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+        className="ring-focus inline-flex h-6 w-6 items-center justify-center rounded-[5px] text-[var(--text-muted)] transition-[background-color,color,transform] duration-150 hover:bg-[var(--surface-2)] hover:text-[var(--text)] active:scale-[0.95]"
       >
         {/* Copy -> Copied cross-fade: scale 0.25, blur 4px, opacity only
-            under reduced motion. The text label is the static cue. */}
+            under reduced motion. */}
         <span className="grid place-items-center">
           <span
             aria-hidden="true"
@@ -180,7 +180,7 @@ export function ChatMessage({
               copied ? "scale-100 opacity-100 blur-[0px]" : "scale-[0.25] opacity-0 blur-[4px]",
             )}
           >
-            <Check className="h-3.5 w-3.5 text-[var(--success)]" aria-hidden="true" />
+            <Check className="h-3 w-3 text-[var(--success)]" aria-hidden="true" />
           </span>
           <span
             aria-hidden="true"
@@ -189,10 +189,9 @@ export function ChatMessage({
               copied ? "scale-[0.25] opacity-0 blur-[4px]" : "scale-100 opacity-100 blur-[0px]",
             )}
           >
-            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            <Copy className="h-3 w-3" aria-hidden="true" />
           </span>
         </span>
-        <span className="sr-only sm:not-sr-only">{copied ? "Copied" : "Copy"}</span>
       </button>
       {onRetry && !keyRequired && (
         <button
