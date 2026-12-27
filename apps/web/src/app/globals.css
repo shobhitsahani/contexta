@@ -22,6 +22,8 @@
   --accent-strong: #6e59a5;
   --accent-text: #c4b5fd;
   --accent-soft: rgba(196, 181, 253, 0.08);
+  --selection-bg: rgba(139, 92, 246, 0.45);
+  --selection-fg: #ffffff;
   --user-bubble: #1d1c24;
   --web-bg: #1c1e23;
   --web-border: rgba(143, 164, 181, 0.28);
@@ -88,6 +90,8 @@
   --accent-strong: #6e59a5;
   --accent-text: #634ea0;
   --accent-soft: rgba(142, 124, 195, 0.08);
+  --selection-bg: rgba(110, 89, 165, 0.28);
+  --selection-fg: #0f0f14;
   --user-bubble: #f6f4fa;
   --web-bg: #eef2f6;
   --web-border: #c6d0da;
@@ -182,8 +186,8 @@
   }
 
   ::selection {
-    background: var(--accent-soft);
-    color: var(--text);
+    background: var(--selection-bg);
+    color: var(--selection-fg);
   }
 
   :focus-visible {
