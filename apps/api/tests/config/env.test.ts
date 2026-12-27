@@ -30,7 +30,13 @@ describe("config/env", () => {
     const env = getEnv();
     expect(env.FREE_TOKEN_CAP).toBe(1000);
     expect(env.DEFAULT_TOP_K).toBe(5);
-    expect(env.EMBEDDING_MODEL).toBe("gemini-embedding-001"); // default still present
+    expect(env.EMBEDDING_MODEL).toBe("gemini-embedding-2"); // default still present
+  });
+
+  it("allows rolling back EMBEDDING_MODEL to gemini-embedding-001 via env", () => {
+    process.env.EMBEDDING_MODEL = "gemini-embedding-001";
+    const env = getEnv();
+    expect(env.EMBEDDING_MODEL).toBe("gemini-embedding-001");
   });
 
   it("coerces numeric strings", () => {

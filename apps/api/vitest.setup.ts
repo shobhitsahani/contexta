@@ -19,7 +19,7 @@ process.env.KEY_ENCRYPTION_SECRET =
   process.env.KEY_ENCRYPTION_SECRET ?? "a".repeat(32);
 
 process.env.EMBEDDING_MODEL =
-  process.env.EMBEDDING_MODEL ?? "gemini-embedding-001";
+  process.env.EMBEDDING_MODEL ?? "gemini-embedding-2";
 process.env.EMBEDDING_DIMENSIONS = process.env.EMBEDDING_DIMENSIONS ?? "768";
 
 process.env.FREE_TOKEN_CAP = process.env.FREE_TOKEN_CAP ?? "50000";
