@@ -210,4 +210,26 @@ describe("GeminiEmbedder dual-mode", () => {
 
     await expect(embedder.embed("bad")).rejects.toThrow("no vector values");
   });
+
+  it("falls back safely when model is whitespace or concurrency is non-finite", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        embedding: { values: new Array(768).fill(0.33) },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const embedder = new GeminiEmbedder({
+      apiKey: "test-api-key",
+      model: "   ",
+      concurrency: Number.NaN,
+    });
+    expect(embedder.model).toBe("gemini-embedding-2");
+    const vecs = await embedder.embedBatch(["a", "b"]);
+    expect(vecs).toHaveLength(2);
+    expect(vecs[0]?.[0]).toBe(0.33);
+    expect(vecs[1]?.[0]).toBe(0.33);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

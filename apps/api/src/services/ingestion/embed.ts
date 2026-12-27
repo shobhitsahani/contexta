@@ -87,12 +87,16 @@ export class GeminiEmbedder implements Embedder {
     const env = getEnv();
     this.dimension = options.dimension ?? env.EMBEDDING_DIMENSIONS ?? FIXED_EMBEDDING_DIMENSION;
     this.apiKey = options.apiKey ?? env.EMBEDDING_API_KEY;
-    this.model = options.model ?? env.EMBEDDING_MODEL ?? DEFAULT_MODELS.embedding;
+    this.model =
+      options.model?.trim() || env.EMBEDDING_MODEL?.trim() || DEFAULT_MODELS.embedding;
     this.maxRetries = options.maxRetries ?? 3;
     this.baseDelayMs = options.baseDelayMs ?? 1000;
     this.taskType = options.taskType ?? "RETRIEVAL_DOCUMENT";
     this.batchDelayMs = options.batchDelayMs ?? 0;
-    this.concurrency = Math.max(1, options.concurrency ?? DEFAULT_V2_CONCURRENCY);
+    this.concurrency =
+      typeof options.concurrency === "number" && Number.isFinite(options.concurrency)
+        ? Math.max(1, Math.floor(options.concurrency))
+        : DEFAULT_V2_CONCURRENCY;
   }
 
   async embed(text: string, title?: string): Promise<number[]> {

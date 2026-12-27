@@ -74,8 +74,14 @@ const envSchema = z.object({
     .default(86_400_000),
 
   // Embedding
-  EMBEDDING_API_KEY: z.string().default('test-key'),
-  EMBEDDING_MODEL: z.string().default(DEFAULT_MODELS.embedding),
+  EMBEDDING_API_KEY: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().default('test-key'),
+  ),
+  EMBEDDING_MODEL: z.preprocess(
+    emptyStringToUndefined,
+    z.string().trim().default(DEFAULT_MODELS.embedding),
+  ),
   EMBEDDING_DIMENSIONS: z.coerce.number().default(768),
 
   // Free-tier chat

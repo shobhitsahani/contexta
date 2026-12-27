@@ -39,6 +39,14 @@ describe("config/env", () => {
     expect(env.EMBEDDING_MODEL).toBe("gemini-embedding-001");
   });
 
+  it("treats empty EMBEDDING_MODEL and EMBEDDING_API_KEY as unset defaults", () => {
+    process.env.EMBEDDING_MODEL = "   ";
+    process.env.EMBEDDING_API_KEY = "";
+    const env = getEnv();
+    expect(env.EMBEDDING_MODEL).toBe("gemini-embedding-2");
+    expect(env.EMBEDDING_API_KEY).toBe("test-key");
+  });
+
   it("coerces numeric strings", () => {
     process.env.DEFAULT_SCORE_THRESHOLD = "0.7";
     const env = getEnv();
