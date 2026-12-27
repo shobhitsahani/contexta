@@ -391,4 +391,111 @@ describe('reindexDocuments', () => {
       ),
     ).rejects.toThrow(/embedder is required/i);
   });
+
+  it('rejects empty targetModel and preserves vectorStoreMode during dry-run without a client', async () => {
+    await expect(
+      reindexDocuments(
+        { db: database.db },
+        { dryRun: true, targetModel: '   ' },
+      ),
+    ).rejects.toThrow(/targetModel must be non-empty/i);
+
+    const report = await reindexDocuments(
+      { db: database.db, vectorStore: null, vectorStoreMode: 'pinecone' },
+      { dryRun: true, targetModel: 'gemini-embedding-2' },
+    );
+    expect(report.vectorStoreMode).toBe('pinecone');
+    expect(report.documentsScanned).toBe(0);
+  });
+
+  it('upserts before pruning stale chunks when pruneDocumentChunks is supported and skips prune on upsert failure', async () => {
+    const user = await seedUser(database.db, { email: 'safe-prune@example.com' });
+    const doc = await seedDocument(database.db, user.id, {
+      status: 'ready',
+      name: 'SafePrune.pdf',
+    });
+    await database.db.insert(documentPages).values({
+      documentId: doc.id,
+      pageNumber: 1,
+      text: 'Upsert must happen before pruning trailing vectors.',
+      tokenEstimate: 9,
+    });
+    await database.db.insert(chunksTable).values({
+      documentId: doc.id,
+      userId: user.id,
+      chunkIndex: 0,
+      page: 1,
+      content: 'EXISTING DB CHUNK',
+      tokenCount: 3,
+      embedding: null,
+    });
+
+    const callOrder: string[] = [];
+    const deleteDocSpy = vi.fn();
+    const pruneSpy = vi.fn(async (_ns: string, _docId: string, keep: number) => {
+      callOrder.push(`prune:${keep}`);
+    });
+    const vectorStore: VectorStore = {
+      mode: 'pinecone',
+      deleteDocument: deleteDocSpy,
+      pruneDocumentChunks: pruneSpy,
+      async upsertDocumentChunks() {
+        callOrder.push('upsert');
+      },
+      async query() {
+        return [];
+      },
+      async deleteNamespace() {},
+    };
+
+    const okReport = await reindexDocuments(
+      {
+        db: database.db,
+        vectorStore,
+        embedder: {
+          dimension: 768,
+          model: 'gemini-embedding-2',
+          async embed() {
+            return Array.from({ length: 768 }, () => 0.1);
+          },
+          async embedBatch(texts) {
+            return texts.map(() => Array.from({ length: 768 }, () => 0.2));
+          },
+        },
+      },
+      { dryRun: false, targetModel: 'gemini-embedding-2' },
+    );
+
+    expect(okReport.documentsReindexed).toBe(1);
+    expect(callOrder).toEqual(['upsert', 'prune:1']);
+    expect(deleteDocSpy).not.toHaveBeenCalled();
+
+    pruneSpy.mockClear();
+    const failStore: VectorStore = {
+      ...vectorStore,
+      async upsertDocumentChunks() {
+        throw new Error('pinecone unavailable');
+      },
+    };
+    const failReport = await reindexDocuments(
+      {
+        db: database.db,
+        vectorStore: failStore,
+        embedder: {
+          dimension: 768,
+          model: 'gemini-embedding-2',
+          async embed() {
+            return Array.from({ length: 768 }, () => 0.1);
+          },
+          async embedBatch(texts) {
+            return texts.map(() => Array.from({ length: 768 }, () => 0.2));
+          },
+        },
+      },
+      { dryRun: false, targetModel: 'gemini-embedding-2' },
+    );
+    expect(failReport.documentsFailed).toBe(1);
+    expect(pruneSpy).not.toHaveBeenCalled();
+    expect(deleteDocSpy).not.toHaveBeenCalled();
+  });
 });

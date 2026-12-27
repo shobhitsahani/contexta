@@ -250,7 +250,7 @@ Every environment variable across `.env.example`, `apps/api/src/config/env.ts`, 
 | `SERVER_GEMINI_API_KEY` | No | — | Server Gemini key used for scanned-PDF Vision transcription. |
 | `SERVER_GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Vision model (`DEFAULT_MODELS.gemini`). |
 | `EMBEDDING_API_KEY` | No | `test-key` | Gemini embedding API key; ingestion skips embedding when unset or `test-key`. |
-| `EMBEDDING_MODEL` | No | `gemini-embedding-001` | Embedding model name. |
+| `EMBEDDING_MODEL` | No | `gemini-embedding-2` | Embedding model name (`gemini-embedding-001` rollback supported). |
 | `EMBEDDING_DIMENSIONS` | No | `768` | Vector embedding dimensions (`vector(768)`). |
 | `FULL_CONTEXT_CHAT` | No | `'1'` | `'1'` sends all `document_pages` per chat; `'0'` uses vector/hybrid chunk retrieval. |
 | `DEFAULT_TOP_K` | No | `8` | Top-k chunks retrieved in RAG mode. |

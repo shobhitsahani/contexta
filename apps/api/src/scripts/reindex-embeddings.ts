@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { and, asc, eq } from 'drizzle-orm';
@@ -13,10 +12,10 @@ import {
   normalizeEmbeddingModel,
 } from '../services/ingestion/embed.js';
 import {
-  getVectorStoreFromEnv,
   resolveVectorNamespace,
   type VectorStore,
 } from '../services/vector/index.js';
+import { createPineconeVectorStore } from '../services/vector/pinecone.js';
 
 export interface ReindexOptions {
   dryRun: boolean;
@@ -53,6 +52,7 @@ export interface ReindexDependencies {
   db: Db;
   embedder?: Embedder;
   vectorStore?: VectorStore | null;
+  vectorStoreMode?: 'pinecone' | 'pgvector';
 }
 
 function parsePositiveInt(flag: string, raw: string | undefined): number {
@@ -130,7 +130,11 @@ export async function reindexDocuments(
   options: ReindexOptions,
 ): Promise<ReindexReport> {
   const normalizedModel = normalizeEmbeddingModel(options.targetModel);
+  if (!normalizedModel) {
+    throw new Error('targetModel must be non-empty.');
+  }
   const vectorStore = deps.vectorStore ?? null;
+  const vectorStoreMode = deps.vectorStoreMode ?? (vectorStore ? 'pinecone' : 'pgvector');
   const batchSize = Math.min(
     Math.max(1, options.batchSize ?? MAX_EMBEDDING_BATCH_SIZE),
     MAX_EMBEDDING_BATCH_SIZE,
@@ -166,7 +170,7 @@ export async function reindexDocuments(
   const report: ReindexReport = {
     dryRun: options.dryRun,
     targetModel: normalizedModel,
-    vectorStoreMode: vectorStore ? 'pinecone' : 'pgvector',
+    vectorStoreMode,
     documentsScanned: docRows.length,
     documentsReindexed: 0,
     documentsSkipped: 0,
@@ -244,18 +248,22 @@ export async function reindexDocuments(
 
       if (vectorStore) {
         const namespace = resolveVectorNamespace(doc.userId, doc.isDemo);
-        await vectorStore.deleteDocument(namespace, doc.id);
-        await vectorStore.upsertDocumentChunks(
-          namespace,
-          doc.id,
-          docChunks.map((chunk, idx) => ({
-            documentId: doc.id,
-            chunkIndex: chunk.chunkIndex,
-            page: chunk.page,
-            values: embeddings[idx],
-            embeddingModel: normalizedModel,
-          })),
-        );
+        const records = docChunks.map((chunk, idx) => ({
+          documentId: doc.id,
+          chunkIndex: chunk.chunkIndex,
+          page: chunk.page,
+          values: embeddings[idx],
+          embeddingModel: normalizedModel,
+        }));
+        if (vectorStore.pruneDocumentChunks) {
+          // Overwrite chunk IDs in place first, then delete only stale trailing IDs,
+          // so an upsert failure never leaves the document with zero vectors.
+          await vectorStore.upsertDocumentChunks(namespace, doc.id, records);
+          await vectorStore.pruneDocumentChunks(namespace, doc.id, docChunks.length);
+        } else {
+          await vectorStore.deleteDocument(namespace, doc.id);
+          await vectorStore.upsertDocumentChunks(namespace, doc.id, records);
+        }
       }
 
       await deps.db.transaction(async (tx) => {
@@ -312,7 +320,22 @@ async function main(): Promise<void> {
   }
 
   const { db, pool } = createDatabase(env.DATABASE_URL);
-  const vectorStore = getVectorStoreFromEnv();
+  let vectorStore: VectorStore | null = null;
+  if (!options.dryRun && env.VECTOR_STORE === 'pinecone') {
+    const pineconeApiKey = env.PINECONE_API_KEY?.trim() ?? '';
+    const pineconeIndex = env.PINECONE_INDEX?.trim() ?? '';
+    if (!pineconeApiKey || !pineconeIndex) {
+      await pool.end();
+      throw new Error(
+        'PINECONE_API_KEY and PINECONE_INDEX are required when VECTOR_STORE=pinecone',
+      );
+    }
+    vectorStore = createPineconeVectorStore({
+      apiKey: pineconeApiKey,
+      indexName: pineconeIndex,
+      embeddingModel: options.targetModel,
+    });
+  }
   const embedder = options.dryRun
     ? undefined
     : new GeminiEmbedder({
@@ -324,7 +347,10 @@ async function main(): Promise<void> {
       });
 
   try {
-    const report = await reindexDocuments({ db, embedder, vectorStore }, options);
+    const report = await reindexDocuments(
+      { db, embedder, vectorStore, vectorStoreMode: env.VECTOR_STORE },
+      options,
+    );
     console.log(
       `[reindex-embeddings] dryRun=${report.dryRun} model=${report.targetModel} store=${report.vectorStoreMode} scanned=${report.documentsScanned} reindexed=${report.documentsReindexed} skipped=${report.documentsSkipped} failed=${report.documentsFailed} chunks=${report.totalChunks}`,
     );
@@ -347,7 +373,10 @@ const isDirectRun =
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isDirectRun) {
-  main().catch((error: unknown) => {
+  (async () => {
+    await import('dotenv/config');
+    await main();
+  })().catch((error: unknown) => {
     console.error('Re-index embeddings failed:', redactErrorMessage(error));
     process.exitCode = 1;
   });
