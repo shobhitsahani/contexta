@@ -26,6 +26,7 @@ import { useApp } from "@/context/app-context";
 import { useUi } from "@/components/ui-context";
 import { ChatMessage, KeyRequiredCard } from "@/components/chat/chat-message";
 import { Composer, type PendingFile } from "@/components/chat/composer";
+import { SelectionAskPopover } from "@/components/chat/selection-ask-popover";
 import { DropOverlay } from "@/components/chat/drop-overlay";
 import { MessageSkeleton } from "@/components/chat/skeletons";
 import { QuotaChip } from "@/components/chat/quota-chip";
@@ -358,6 +359,7 @@ export function Workspace() {
   >(new Map());
   const readyTimersRef = React.useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const uploadInputRef = React.useRef<HTMLInputElement>(null);
+  const messagesListRef = React.useRef<HTMLDivElement>(null);
   const uploadSeqRef = React.useRef(0);
 
   React.useEffect(() => {
@@ -1374,7 +1376,11 @@ export function Workspace() {
                 )}
               </div>
             ) : (
-              <div className="space-y-7" style={{ fontSize: "var(--chat-font-size, 15px)" }}>
+              <div
+                ref={messagesListRef}
+                className="space-y-7"
+                style={{ fontSize: "var(--chat-font-size, 15px)" }}
+              >
                 {messages.map((message) => (
                   <ChatMessage
                     key={message.id}
@@ -1403,6 +1409,12 @@ export function Workspace() {
             <div ref={bottomRef} aria-hidden="true" />
           </div>
         </div>
+
+        <SelectionAskPopover
+          containerRef={messagesListRef}
+          scrollRef={scrollRef}
+          disabled={keyBlocked}
+        />
 
         {preferences.showScrollToEnd && showScrollButton && (
           <button
