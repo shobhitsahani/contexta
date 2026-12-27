@@ -17,7 +17,7 @@ import {
   chunkDocument,
   type Chunk,
 } from '../ingestion/chunk.js';
-import { MAX_EMBEDDING_BATCH_SIZE } from '../ingestion/embed.js';
+import { MAX_EMBEDDING_BATCH_SIZE, normalizeEmbeddingModel } from '../ingestion/embed.js';
 import {
   generateAndStoreSummary,
   resolveSummaryCredentials,
@@ -69,6 +69,7 @@ export interface IngestResult {
 interface DocumentRowLike {
   id: string;
   userId: string | null;
+  name?: string;
   isDemo?: boolean | null;
   mime: string;
   storageKey: string;
@@ -151,8 +152,11 @@ export async function runIngest(
     const vectorStore =
       deps.vectorStore !== undefined ? deps.vectorStore : getVectorStoreFromEnv();
     const chunks = deps.embedder ? chunkDocument(pages) : [];
+    const embeddingModel = deps.embedder?.model?.trim()
+      ? normalizeEmbeddingModel(deps.embedder.model)
+      : undefined;
     const embeddings = deps.embedder
-      ? await embedChunks(deps.embedder, chunks)
+      ? await embedChunks(deps.embedder, chunks, document.name)
       : [];
 
     if (vectorStore && deps.embedder) {
@@ -167,6 +171,7 @@ export async function runIngest(
             chunkIndex: chunk.chunkIndex,
             page: chunk.page,
             values: embeddings[index],
+            ...(embeddingModel ? { embeddingModel } : {}),
           })),
         );
       }
@@ -397,13 +402,20 @@ async function recordVisionUsage(
 async function embedChunks(
   embedder: Embedder,
   chunks: Chunk[],
+  documentTitle?: string,
 ): Promise<number[][]> {
   if (chunks.length === 0) return [];
 
+  const title = documentTitle?.trim();
   const vectors: number[][] = [];
   for (let i = 0; i < chunks.length; i += MAX_EMBEDDING_BATCH_SIZE) {
     const batch = chunks.slice(i, i + MAX_EMBEDDING_BATCH_SIZE);
-    const result = await embedder.embedBatch(batch.map((chunk) => chunk.content));
+    const result = title
+      ? await embedder.embedBatch(
+          batch.map((chunk) => chunk.content),
+          batch.map(() => title),
+        )
+      : await embedder.embedBatch(batch.map((chunk) => chunk.content));
     if (result.length !== batch.length) {
       throw new IngestError(
         'EMBEDDING_FAILED',

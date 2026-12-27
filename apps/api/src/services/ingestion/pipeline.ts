@@ -11,7 +11,11 @@ import {
   type VectorStore,
 } from "../vector/index.js";
 import { chunkDocument, type Chunk } from "./chunk.js";
-import { GeminiEmbedder, MAX_EMBEDDING_BATCH_SIZE } from "./embed.js";
+import {
+  GeminiEmbedder,
+  MAX_EMBEDDING_BATCH_SIZE,
+  normalizeEmbeddingModel,
+} from "./embed.js";
 import { parseDocument, type ParsedDocument } from "./parse.js";
 import { generateAndStoreSummary } from "./summary.js";
 import type { SupportedMimeType } from "./validation.js";
@@ -153,6 +157,11 @@ export async function runIngestionPipeline(
     }
 
     // 9. Embed in batches and insert chunks (only missing chunks)
+    const embeddingModel = embedder.model?.trim()
+      ? normalizeEmbeddingModel(embedder.model)
+      : undefined;
+    const documentTitle = typeof document.name === "string" ? document.name.trim() : "";
+
     for (let i = 0; i < chunks.length; i += MAX_EMBEDDING_BATCH_SIZE) {
       const batch = chunks.slice(i, i + MAX_EMBEDDING_BATCH_SIZE);
       const missingInBatch = batch.filter((c) => !existingIndices.has(c.chunkIndex));
@@ -160,8 +169,13 @@ export async function runIngestionPipeline(
       if (missingInBatch.length > 0) {
         const texts = missingInBatch.map((c) => c.content);
 
-        // Generate 768-dim embeddings
-        const embeddings = await embedder.embedBatch(texts);
+        // Generate 768-dim embeddings (passing document title for gemini-embedding-2)
+        const embeddings = documentTitle
+          ? await embedder.embedBatch(
+              texts,
+              missingInBatch.map(() => documentTitle),
+            )
+          : await embedder.embedBatch(texts);
 
         if (vectorStore) {
           const namespace = resolveVectorNamespace(document.userId, document.isDemo);
@@ -173,6 +187,7 @@ export async function runIngestionPipeline(
               chunkIndex: chunk.chunkIndex,
               page: chunk.page,
               values: embeddings[idx],
+              ...(embeddingModel ? { embeddingModel } : {}),
             })),
           );
         }

@@ -1,7 +1,10 @@
 import { Pinecone } from '@pinecone-database/pinecone';
+import { normalizeEmbeddingModel } from '../ingestion/embed.js';
 import {
+  detectEmbeddingModelMismatch,
   formatVectorId,
   parseVectorId,
+  type EmbeddingModelMismatchInfo,
   type VectorMatch,
   type VectorRecordInput,
   type VectorStore,
@@ -13,7 +16,14 @@ export type PineconeMetadata = {
   documentId: string;
   chunkIndex: number;
   page: number;
+  embeddingModel?: string;
 };
+
+export interface PineconeModelMismatchEvent extends EmbeddingModelMismatchInfo {
+  operation: 'upsert' | 'query';
+  documentId?: string;
+  namespaces?: string[];
+}
 
 /**
  * Minimal subset of Pinecone v9 namespace operations needed by Contexta.
@@ -53,6 +63,12 @@ export interface PineconeNamespaceClient {
 export interface PineconeVectorStoreOptions {
   apiKey: string;
   indexName: string;
+  /** Active embedding model stamped in metadata and checked against query hits. */
+  embeddingModel?: string;
+  /** Optional callback invoked on mixed-model or untagged-v2 detections. */
+  onModelMismatch?: (event: PineconeModelMismatchEvent) => void;
+  /** When true, throws on embedding model mismatches instead of only warning. */
+  strictModelMatch?: boolean;
   getNamespaceClient?: (namespace: string) => PineconeNamespaceClient;
 }
 
@@ -80,6 +96,10 @@ function toVectorMatch(raw: {
       ? raw.metadata.chunkIndex
       : parsed?.chunkIndex;
   const page = typeof raw.metadata?.page === 'number' ? raw.metadata.page : null;
+  const embeddingModel =
+    typeof raw.metadata?.embeddingModel === 'string' && raw.metadata.embeddingModel.trim().length > 0
+      ? normalizeEmbeddingModel(raw.metadata.embeddingModel)
+      : undefined;
 
   if (!metaDocId || typeof metaChunkIdx !== 'number' || !Number.isInteger(metaChunkIdx)) {
     return null;
@@ -90,7 +110,22 @@ function toVectorMatch(raw: {
     chunkIndex: metaChunkIdx,
     page,
     score: typeof raw.score === 'number' ? raw.score : 0,
+    ...(embeddingModel ? { embeddingModel } : {}),
   };
+}
+
+function formatMismatchMessage(event: PineconeModelMismatchEvent): string {
+  const parts = [`expected=${event.expectedModel}`];
+  if (event.mismatchedModels.length > 0) {
+    parts.push(`found=${event.mismatchedModels.join(',')}`);
+  }
+  if (event.untaggedCount > 0) {
+    parts.push(`untagged=${event.untaggedCount}`);
+  }
+  if (event.documentId) {
+    parts.push(`documentId=${event.documentId}`);
+  }
+  return `Embedding model mismatch during ${event.operation} (${parts.join(' ')}). Mixing gemini-embedding-001 and gemini-embedding-2 vectors breaks cosine retrieval; run "pnpm --filter @contexta/api db:reindex-embeddings" or set EMBEDDING_MODEL to match your index.`;
 }
 
 /**
@@ -100,6 +135,24 @@ function toVectorMatch(raw: {
 export function createPineconeVectorStore(
   options: PineconeVectorStoreOptions,
 ): VectorStore {
+  const configuredModel = options.embeddingModel?.trim()
+    ? normalizeEmbeddingModel(options.embeddingModel)
+    : undefined;
+
+  const reportMismatch = (event: PineconeModelMismatchEvent): void => {
+    if (options.onModelMismatch) {
+      options.onModelMismatch(event);
+    } else {
+      console.warn(
+        JSON.stringify({
+          event: 'embedding_model_mismatch',
+          ...event,
+          message: formatMismatchMessage(event),
+        }),
+      );
+    }
+  };
+
   let client: Pinecone | undefined;
   const getNamespace =
     options.getNamespaceClient ??
@@ -122,20 +175,70 @@ export function createPineconeVectorStore(
       chunks: VectorRecordInput[],
     ): Promise<void> {
       if (chunks.length === 0) return;
+
+      const resolvedModels = chunks.map((c) => {
+        const raw = c.embeddingModel?.trim() ? c.embeddingModel : configuredModel;
+        return raw ? normalizeEmbeddingModel(raw) : undefined;
+      });
+      const distinctModels = [
+        ...new Set(resolvedModels.filter((m): m is string => Boolean(m))),
+      ].sort();
+
+      if (distinctModels.length > 1) {
+        const event: PineconeModelMismatchEvent = {
+          operation: 'upsert',
+          documentId,
+          namespaces: [namespace],
+          hasMismatch: true,
+          expectedModel: configuredModel ?? distinctModels[0],
+          mismatchedModels: distinctModels.filter(
+            (m) => m !== (configuredModel ?? distinctModels[0]),
+          ),
+          untaggedCount: resolvedModels.filter((m) => !m).length,
+        };
+        reportMismatch(event);
+        throw new Error(formatMismatchMessage(event));
+      }
+
+      if (configuredModel) {
+        const explicitModels = chunks
+          .map((c) => c.embeddingModel)
+          .filter((m): m is string => typeof m === 'string' && m.trim().length > 0);
+        if (explicitModels.length > 0) {
+          const mismatch = detectEmbeddingModelMismatch(configuredModel, explicitModels);
+          if (mismatch.mismatchedModels.length > 0) {
+            const event: PineconeModelMismatchEvent = {
+              operation: 'upsert',
+              documentId,
+              namespaces: [namespace],
+              ...mismatch,
+            };
+            reportMismatch(event);
+            if (options.strictModelMatch) {
+              throw new Error(formatMismatchMessage(event));
+            }
+          }
+        }
+      }
+
       const nsClient = getNamespace(namespace);
 
       for (let i = 0; i < chunks.length; i += PINECONE_UPSERT_BATCH_SIZE) {
         const batch = chunks.slice(i, i + PINECONE_UPSERT_BATCH_SIZE);
         await nsClient.upsert({
-          records: batch.map((c) => ({
-            id: formatVectorId(documentId, c.chunkIndex),
-            values: c.values,
-            metadata: {
-              documentId,
-              chunkIndex: c.chunkIndex,
-              page: c.page,
-            },
-          })),
+          records: batch.map((c, offset) => {
+            const embeddingModel = resolvedModels[i + offset];
+            return {
+              id: formatVectorId(documentId, c.chunkIndex),
+              values: c.values,
+              metadata: {
+                documentId,
+                chunkIndex: c.chunkIndex,
+                page: c.page,
+                ...(embeddingModel ? { embeddingModel } : {}),
+              },
+            };
+          }),
         });
       }
     },
@@ -179,10 +282,30 @@ export function createPineconeVectorStore(
         }),
       );
 
-      return perNamespaceMatches
+      const matches = perNamespaceMatches
         .flat()
         .sort((a, b) => b.score - a.score)
         .slice(0, topK);
+
+      if (configuredModel && matches.length > 0) {
+        const mismatch = detectEmbeddingModelMismatch(
+          configuredModel,
+          matches.map((m) => m.embeddingModel),
+        );
+        if (mismatch.hasMismatch) {
+          const event: PineconeModelMismatchEvent = {
+            operation: 'query',
+            namespaces: uniqueNamespaces,
+            ...mismatch,
+          };
+          reportMismatch(event);
+          if (options.strictModelMatch) {
+            throw new Error(formatMismatchMessage(event));
+          }
+        }
+      }
+
+      return matches;
     },
 
     async deleteDocument(namespace: string, documentId: string): Promise<void> {

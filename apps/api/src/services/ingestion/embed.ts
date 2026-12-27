@@ -18,10 +18,18 @@ export interface GeminiEmbedderOptions {
 }
 
 /**
+ * Normalizes an embedding model name by trimming, lowercasing, and stripping
+ * any leading `models/` resource prefix.
+ */
+export function normalizeEmbeddingModel(model: string): string {
+  return model.trim().toLowerCase().replace(/^models\//, "");
+}
+
+/**
  * Returns true for `gemini-embedding-2` (including `models/` prefix or versioned variants).
  */
 export function isGeminiEmbedding2Model(model: string): boolean {
-  const normalized = model.trim().toLowerCase().replace(/^models\//, "");
+  const normalized = normalizeEmbeddingModel(model);
   return normalized === "gemini-embedding-2" || normalized.startsWith("gemini-embedding-2-");
 }
 
@@ -66,8 +74,8 @@ function redactEmbeddingError(message: string): string {
  */
 export class GeminiEmbedder implements Embedder {
   readonly dimension: number;
+  readonly model: string;
   private apiKey: string;
-  private model: string;
   private maxRetries: number;
   private baseDelayMs: number;
   private taskType?: string;

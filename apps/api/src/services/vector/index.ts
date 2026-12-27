@@ -1,4 +1,8 @@
 import { getEnv } from '../../config/env.js';
+import {
+  isGeminiEmbedding2Model,
+  normalizeEmbeddingModel,
+} from '../ingestion/embed.js';
 import { createPineconeVectorStore } from './pinecone.js';
 
 export const DEMO_VECTOR_NAMESPACE = 'demo';
@@ -8,6 +12,7 @@ export interface VectorRecordInput {
   chunkIndex: number;
   page: number;
   values: number[];
+  embeddingModel?: string;
 }
 
 export interface VectorMatch {
@@ -15,6 +20,48 @@ export interface VectorMatch {
   chunkIndex: number;
   page: number | null;
   score: number;
+  embeddingModel?: string;
+}
+
+export interface EmbeddingModelMismatchInfo {
+  hasMismatch: boolean;
+  expectedModel: string;
+  mismatchedModels: string[];
+  untaggedCount: number;
+}
+
+/**
+ * Detects mixed embedding vector spaces (e.g. `gemini-embedding-001` vs
+ * `gemini-embedding-2`, or legacy untagged vectors queried with v2).
+ */
+export function detectEmbeddingModelMismatch(
+  expectedModel: string,
+  observedModels: Array<string | undefined | null>,
+): EmbeddingModelMismatchInfo {
+  const expected = normalizeEmbeddingModel(expectedModel);
+  const mismatchedSet = new Set<string>();
+  let untaggedCount = 0;
+
+  for (const raw of observedModels) {
+    if (!raw || !raw.trim()) {
+      untaggedCount += 1;
+      continue;
+    }
+    const normalized = normalizeEmbeddingModel(raw);
+    if (normalized !== expected) {
+      mismatchedSet.add(normalized);
+    }
+  }
+
+  const mismatchedModels = [...mismatchedSet].sort();
+  return {
+    hasMismatch:
+      mismatchedModels.length > 0 ||
+      (untaggedCount > 0 && isGeminiEmbedding2Model(expected)),
+    expectedModel: expected,
+    mismatchedModels,
+    untaggedCount,
+  };
 }
 
 /**
@@ -95,12 +142,17 @@ export function getVectorStoreFromEnv(): VectorStore | null {
     );
   }
 
-  const cacheSignature = `${indexName}:${apiKey.slice(-6)}`;
+  const embeddingModel = normalizeEmbeddingModel(env.EMBEDDING_MODEL);
+  const cacheSignature = `${indexName}:${apiKey.slice(-6)}:${embeddingModel}`;
   if (cachedStore !== undefined && cachedKey === cacheSignature) {
     return cachedStore;
   }
 
-  cachedStore = createPineconeVectorStore({ apiKey, indexName });
+  cachedStore = createPineconeVectorStore({
+    apiKey,
+    indexName,
+    embeddingModel,
+  });
   cachedKey = cacheSignature;
   return cachedStore;
 }

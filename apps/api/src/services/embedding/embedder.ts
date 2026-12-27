@@ -4,11 +4,13 @@
  */
 export interface Embedder {
   /** Embed a single text, returning a vector of the configured dimension. */
-  embed(text: string): Promise<number[]>;
-  /** Embed a batch of texts. */
-  embedBatch(texts: string[]): Promise<number[][]>;
+  embed(text: string, title?: string): Promise<number[]>;
+  /** Embed a batch of texts, with optional per-item document titles. */
+  embedBatch(texts: string[], titles?: string[]): Promise<number[][]>;
   /** The fixed vector dimension. */
   readonly dimension: number;
+  /** Optional embedding model identifier (e.g. `gemini-embedding-2`). */
+  readonly model?: string;
 }
 
 /**
