@@ -1,3 +1,4 @@
+import { DEFAULT_MODELS } from "@contexta/shared";
 import { getEnv } from "../../config/env.js";
 import type { Embedder } from "../embedding/embedder.js";
 
@@ -86,7 +87,7 @@ export class GeminiEmbedder implements Embedder {
     const env = getEnv();
     this.dimension = options.dimension ?? env.EMBEDDING_DIMENSIONS ?? FIXED_EMBEDDING_DIMENSION;
     this.apiKey = options.apiKey ?? env.EMBEDDING_API_KEY;
-    this.model = options.model ?? env.EMBEDDING_MODEL ?? "gemini-embedding-001";
+    this.model = options.model ?? env.EMBEDDING_MODEL ?? DEFAULT_MODELS.embedding;
     this.maxRetries = options.maxRetries ?? 3;
     this.baseDelayMs = options.baseDelayMs ?? 1000;
     this.taskType = options.taskType ?? "RETRIEVAL_DOCUMENT";

@@ -16,6 +16,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:migrate:prod": "node dist/db/migrate.js",
     "db:orphans": "tsx src/scripts/orphans.ts",
+    "db:reindex-embeddings": "tsx src/scripts/reindex-embeddings.ts",
     "usage:report": "tsx src/scripts/usage-report.ts",
     "eval:judge": "vitest run -c vitest.eval.config.ts evals/judge.eval.ts",
     "eval": "vitest run -c vitest.eval.config.ts evals/hallucination.eval.ts",

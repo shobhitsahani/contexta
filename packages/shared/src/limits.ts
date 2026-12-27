@@ -40,7 +40,7 @@ export const DEFAULT_MODELS = {
   gemini: "gemini-3.5-flash-lite",
   openai: "gpt-4.1-mini",
   anthropic: "claude-sonnet-4-5",
-  embedding: "gemini-embedding-001",
+  embedding: "gemini-embedding-2",
 } as const;
 
 export type Limits = typeof LIMITS;
