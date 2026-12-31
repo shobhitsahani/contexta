@@ -150,6 +150,14 @@ html[data-theme="light"] .landing-root {
   letter-spacing: -0.02em;
 }
 
+.lp-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
 .lp-nav-links {
   display: flex;
   align-items: center;
