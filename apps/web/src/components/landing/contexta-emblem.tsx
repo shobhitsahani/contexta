@@ -9,13 +9,13 @@ interface ContextaEmblemProps {
  * document rectangle and a sky-cyan external web signal dot.
  */
 export function ContextaEmblem({ size = "md" }: ContextaEmblemProps) {
-  const px = size === "sm" ? 14 : 18;
+  const px = size === "sm" ? 18 : 28;
   return (
     <span className={size === "sm" ? "lp-brand-mark sm" : "lp-brand-mark"} aria-hidden="true">
       <svg
         width={px}
         height={px}
-        viewBox="0 0 36 36"
+        viewBox="4 4.5 27 27"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
